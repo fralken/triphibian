@@ -1,0 +1,236 @@
+//! Tyre smoke on hard ground and dust on loose ground, one emitter of each per wheel.
+
+use bevy::{
+    asset::RenderAssetUsages,
+    prelude::*,
+    render::render_resource::{Extent3d, TextureDimension, TextureFormat},
+};
+use bevy_hanabi::prelude::*;
+use triphibian_sim::SurfaceKind;
+
+use super::is_loose;
+use crate::physics::Physics;
+
+const WHEELS: usize = 4;
+
+pub struct ParticlesPlugin;
+
+impl Plugin for ParticlesPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_plugins(HanabiPlugin)
+            .add_systems(Startup, build)
+            .add_systems(Update, steer_emitters)
+            .add_systems(PostUpdate, emit.after(EffectSystems::TickSpawners));
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Puff {
+    Smoke,
+    Dust,
+}
+
+#[derive(Component)]
+struct Emitter {
+    wheel: usize,
+    puff: Puff,
+    /// Particles per second asked for.
+    rate: f32,
+    /// Fraction of a particle not yet emitted.
+    owed: f32,
+}
+
+struct Look {
+    name: &'static str,
+    /// Shortest and longest life, in seconds.
+    life: [f32; 2],
+    /// Size at birth and at death, in metres.
+    size: [f32; 2],
+    /// Opacity at birth.
+    opacity: f32,
+    /// Upward acceleration, in m/s².
+    lift: f32,
+}
+
+fn effect(look: &Look) -> EffectAsset {
+    let writer = ExprWriter::new();
+    let colour = writer.add_property("colour", 0xFFFF_FFFF_u32.into());
+    let drift = writer.add_property("drift", Vec3::ZERO.into());
+
+    let place = SetPositionSphereModifier {
+        center: writer.lit(Vec3::ZERO).expr(),
+        radius: writer.lit(0.15).expr(),
+        dimension: ShapeDimension::Volume,
+    };
+    let scatter = (writer.rand(VectorType::VEC3F) - writer.lit(Vec3::splat(0.5)))
+        * writer.lit(Vec3::new(1.6, 0.8, 1.6));
+    let velocity = writer.prop(drift) + scatter + writer.lit(Vec3::Y * 0.5);
+    let velocity = SetAttributeModifier::new(Attribute::VELOCITY, velocity.expr());
+    let age = SetAttributeModifier::new(Attribute::AGE, writer.lit(0.0).expr());
+    let life = writer.lit(look.life[0]).uniform(writer.lit(look.life[1]));
+    let life = SetAttributeModifier::new(Attribute::LIFETIME, life.expr());
+    let tint = SetAttributeModifier::new(Attribute::COLOR, writer.prop(colour).expr());
+    let drag = LinearDragModifier::new(writer.lit(1.5).expr());
+    let lift = AccelModifier::new(writer.lit(Vec3::Y * look.lift).expr());
+
+    let mut module = writer.finish();
+    module.add_texture_slot("puff", SlotDimension::D2);
+
+    let fade = bevy_hanabi::Gradient::linear(
+        Vec4::new(1.0, 1.0, 1.0, look.opacity),
+        Vec4::new(1.0, 1.0, 1.0, 0.0),
+    );
+    // Spawns only what `emit` asks for.
+    let spawner = SpawnerSettings::once(1.0.into()).with_emit_on_start(false);
+    EffectAsset::new(1024, spawner, module)
+        .with_name(look.name)
+        .with_simulation_condition(SimulationCondition::Always)
+        .init(place)
+        .init(velocity)
+        .init(age)
+        .init(life)
+        .init(tint)
+        .update(drag)
+        .update(lift)
+        .render(ParticleTextureModifier {
+            texture_slot: 0,
+            sample_mapping: ImageSampleMapping::Modulate,
+        })
+        .render(ColorOverLifetimeModifier {
+            gradient: fade,
+            blend: ColorBlendMode::Modulate,
+            mask: ColorBlendMask::RGBA,
+        })
+        .render(SizeOverLifetimeModifier {
+            gradient: bevy_hanabi::Gradient::linear(
+                Vec3::splat(look.size[0]),
+                Vec3::splat(look.size[1]),
+            ),
+            screen_space_size: false,
+        })
+        .render(OrientModifier::new(OrientMode::FaceCameraPosition))
+}
+
+/// A round white patch that fades towards its edge, a little ragged.
+fn puff_texture() -> Image {
+    const SIDE: u32 = 64;
+    let data = (0..SIDE * SIDE)
+        .flat_map(|k| {
+            let place = |i: u32| (i as f32 + 0.5) / SIDE as f32 * 2.0 - 1.0;
+            let (x, y) = (place(k % SIDE), place(k / SIDE));
+            let ragged = 0.12 * ((x * 9.0).sin() * (y * 7.0).cos());
+            let inside = (1.0 - x.hypot(y) - ragged).clamp(0.0, 1.0);
+            let alpha = inside * inside * (3.0 - 2.0 * inside);
+            [255, 255, 255, (alpha * 255.0) as u8]
+        })
+        .collect();
+    Image::new(
+        Extent3d {
+            width: SIDE,
+            height: SIDE,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::default(),
+    )
+}
+
+fn build(
+    mut commands: Commands,
+    mut effects: ResMut<Assets<EffectAsset>>,
+    mut images: ResMut<Assets<Image>>,
+) {
+    let texture = images.add(puff_texture());
+    let smoke = effects.add(effect(&Look {
+        name: "tyre smoke",
+        life: [1.0, 1.8],
+        size: [0.35, 1.8],
+        opacity: 0.45,
+        lift: 0.8,
+    }));
+    let dust = effects.add(effect(&Look {
+        name: "dust",
+        life: [1.0, 2.0],
+        size: [0.45, 2.4],
+        opacity: 0.8,
+        lift: 0.15,
+    }));
+    for wheel in 0..WHEELS {
+        for (puff, effect) in [(Puff::Smoke, &smoke), (Puff::Dust, &dust)] {
+            commands.spawn((
+                Emitter {
+                    wheel,
+                    puff,
+                    rate: 0.0,
+                    owed: 0.0,
+                },
+                ParticleEffect::new(effect.clone()),
+                EffectMaterial {
+                    images: vec![texture.clone()],
+                },
+                EffectProperties::default(),
+                Transform::default(),
+            ));
+        }
+    }
+}
+
+/// Packs an sRGB colour as the shader reads it: linear, red in the lowest byte.
+fn packed(red: u8, green: u8, blue: u8) -> u32 {
+    let linear = Color::srgb_u8(red, green, blue).to_linear();
+    let byte = |v: f32| (v * 255.0).round() as u32;
+    0xFF00_0000 | byte(linear.blue) << 16 | byte(linear.green) << 8 | byte(linear.red)
+}
+
+fn steer_emitters(
+    physics: Res<Physics>,
+    mut emitters: Query<(&mut Emitter, &mut Transform, &mut EffectProperties)>,
+) {
+    let state = physics.state();
+    let speed = state.velocity.length() as f32;
+    let wheels = &physics.telemetry().wheels;
+    for (mut emitter, mut transform, mut properties) in &mut emitters {
+        emitter.rate = 0.0;
+        let Some((wheel, contact)) = wheels
+            .get(emitter.wheel)
+            .and_then(|wheel| Some((wheel, wheel.contact?)))
+        else {
+            continue;
+        };
+        let skid = wheel.skid_intensity() as f32;
+        let kind = contact.surface.kind;
+        emitter.rate = match emitter.puff {
+            Puff::Smoke if !is_loose(kind) => skid * 70.0,
+            // Loose ground is thrown up by speed alone, and more by sliding.
+            Puff::Dust if is_loose(kind) && speed > 2.0 => {
+                (speed / 15.0).min(1.0) * 45.0 + skid * 60.0
+            }
+            _ => 0.0,
+        };
+        if emitter.rate == 0.0 {
+            continue;
+        }
+        transform.translation = (contact.point + contact.normal * 0.2).as_vec3();
+        let colour = match (emitter.puff, kind) {
+            (Puff::Smoke, _) => packed(215, 215, 220),
+            (_, SurfaceKind::Grass) => packed(146, 126, 86),
+            (_, SurfaceKind::Sand) => packed(236, 214, 164),
+            _ => packed(212, 198, 174),
+        };
+        properties.set("colour", colour.into());
+        // Some of the motion of the car is left in the air behind it.
+        properties.set("drift", (state.velocity.as_vec3() * 0.12).into());
+    }
+}
+
+/// Runs after the spawners have been ticked, and replaces their count with ours.
+fn emit(time: Res<Time<Virtual>>, mut emitters: Query<(&mut Emitter, &mut EffectSpawner)>) {
+    for (mut emitter, mut spawner) in &mut emitters {
+        let due = emitter.owed + emitter.rate * time.delta_secs().min(0.05);
+        let now = due.floor();
+        emitter.owed = due - now;
+        spawner.spawn_count = now as u32;
+    }
+}

@@ -6,19 +6,33 @@
 #![warn(missing_docs)]
 
 mod body;
+mod car;
+mod config;
 mod controls;
+mod drag;
+mod drivetrain;
 mod ground;
 mod model;
 mod simulation;
 mod telemetry;
 mod terrain;
+mod tyre;
+mod wheel;
 
 pub use body::{Body, MountId, MountState};
+pub use car::Car;
+pub use config::{
+    AxleConfig, BodyConfig, BrakeConfig, CarConfig, ConfigError, SteeringConfig, TractionConfig,
+};
 pub use controls::Controls;
+pub use drag::Drag;
+pub use drivetrain::{Drivetrain, EngineConfig, EngineOutput, GearboxConfig};
 pub use ground::{Ground, GroundHit};
 pub use model::{ForceModel, Step};
 pub use simulation::{Obstacle, Simulation, VehicleId, VehicleSpec, VehicleState};
 pub use telemetry::{Contact, EngineTelemetry, FoilTelemetry, Telemetry, WheelTelemetry};
+pub use tyre::{TyreConfig, grip_curve};
+pub use wheel::{SuspensionConfig, WheelConfig};
 
 pub use glam::{DQuat, DVec3};
 pub use triphibian_environment::{Environment, Fluid, PlaneWorld, Surface, SurfaceKind};

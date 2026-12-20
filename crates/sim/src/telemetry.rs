@@ -15,6 +15,8 @@ pub struct Telemetry {
     pub foils: Vec<FoilTelemetry>,
     /// One entry per engine or propeller.
     pub engines: Vec<EngineTelemetry>,
+    /// Whether the brake pedal is pressed, for brake lights.
+    pub braking: bool,
 }
 
 impl Telemetry {
@@ -22,6 +24,7 @@ impl Telemetry {
         self.wheels.clear();
         self.foils.clear();
         self.engines.clear();
+        self.braking = false;
     }
 }
 
@@ -37,18 +40,46 @@ pub struct Contact {
 }
 
 /// State of a wheel.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct WheelTelemetry {
     /// `None` while the wheel is in the air.
     pub contact: Option<Contact>,
     /// Force pressing the tyre on the ground, in newtons.
     pub load: f64,
-    /// Longitudinal slip ratio.
+    /// Whole force of the ground on the wheel, in newtons and world coordinates.
+    pub force: DVec3,
+    /// Longitudinal slip ratio: negative while braking, positive while spinning.
     pub slip_ratio: f64,
     /// Lateral slip angle, in radians.
     pub slip_angle: f64,
+    /// Combined slip relative to the slip of best grip: above 1 the tyre is sliding.
+    pub saturation: f64,
+    /// Speed of the tread over the ground, in m/s.
+    pub slide_speed: f64,
     /// Angular speed of the wheel, in rad/s.
     pub spin: f64,
+    /// Angle the wheel has turned through, for drawing.
+    pub rotation: f64,
+    /// Steering angle in radians, positive to the right.
+    pub steer: f64,
+    /// Centre of the wheel in hull coordinates.
+    pub hub: DVec3,
+    /// Radius of the wheel, in metres.
+    pub radius: f64,
+}
+
+impl WheelTelemetry {
+    /// How strong a skid mark, smoke or squeal this wheel should make, from 0 to 1. Zero unless
+    /// the tyre is past its grip and actually sliding; stronger when heavily loaded.
+    pub fn skid_intensity(&self) -> f64 {
+        if self.contact.is_none() {
+            return 0.0;
+        }
+        let beyond = (self.saturation - 1.0).clamp(0.0, 1.0);
+        let sliding = ((self.slide_speed - 1.0) / 3.0).clamp(0.0, 1.0);
+        let pressed = (self.load / 2500.0).clamp(0.0, 1.0);
+        beyond * sliding * pressed
+    }
 }
 
 /// State of a lifting surface.
@@ -65,10 +96,14 @@ pub struct FoilTelemetry {
 }
 
 /// State of an engine or propeller.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct EngineTelemetry {
     /// Angular speed, in rad/s.
     pub speed: f64,
     /// Thrust in newtons, zero for an engine that drives wheels.
     pub thrust: f64,
+    /// Engaged gear: 1 upwards, -1 for reverse, 0 without a gearbox.
+    pub gear: i8,
+    /// How much power is asked of the engine, from 0 to 1.
+    pub throttle: f64,
 }

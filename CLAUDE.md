@@ -21,3 +21,8 @@ Educational, production-quality simulator of vehicles on land, air and water, in
 See `docs/rapier-spike.md`. In short: soft bodies need triangle meshes, vehicles need
 `can_sleep(false)`, user forces must be reset every step, and solid edges that vehicles drive onto
 must be buried below the ground (use `Obstacle::ramp`).
+
+## Tyre and effect pitfalls
+- Wheel speed must be integrated implicitly together with the tyre, or it oscillates (`docs/car.md`).
+- Particle counts are set after `EffectSystems::TickSpawners`, or the spawner overwrites them.
+- Check rendering with `triphibian-game -- --demo --screenshot shot.png --after <seconds>`.

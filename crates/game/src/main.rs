@@ -1,14 +1,52 @@
-//! Interactive front end. The physics lives in `triphibian-sim`; this crate only shows it.
-//!
-//! Usage: `triphibian-game [--screenshot <path.png>]`
-//!
-//! With `--screenshot` the game renders a few frames, saves an image and exits.
+//! Interactive front end. The physics lives in `triphibian-sim`; this crate reads the controls,
+//! steps the simulation and turns what it reports into pictures and sound.
 
+mod audio;
+mod camera;
+mod car_view;
+mod effects;
+mod hud;
+mod input;
+mod physics;
 mod screenshot;
+mod world;
+
+use std::path::PathBuf;
 
 use bevy::prelude::*;
+use clap::Parser;
+use triphibian_sim::CarConfig;
 
-fn main() -> AppExit {
+/// Drive a car on the test ground.
+#[derive(Parser)]
+struct Options {
+    /// Car description (TOML). The standard car if omitted.
+    #[arg(long)]
+    vehicle: Option<PathBuf>,
+    /// Let the car drive a short stunt by itself.
+    #[arg(long)]
+    demo: bool,
+    /// Start with the force arrows shown.
+    #[arg(long)]
+    arrows: bool,
+    /// Seconds a steering key takes to reach full lock. A gamepad stick is not affected.
+    #[arg(long, default_value_t = 0.5)]
+    steer_time: f64,
+    /// Save one frame to this image file and quit.
+    #[arg(long)]
+    screenshot: Option<PathBuf>,
+    /// Seconds of play before the screenshot is taken.
+    #[arg(long, default_value_t = 2.0)]
+    after: f64,
+}
+
+fn main() -> Result<AppExit, Box<dyn std::error::Error>> {
+    let options = Options::parse();
+    let car = match &options.vehicle {
+        Some(path) => CarConfig::from_toml(&std::fs::read_to_string(path)?)?,
+        None => CarConfig::standard(),
+    };
+
     let mut app = App::new();
     app.add_plugins(DefaultPlugins.set(WindowPlugin {
         primary_window: Some(Window {
@@ -17,39 +55,27 @@ fn main() -> AppExit {
         }),
         ..default()
     }))
-    .add_systems(Startup, setup_scene);
-
-    if let Some(path) = screenshot::path_from_args(std::env::args().skip(1)) {
-        app.add_plugins(screenshot::ScreenshotAndExit { path });
-    }
-    app.run()
-}
-
-/// Spawns the ground plane, the sun and the camera.
-fn setup_scene(
-    mut commands: Commands,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-) {
-    commands.spawn((
-        Mesh3d(meshes.add(Plane3d::default().mesh().size(200.0, 200.0))),
-        MeshMaterial3d(materials.add(Color::srgb(0.33, 0.45, 0.25))),
-    ));
-    // A one metre cube, as a scale reference.
-    commands.spawn((
-        Mesh3d(meshes.add(Cuboid::from_length(1.0))),
-        MeshMaterial3d(materials.add(Color::srgb(0.8, 0.45, 0.15))),
-        Transform::from_xyz(0.0, 0.5, 0.0),
-    ));
-    commands.spawn((
-        DirectionalLight {
-            shadow_maps_enabled: true,
-            ..default()
+    .add_plugins((
+        physics::PhysicsPlugin { car },
+        input::InputPlugin {
+            demo: options.demo,
+            steer_time: options.steer_time,
         },
-        Transform::from_xyz(30.0, 50.0, 20.0).looking_at(Vec3::ZERO, Vec3::Y),
+        world::WorldPlugin,
+        car_view::CarViewPlugin,
+        camera::CameraPlugin,
+        hud::HudPlugin {
+            arrows: options.arrows,
+        },
+        effects::EffectsPlugin,
+        audio::CarAudioPlugin,
     ));
-    commands.spawn((
-        Camera3d::default(),
-        Transform::from_xyz(6.0, 4.0, 8.0).looking_at(Vec3::new(0.0, 0.5, 0.0), Vec3::Y),
-    ));
+
+    if let Some(path) = options.screenshot {
+        app.add_plugins(screenshot::ScreenshotAndExit {
+            path,
+            after: options.after,
+        });
+    }
+    Ok(app.run())
 }

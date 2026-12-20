@@ -6,7 +6,7 @@ use glam::{DQuat, DVec3};
 use rapier3d_f64::prelude::*;
 use triphibian_environment::{Environment, Surface, SurfaceKind};
 
-use crate::body::RigidMounts;
+use crate::body::{Body, RigidMounts};
 use crate::ground::RapierGround;
 use crate::terrain::Terrain;
 use crate::{Controls, ForceModel, GRAVITY, Ground, STEP, Step, Telemetry};
@@ -19,8 +19,10 @@ pub struct VehicleId(pub(crate) usize);
 pub struct VehicleSpec {
     /// Half width, half height and half length of the hull, in metres.
     pub half_extents: DVec3,
-    /// Mass in kg, spread evenly over the hull.
+    /// Mass in kg.
     pub mass: f64,
+    /// Centre of mass relative to the centre of the hull. The inertia is that of an even box.
+    pub centre_of_mass: DVec3,
     /// Friction coefficient of the hull when it scrapes something.
     pub friction: f64,
     /// Position of the centre of the hull.
@@ -41,6 +43,7 @@ impl VehicleSpec {
         Self {
             half_extents,
             mass,
+            centre_of_mass: DVec3::ZERO,
             friction: 0.5,
             position: DVec3::ZERO,
             rotation: DQuat::IDENTITY,
@@ -87,6 +90,16 @@ impl Obstacle {
             position: foot + along + down,
             rotation,
             surface,
+        }
+    }
+
+    /// The same obstacle turned by `yaw` radians about the vertical through `pivot`.
+    pub fn turned(self, pivot: DVec3, yaw: f64) -> Self {
+        let turn = DQuat::from_rotation_y(yaw);
+        Self {
+            position: pivot + turn * (self.position - pivot),
+            rotation: turn * self.rotation,
+            ..self
         }
     }
 }
@@ -153,7 +166,17 @@ impl Simulation {
 
     /// Adds a vehicle.
     pub fn spawn(&mut self, spec: VehicleSpec) -> VehicleId {
+        let size = spec.half_extents;
+        let squares = (size * 2.0) * (size * 2.0);
+        let inertia = spec.mass / 12.0
+            * DVec3::new(
+                squares.y + squares.z,
+                squares.x + squares.z,
+                squares.x + squares.y,
+            );
+        let mass = MassProperties::new(spec.centre_of_mass, spec.mass, inertia);
         let body = RigidBodyBuilder::dynamic()
+            .additional_mass_properties(mass)
             .pose(Pose::from_parts(spec.position, spec.rotation))
             .linvel(spec.velocity)
             .angvel(spec.angular_velocity)
@@ -161,9 +184,9 @@ impl Simulation {
             .can_sleep(false)
             // The terrain mesh has no thickness: fast hulls need continuous detection.
             .ccd_enabled(true);
-        let size = spec.half_extents;
+        // The mass is all given to the body, so that its centre can be chosen.
         let collider = ColliderBuilder::cuboid(size.x, size.y, size.z)
-            .mass(spec.mass)
+            .density(0.0)
             .friction(spec.friction);
         let (hull, collider) = self.world.insert(body, collider);
         self.world.bodies[hull].recompute_mass_properties_from_colliders(&self.world.colliders);
@@ -210,6 +233,19 @@ impl Simulation {
         self.vehicles[vehicle.0].controls = controls.clamped();
     }
 
+    /// Moves a vehicle and stops it, as after a crash. Its controls stay as they are.
+    pub fn place(&mut self, vehicle: VehicleId, position: DVec3, rotation: DQuat) {
+        let body = &mut self.world.bodies[self.hulls[vehicle.0]];
+        body.set_position(Pose::from_parts(position, rotation), true);
+        body.set_linvel(DVec3::ZERO, true);
+        body.set_angvel(DVec3::ZERO, true);
+        for model in &mut self.vehicles[vehicle.0].models {
+            model.reset();
+        }
+        self.stale_queries = true;
+        self.prepare();
+    }
+
     /// Advances the world by [`STEP`] seconds.
     pub fn step(&mut self) {
         self.prepare();
@@ -245,7 +281,7 @@ impl Simulation {
         for reaction in reactions {
             self.vehicles[reaction.vehicle.0]
                 .mounts
-                .push_at(reaction.point, reaction.force);
+                .apply_force_at(reaction.point, reaction.force);
         }
         for (vehicle, hull) in self.vehicles.iter().zip(&self.hulls) {
             vehicle.mounts.load(&mut self.world.bodies[*hull]);

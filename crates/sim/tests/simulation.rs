@@ -114,11 +114,8 @@ impl ForceModel for Probe {
         let state = step.body.mount(self.mount.expect("attached"));
         *self.seen.lock().unwrap() = Some(state);
         step.telemetry.wheels.push(WheelTelemetry {
-            contact: None,
-            load: 0.0,
-            slip_ratio: 0.0,
-            slip_angle: 0.0,
             spin: step.time,
+            ..WheelTelemetry::default()
         });
     }
 }

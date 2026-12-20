@@ -13,7 +13,10 @@ triphibian-miniphysics = { path = "crates/miniphysics" }
 triphibian-sim = { path = "crates/sim" }
 glam = "0.33"
 clap = { version = "4.6", features = ["derive"] }
-bevy = { version = "0.20.1", default-features = false, features = ["3d", "ui"] }
+bevy = { version = "0.20.1", default-features = false, features = ["3d", "ui", "bevy_audio"] }
+bevy_hanabi = { version = "0.20.0", default-features = false, features = ["3d"] }
+serde = { version = "1.0", features = ["derive"] }
+toml = "1.2"
 rapier3d-f64 = { version = "0.36.1", features = ["enhanced-determinism"] }
 
 [workspace.lints.rust]

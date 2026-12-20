@@ -1,8 +1,9 @@
 # Architecture
 
 This describes the intended design. So far the three interfaces, the simulation loop, rigid hulls,
-terrain around vehicles and the lab exist: see [physics.md](physics.md). Force models, the world
-generator and water are still to come.
+terrain around vehicles, the car, the lab and the game on a proving ground exist: see
+[physics.md](physics.md) and [car.md](car.md). The world generator, wings, soft bodies and water are
+still to come.
 
 ## Crates
 
@@ -25,7 +26,7 @@ generator and water are still to come.
 ## Conventions
 
 - SI units (m, kg, s), standard gravity 9.81 m/s².
-- Y up, -Z forward.
+- Y up, -Z forward, +X right.
 - `f64` simulation with a fixed step, 240 Hz to start with.
 - Rendering interpolates between steps and draws the world in `f32` around the camera.
 
@@ -52,6 +53,9 @@ pub trait Body {
     fn attach(&mut self, local: DVec3) -> MountId;
     fn mount(&self, id: MountId) -> MountState; // position, velocity, orientation
     fn apply_force(&mut self, id: MountId, force: DVec3);
+    // Points that move over the hull, such as the contact patch of a wheel.
+    fn velocity_at(&self, point: DVec3) -> DVec3;
+    fn apply_force_at(&mut self, point: DVec3, force: DVec3);
 }
 ```
 

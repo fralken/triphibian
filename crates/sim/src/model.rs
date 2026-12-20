@@ -12,6 +12,9 @@ pub trait ForceModel: Send + Sync {
 
     /// Reads the state of the world and adds the forces of one step.
     fn apply(&mut self, step: &mut Step<'_>);
+
+    /// Forgets any internal state, because the vehicle has been put somewhere else.
+    fn reset(&mut self) {}
 }
 
 /// Everything a [`ForceModel`] may use during one step.

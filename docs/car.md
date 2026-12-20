@@ -1,0 +1,180 @@
+# The car
+
+How a car is built from the pieces of [physics basics](physics.md), and what was simplified.
+
+## One step
+
+A car is a `ForceModel` (`Car`) on a box hull, plus a second one for air drag (`Drag`). Everything
+it needs comes from a `CarConfig`, read from [`assets/vehicles/car.toml`](../assets/vehicles/car.toml).
+In each step of 1/240 s it:
+
+1. turns the road wheels towards the angle asked for;
+2. chooses the gear, and asks the engine for torque at the speed of the driven wheels;
+3. casts a ray down each strut to find the ground;
+4. for each wheel, works out the load from spring, damper and anti-roll bar, then the tyre force
+   and the new wheel speed, and pushes the hull at the contact point.
+
+Nothing else holds the car up, steers it or stops it: the hull moves only because of the forces at
+the four contact points, gravity and drag.
+
+## Suspension
+
+The ray starts at the top of the strut and runs along the hull's own downward axis. The spring
+pushes with `k · compression + c · speed`, with a stiffer bump stop past the travel and a
+different damping while extending. The ground can push but not pull. The anti-roll bar moves load
+from the wheel that is less compressed to the one that is more.
+
+The centre of mass is set below the middle of the hull (`centre_of_mass`), as in a real car, where
+engine and floor are heavy and the roof is light.
+
+## Tyres
+
+A tyre pushes because its tread is deflected. The deflection `u` builds up as the tread slips over
+the ground and is carried away as the wheel rolls:
+
+```text
+du/dt = slip speed - |rolling speed| · u / relaxation length
+```
+
+At speed this settles to the usual **slip ratio** (along the wheel) and **slip angle** (across
+it). At rest nothing carries the deflection away, so the tyre behaves as a spring: a parked car
+stays on a slope with no special rule, and there is no jitter at low speed
+([decision 0007](decisions/0007-tyre-deflection.md)).
+
+The force follows a reduced "magic formula": `grip = sin(C · atan(B · s))`, where `s` is the slip
+as a multiple of the slip of best grip, and `B` follows from the shape `C`. It rises, peaks at
+`s = 1` and then falls:
+
+| Shape | Used for | Grip left when sliding fully |
+|---|---|---|
+| 1.5 | along the wheel | 71 % |
+| 1.35 | across the wheel | 85 % |
+
+Along and across share one limit, `friction · load`: a tyre that brakes hard has little left to
+steer with. Friction is the surface's times the tyre's `grip`, and drops a little as the load
+grows (`load_sensitivity`), so moving load from one wheel to another loses grip overall.
+
+### Keeping it stable
+
+Three details matter as much as the formula:
+
+- The wheel is light and the tyre stiff, so the wheel speed is **integrated implicitly**, treating
+  the force as a straight line in the slip speed for the step.
+- Below 3 m/s a damping term stops the tyre spring from ringing.
+- A tread that is not sliding keeps at most the deflection of best grip. Otherwise the tyres of a
+  car that has just stopped could be left pushing hard against each other.
+
+## Drivetrain
+
+- **Engine**: a full-torque curve against speed, scaled by the throttle; engine braking with the
+  throttle closed; a rev limiter.
+- **Clutch**: not simulated as a part, only imitated. In first gear and reverse the engine starts
+  at `launch_rpm` and climbs with the car until it meets the wheels at `clutch_rpm`, delivering
+  torque all the while, as a slipping clutch would. Both speeds come down with less throttle.
+- **Gearbox**: automatic, choosing by road speed so that wheel spin does not make it hunt. The
+  drive is interrupted during a change. It changes direction only below 1 m/s.
+- **Differential**: each axle has a `drive_share`; `limited_slip` drags the faster wheel and helps
+  the slower. The inertia of the engine, seen through the gears, is added to the driven wheels.
+- **Brakes**: torque per axle, plus a handbrake. Anti-lock braking is on in the standard car, so
+  that it can still be steered while braking; with `anti_lock = false` the wheels lock, stop later
+  and leave long marks.
+
+## Driver aids
+
+Keys and buttons ask for everything at once, so the standard car helps. Each aid can be turned off
+in the vehicle file.
+
+**Steering** (`aid_slip`). A tyre turned far past its best slip angle grips less, so at speed full
+lock would only make the car plough on. The road wheels turn no further than
+
+```text
+atan(wheelbase · tyre grip · g / speed²) + aid_slip
+```
+
+the angle of the tightest turn the tyres can hold, plus the slip they need to hold it. When the
+tail slides and the driver steers towards where it is going, the angle of the slide is added, so
+that counter-steering is never short of lock. `aid_slip = 0` turns the aid off.
+
+**Traction** (`[traction] limit`). The drive is cut back as the driven tyres go past `limit` times
+the slip of best grip, along and across together, and is gone half a unit further. Without it, full
+throttle in a turn spins this car. A limit above 1 leaves some wheelspin and marks. `limit = 0`
+turns it off.
+
+**Clutch on the handbrake.** While the handbrake is pulled the engine is disconnected from the
+wheels, so it can be revved at a standstill and does not drag the car against the brake.
+
+Steering keys are smoothed by the game, not by the simulation: the steering builds up while a key
+is held, over `--steer-time` seconds to full lock, and goes back faster when it is let go. A gamepad
+stick is used as it is.
+
+## Character of the standard car
+
+The car is tuned to be lively rather than true to any real one: tyres with `grip = 1.25` and a
+strong engine. The **balance** between the anti-roll bars matters more than either: the stiffer
+the front compared with the rear, the less eager the tail is to come round.
+
+## Measured behaviour of the standard car
+
+`cargo test -p triphibian-sim --test car -- --nocapture --test-threads=1`
+
+| Check | Result |
+|---|---|
+| at rest | wheel loads add up to the weight, 11 772 N |
+| 15° slope, brakes on, or across the slope | no creep in 5 s |
+| 0–100 km/h | 4.9 s |
+| stop from 30 m/s with anti-lock | 36.7 m (ideal `v²/2μg`: 35.6 m) |
+| stop from 30 m/s with locked wheels | 44.4 m |
+| full lock at 20 m/s | radius 37 m (about 1.07 g) |
+| full throttle and full lock | slides 5°, no spin |
+| violent left-right at 25 m/s | slides 39° and recovers |
+| ramp at 18 m/s | 0.8 s in the air, lands on its wheels |
+| one step | about 0.04 ms |
+
+## Trying it without graphics
+
+```sh
+cargo run -p triphibian-lab -- car-brake --seconds 6 --out brake.csv
+cargo run -p triphibian-lab -- car-skid --vehicle my-car.toml --out skid.csv
+```
+
+Besides `car-brake` there are `car-accelerate`, `car-turn`, `car-skid` and `car-jump`. The CSV
+adds speed, gear, rpm, controls and, per wheel, load, slip ratio, slip angle and spin.
+
+## In the game
+
+The game runs on a flat proving ground with a ramp, a slalom, speed bumps, a few solid blocks and
+patches of gravel and sand. Keys are listed on screen. `--vehicle` loads another car file without
+rebuilding, `--demo` drives a short stunt, `--arrows` shows the forces: load in green, grip in red,
+or yellow when the tyre is sliding.
+
+The simulation knows only pedals and a gear selector. The convention that a second press of the
+brake engages reverse is in the game's input code.
+
+### Effects
+
+All effects read the telemetry and none writes to the simulation.
+
+| Effect | Driven by |
+|---|---|
+| skid marks | `skid_intensity`: past the grip limit, actually sliding, and loaded |
+| tyre smoke | the same, on hard surfaces |
+| dust | speed and sliding, on loose surfaces, coloured by the surface |
+| brake and reverse lights | brake pedal, gear |
+| engine, squeal and gravel sounds | rpm and throttle, skid, speed on loose ground |
+
+Marks are laid by the ribbon module (`effects/ribbon.rs`), which holds a fixed number of quads and
+will draw wing-tip trails later. Particles use `bevy_hanabi`.
+
+Sounds are synthesised. Each firing of the engine sets a few exhaust resonances ringing, over a low
+drone at the firing rate that distorts as the throttle opens; the resonances are what is heard at
+idle on small loudspeakers, which cannot play the firing rate itself. The note drops briefly at
+each change of gear. The engine speed shown and heard climbs no faster than a real engine's. The squeal is filtered noise ringing
+at three wandering pitches over a rougher scrubbing sound, since a single pitch sounds like a
+whistle.
+
+## Simplifications
+
+- One ray per wheel: a sharp step is met without the backward push a round wheel would get.
+- No camber, toe or suspension geometry: wheels stay upright in the hull.
+- No clutch, no aerodynamic downforce.
+- Rolling resistance does not depend on the surface.

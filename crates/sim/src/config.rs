@@ -1,0 +1,243 @@
+//! Vehicles described in text files.
+
+use std::fmt;
+
+use glam::{DQuat, DVec3};
+use serde::Deserialize;
+
+use crate::{
+    Car, Drag, EngineConfig, GRAVITY, GearboxConfig, SuspensionConfig, TyreConfig, VehicleSpec,
+    WheelConfig,
+};
+
+/// The car shipped with the simulator, also used by the tests.
+const STANDARD_CAR: &str = include_str!("../../../assets/vehicles/car.toml");
+
+/// Hull of a vehicle.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BodyConfig {
+    /// Mass in kg.
+    pub mass: f64,
+    /// Half width, half height and half length, in metres.
+    pub half_extents: [f64; 3],
+    /// Centre of mass relative to the centre of the hull.
+    pub centre_of_mass: [f64; 3],
+    /// Drag coefficient times frontal area, in m².
+    pub drag_area: f64,
+    /// Friction of the hull when it scrapes.
+    pub friction: f64,
+}
+
+/// A pair of wheels.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AxleConfig {
+    /// Position along the car, in metres. Negative is forward.
+    pub position: f64,
+    /// Half the distance between the wheels.
+    pub half_track: f64,
+    /// Height of the top of the struts relative to the centre of the hull.
+    pub height: f64,
+    /// Whether these wheels steer.
+    pub steered: bool,
+    /// Share of the engine torque. The shares of all axles add up to 1.
+    pub drive_share: f64,
+    /// Coupling between the two wheels in N m s/rad: 0 is an open differential.
+    pub limited_slip: f64,
+    /// Brake torque on each wheel at full pedal, in N m.
+    pub brake_torque: f64,
+    /// Torque on each wheel with the parking brake on, in N m.
+    pub handbrake_torque: f64,
+    /// Anti-roll bar rate in N/m.
+    pub anti_roll: f64,
+    /// Springs and dampers.
+    pub suspension: SuspensionConfig,
+}
+
+/// Steering of the road wheels.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SteeringConfig {
+    /// Largest angle of the road wheels, in degrees.
+    pub max_angle: f64,
+    /// How fast they turn, in degrees per second.
+    pub rate: f64,
+    /// Steering aid: at speed the wheels turn no further than the angle that puts the front tyres
+    /// this many degrees into slip, where they grip best. Steering against a slide is allowed
+    /// more. 0 turns the aid off.
+    pub aid_slip: f64,
+}
+
+/// Traction control.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TractionConfig {
+    /// The drive is cut back as the driven tyres go past this multiple of the slip of best grip,
+    /// and is gone at half a unit more. 0 turns the control off.
+    pub limit: f64,
+}
+
+/// Behaviour of the brakes.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BrakeConfig {
+    /// Release a wheel that is about to lock.
+    pub anti_lock: bool,
+    /// Slip ratio at which the anti-lock releases it.
+    pub anti_lock_slip: f64,
+}
+
+/// A complete car.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CarConfig {
+    /// The hull.
+    pub body: BodyConfig,
+    /// The engine.
+    pub engine: EngineConfig,
+    /// The gearbox.
+    pub gearbox: GearboxConfig,
+    /// The steering.
+    pub steering: SteeringConfig,
+    /// The brakes.
+    pub brakes: BrakeConfig,
+    /// The traction control.
+    pub traction: TractionConfig,
+    /// Size of the wheels, all alike.
+    pub wheel: WheelConfig,
+    /// Tyres, all alike.
+    pub tyre: TyreConfig,
+    /// The axles, each with two wheels.
+    pub axles: Vec<AxleConfig>,
+}
+
+/// Why a vehicle file was refused.
+#[derive(Debug)]
+pub enum ConfigError {
+    /// Not the expected TOML.
+    Parse(toml::de::Error),
+    /// A value that makes no physical sense.
+    Invalid(&'static str),
+}
+
+impl fmt::Display for ConfigError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Parse(error) => write!(f, "cannot read the vehicle: {error}"),
+            Self::Invalid(what) => write!(f, "invalid vehicle: {what}"),
+        }
+    }
+}
+
+impl std::error::Error for ConfigError {}
+
+impl CarConfig {
+    /// Reads and checks a vehicle file.
+    pub fn from_toml(text: &str) -> Result<Self, ConfigError> {
+        let config: Self = toml::from_str(text).map_err(ConfigError::Parse)?;
+        config.check()?;
+        Ok(config)
+    }
+
+    /// The car shipped with the simulator.
+    pub fn standard() -> Self {
+        Self::from_toml(STANDARD_CAR).expect("the shipped car is valid")
+    }
+
+    fn check(&self) -> Result<(), ConfigError> {
+        let positive = |values: &[f64]| values.iter().all(|v| v.is_finite() && *v > 0.0);
+        let rising = self.engine.torque.windows(2).all(|p| p[0][0] < p[1][0]);
+        let shape = |s: f64| s > 1.0 && s < 2.0;
+        let shares: f64 = self.axles.iter().map(|a| a.drive_share).sum();
+        let rules = [
+            (
+                positive(&[self.body.mass]) && positive(&self.body.half_extents),
+                "the hull needs a positive mass and size",
+            ),
+            (
+                positive(&[self.wheel.radius, self.wheel.inertia]),
+                "wheels need a positive radius and inertia",
+            ),
+            (
+                self.axles.len() >= 2
+                    && self.axles.iter().all(|a| {
+                        positive(&[
+                            a.half_track,
+                            a.suspension.rest_length,
+                            a.suspension.stiffness,
+                        ])
+                    }),
+                "at least two axles with a track and a spring are needed",
+            ),
+            (
+                (shares - 1.0).abs() < 1e-9 && self.axles.iter().all(|a| a.drive_share >= 0.0),
+                "the drive shares must add up to 1",
+            ),
+            (
+                !self.engine.torque.is_empty() && rising,
+                "the torque curve needs points of increasing speed",
+            ),
+            (
+                !self.gearbox.ratios.is_empty()
+                    && positive(&self.gearbox.ratios)
+                    && positive(&[self.gearbox.reverse, self.gearbox.final_drive]),
+                "gear ratios must be positive",
+            ),
+            (
+                0.0 < self.engine.idle_rpm
+                    && self.engine.idle_rpm <= self.engine.launch_rpm
+                    && self.engine.launch_rpm <= self.engine.clutch_rpm
+                    && self.engine.clutch_rpm <= self.engine.max_rpm,
+                "engine speeds must satisfy 0 < idle <= launch <= clutch <= max",
+            ),
+            (
+                positive(&[
+                    self.tyre.grip,
+                    self.tyre.peak_slip_ratio,
+                    self.tyre.peak_slip_angle,
+                    self.tyre.relaxation_long,
+                    self.tyre.relaxation_lat,
+                    self.tyre.reference_load,
+                ]) && shape(self.tyre.shape_long)
+                    && shape(self.tyre.shape_lat),
+                "tyre values must be positive and the curve shapes between 1 and 2",
+            ),
+        ];
+        match rules.iter().find(|(holds, _)| !holds) {
+            Some((_, what)) => Err(ConfigError::Invalid(what)),
+            None => Ok(()),
+        }
+    }
+
+    /// Height of the centre of the hull above level ground when the car is at rest.
+    pub fn ride_height(&self) -> f64 {
+        // Share of the weight on each of the first and last axle.
+        let (first, last) = (&self.axles[0], &self.axles[self.axles.len() - 1]);
+        let centre = self.body.centre_of_mass[2];
+        let on_first = (last.position - centre) / (last.position - first.position);
+        let height = |axle: &AxleConfig, share: f64| {
+            let load = self.body.mass * GRAVITY * share / 2.0;
+            let compression = load / axle.suspension.stiffness;
+            self.wheel.radius + axle.suspension.rest_length - compression - axle.height
+        };
+        (height(first, on_first) + height(last, 1.0 - on_first)) / 2.0
+    }
+
+    /// The car standing on `ground`, turned by `rotation`. It heads towards -z when unturned.
+    pub fn vehicle(&self, ground: DVec3, rotation: DQuat) -> VehicleSpec {
+        let body = &self.body;
+        let centre_of_mass = DVec3::from_array(body.centre_of_mass);
+        VehicleSpec {
+            centre_of_mass,
+            friction: body.friction,
+            position: ground + rotation * DVec3::Y * self.ride_height(),
+            rotation,
+            models: vec![
+                Box::new(Car::new(self)),
+                Box::new(Drag::new(body.drag_area, centre_of_mass)),
+            ],
+            ..VehicleSpec::cuboid(DVec3::from_array(body.half_extents), body.mass)
+        }
+    }
+}

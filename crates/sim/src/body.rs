@@ -28,6 +28,12 @@ pub trait Body {
 
     /// Adds a force, in newtons and world coordinates, for the current step only.
     fn apply_force(&mut self, id: MountId, force: DVec3);
+
+    /// Velocity, at the start of the step, of the hull material at a world point.
+    fn velocity_at(&self, point: DVec3) -> DVec3;
+
+    /// Adds a force at a world point that moves relative to the hull, such as a contact patch.
+    fn apply_force_at(&mut self, point: DVec3, force: DVec3);
 }
 
 /// [`Body`] for a rigid hull.
@@ -59,12 +65,6 @@ impl RigidMounts {
         self.torque = DVec3::ZERO;
     }
 
-    /// Adds a force acting at a point given in world coordinates.
-    pub fn push_at(&mut self, point: DVec3, force: DVec3) {
-        self.force += force;
-        self.torque += (point - self.centre_of_mass).cross(force);
-    }
-
     /// Replaces the forces of the previous step with the ones summed in this step.
     pub fn load(&self, body: &mut RigidBody) {
         // Rapier keeps user forces until they are reset.
@@ -87,15 +87,23 @@ impl Body for RigidMounts {
 
     fn mount(&self, id: MountId) -> MountState {
         let position = self.world_point(id);
-        let arm = position - self.centre_of_mass;
         MountState {
             position,
-            velocity: self.linear_velocity + self.angular_velocity.cross(arm),
+            velocity: self.velocity_at(position),
             rotation: self.rotation,
         }
     }
 
     fn apply_force(&mut self, id: MountId, force: DVec3) {
-        self.push_at(self.world_point(id), force);
+        self.apply_force_at(self.world_point(id), force);
+    }
+
+    fn velocity_at(&self, point: DVec3) -> DVec3 {
+        self.linear_velocity + self.angular_velocity.cross(point - self.centre_of_mass)
+    }
+
+    fn apply_force_at(&mut self, point: DVec3, force: DVec3) {
+        self.force += force;
+        self.torque += (point - self.centre_of_mass).cross(force);
     }
 }

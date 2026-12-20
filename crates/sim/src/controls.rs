@@ -19,6 +19,8 @@ pub struct Controls {
     pub roll: f64,
     /// Rudder, from -1 (left) to 1 (right).
     pub yaw: f64,
+    /// Gear selector: reverse instead of forward. A gearbox obeys only when nearly stopped.
+    pub reverse: bool,
 }
 
 impl Controls {
@@ -35,6 +37,7 @@ impl Controls {
             pitch: limit(self.pitch, -1.0),
             roll: limit(self.roll, -1.0),
             yaw: limit(self.yaw, -1.0),
+            reverse: self.reverse,
         }
     }
 }

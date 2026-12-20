@@ -6,24 +6,42 @@ documented and tested.
 
 ## Status
 
-The physics basics work: rigid vehicles on terrain with obstacles, without engines or wheels yet
-([how it works](docs/physics.md)). They run in tests and in a headless runner. The game still opens
-a static scene, and nothing can be driven.
+A car can be driven on a proving ground with a ramp, obstacles and different surfaces, with skid
+marks, smoke, dust and sound. Suspension, tyres and drivetrain are our own:
+[how the car works](docs/car.md), [the physics underneath](docs/physics.md).
 
-Planned, in order: physics basics, car, infinite world, airplane, deformable body, water and boat.
-Each vehicle comes with its visual effects, driven by the physics: skid marks, dust, wing-tip trails,
-spray.
+Planned, in order: ~~physics basics~~, ~~car~~, infinite world, airplane, deformable body, water and
+boat. Each vehicle comes with its visual effects, driven by the physics: skid marks, dust, wing-tip
+trails, spray.
 
 ## Running
 
 A recent stable Rust toolchain is needed (edition 2024). The first build takes several minutes and
-several gigabytes of disk space.
+several gigabytes of disk space. On Linux the ALSA and udev development files are needed too.
 
 ```sh
-cargo run -p triphibian-game
-cargo run -p triphibian-game -- --screenshot scene.png   # capture one frame and exit
-cargo run -p triphibian-lab -- ramp --out ramp.csv       # simulate without graphics
+cargo run -p triphibian-game                                           # drive
+cargo run -p triphibian-game -- --demo --arrows                        # a short stunt, with forces
+cargo run -p triphibian-game -- --vehicle assets/vehicles/car.toml     # a car file of your own
+cargo run -p triphibian-game -- --demo --screenshot car.png --after 4  # capture one frame and exit
+cargo run -p triphibian-lab -- car-brake --seconds 6 --out brake.csv   # without graphics
 ```
+
+## Driving
+
+| Action | Keyboard | Gamepad |
+|---|---|---|
+| throttle | W / Up | right trigger |
+| brake; again when stopped for reverse | S / Down | left trigger |
+| steer | A, D / Left, Right | left stick |
+| handbrake; with the throttle, revs the engine | Space | A |
+| back to the start | R | Select |
+| back on the wheels | T | Y |
+| pause | P | Start |
+| force arrows, sound, help | F, M, H | |
+
+Steering keys turn the wheel gradually: `--steer-time 0.8` makes them gentler, `0.2` quicker (the
+default is 0.5 seconds to full lock).
 
 ## Checks
 
@@ -40,6 +58,7 @@ cargo run -p triphibian-lab -- ramp --out ramp.csv       # simulate without grap
 | `crates/miniphysics` | a small physics core of our own, as a learning exercise |
 | `crates/lab` | headless scenarios |
 | `crates/game` | the game, built on Bevy |
+| `assets/vehicles` | vehicle descriptions |
 | `docs` | how it works, and why |
 
 See [docs/architecture.md](docs/architecture.md).
