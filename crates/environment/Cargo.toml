@@ -1,0 +1,11 @@
+[package]
+name = "triphibian-environment"
+description = "Seeded world generator: terrain, wind and water"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]

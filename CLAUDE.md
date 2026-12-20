@@ -1,0 +1,22 @@
+# triphibian
+
+Educational, production-quality simulator of vehicles on land, air and water, in Rust.
+
+## Language
+- Chat with the user in Italian.
+- Everything in the repository is in English: documentation, code comments, identifiers, UI text,
+  CLI help, log messages and commit messages.
+
+## Rules
+- Units are SI (m, kg, s). Y is up, -Z is forward.
+- `crates/sim` and `crates/environment` must not depend on Bevy.
+- Force models reach the world only through the `Environment`, `Ground` and `Body` traits. A new medium or
+  vehicle adds modules and data; it does not change existing force models.
+- The simulation never draws: effects and sound live in `crates/game` and read telemetry.
+- No `unsafe` code. Library crates warn on missing documentation.
+- Run `scripts/check.sh` before calling a change done.
+- Record design decisions in `docs/decisions/`.
+
+## Physics pitfalls
+See `docs/rapier-spike.md`. In short: soft bodies need triangle meshes, vehicles need
+`can_sleep(false)`, and user forces must be reset every step.

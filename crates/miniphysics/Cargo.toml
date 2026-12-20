@@ -1,0 +1,11 @@
+[package]
+name = "triphibian-miniphysics"
+description = "Learning exercise: a tiny physics core written from scratch"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
