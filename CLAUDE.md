@@ -19,4 +19,5 @@ Educational, production-quality simulator of vehicles on land, air and water, in
 
 ## Physics pitfalls
 See `docs/rapier-spike.md`. In short: soft bodies need triangle meshes, vehicles need
-`can_sleep(false)`, and user forces must be reset every step.
+`can_sleep(false)`, user forces must be reset every step, and solid edges that vehicles drive onto
+must be buried below the ground (use `Obstacle::ramp`).

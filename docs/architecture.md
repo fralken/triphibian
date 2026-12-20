@@ -1,6 +1,8 @@
 # Architecture
 
-This describes the intended design. Only the scaffolding and the Rapier checks exist so far.
+This describes the intended design. So far the three interfaces, the simulation loop, rigid hulls,
+terrain around vehicles and the lab exist: see [physics.md](physics.md). Force models, the world
+generator and water are still to come.
 
 ## Crates
 
@@ -54,7 +56,7 @@ pub trait Body {
 ```
 
 `GroundHit` holds the distance, point, normal, surface, velocity of the surface and, if the thing
-hit can move, its handle, so that the opposite force can be applied to it. `Ground` is answered by
+hit is a vehicle, its identifier, so that the opposite force can be applied to it. `Ground` is answered by
 Rapier ray casts, so wheels can drive on terrain, ramps, bridges and other vehicles alike. One ray
 per wheel to start with; several rays if sharp steps feel wrong.
 

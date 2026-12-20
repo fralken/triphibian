@@ -208,6 +208,60 @@ fn soft_body_crosses_a_chunk_seam_smoothly() {
     assert!((one.0 - two.0).length() < 0.05 && (one.1 - two.1).abs() < 0.02);
 }
 
+/// Wheels find the ground with rays: they must also hit soft bodies.
+#[test]
+fn rays_hit_a_soft_body() {
+    for (name, hull) in hulls(Vector::new(0.0, 5.0, 0.0)) {
+        let mut world = world();
+        world.gravity = Vector::ZERO;
+        world.insert_soft_body(hull);
+        world.step();
+        let ray = Ray::new(Vector::new(0.1, 10.0, 0.2), Vector::new(0.0, -1.0, 0.0));
+        let hit = world.cast_ray(&ray, 20.0, true, QueryFilter::default());
+        let height = hit.map(|(_, distance)| 10.0 - distance);
+        println!("{name}: ray from above stops at y = {height:?}");
+        assert!(
+            height.is_some_and(|y| (5.3..5.8).contains(&y)),
+            "{name}: {height:?}"
+        );
+    }
+}
+
+/// Pitfall: a ramp made of a solid slab whose lip is flush with the ground stops a fast box dead,
+/// although the slope is gentle. The same slab carried on below the ground does not.
+#[test]
+fn a_flush_ramp_lip_stops_a_fast_box() {
+    let speed_after = |buried: f64| {
+        let terrain = Terrain::new(65, 64.0, flat);
+        let mut world = world();
+        world.insert_collider(terrain.trimesh(), None);
+        let angle = 12.0_f64.to_radians();
+        let half = Vector::new((10.0 + buried) / 2.0, 0.2, 3.0);
+        let along = Vector::new(angle.cos(), angle.sin(), 0.0);
+        let up = Vector::new(-angle.sin(), angle.cos(), 0.0);
+        let centre = Vector::new(5.0, 0.0, 0.0) + along * ((10.0 - buried) / 2.0) - up * half.y;
+        let tilt = Rotation::from_rotation_z(angle);
+        world.insert_collider(
+            ColliderBuilder::cuboid(half.x, half.y, half.z)
+                .position(Pose::from_parts(centre, tilt)),
+            None,
+        );
+        let (handle, _) = world.insert(
+            RigidBodyBuilder::dynamic()
+                .translation(Vector::new(0.0, 0.35, 0.0))
+                .linvel(Vector::new(25.0, 0.0, 0.0))
+                .can_sleep(false),
+            ColliderBuilder::cuboid(2.0, 0.35, 0.9).mass(1000.0),
+        );
+        run(&mut world, 0.4);
+        world.bodies[handle].linvel().length()
+    };
+    let (flush, buried) = (speed_after(0.0), speed_after(1.2));
+    println!("speed 0.4 s after driving at a ramp at 25 m/s: flush {flush:.1}, buried {buried:.1}");
+    assert!(flush < 8.0, "a flush lip no longer stops the box: {flush}");
+    assert!(buried > 15.0, "{buried}");
+}
+
 /// With `f64`, a body far from the origin behaves like one near it.
 #[test]
 fn soft_body_far_from_the_origin() {

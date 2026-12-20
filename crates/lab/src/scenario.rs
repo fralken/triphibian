@@ -1,0 +1,237 @@
+//! Situations to simulate, each run by the simulator or by our own core.
+
+use clap::ValueEnum;
+use triphibian_miniphysics::{Plane, RigidBody, World};
+use triphibian_sim::{
+    DQuat, DVec3, GRAVITY, Obstacle, PlaneWorld, STEP, Simulation, Surface, SurfaceKind,
+    VehicleSpec,
+};
+
+const HALF: DVec3 = DVec3::new(0.9, 0.35, 2.0);
+const MASS: f64 = 1000.0;
+const FRICTION: f64 = 0.5;
+
+/// What happens in a run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum Scenario {
+    /// A box thrown sideways from 100 m.
+    FreeFall,
+    /// A box resting on a 35 degree slope, which is steeper than friction can hold.
+    Slope,
+    /// A box spinning without gravity about its middle axis of inertia: it keeps flipping.
+    Tumble,
+    /// A box sliding at 25 m/s up a ramp and off its end. Simulator only.
+    Ramp,
+}
+
+/// Which physics computes the motion.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum Engine {
+    /// The simulator of the game, on Rapier.
+    Rapier,
+    /// Our own small core.
+    Mini,
+}
+
+/// State of the box at one instant.
+#[derive(Clone, Copy, Debug)]
+pub struct Sample {
+    pub time: f64,
+    pub position: DVec3,
+    pub velocity: DVec3,
+    pub rotation: DQuat,
+    pub angular_velocity: DVec3,
+}
+
+/// Initial conditions, the same for both engines.
+struct Setup {
+    position: DVec3,
+    rotation: DQuat,
+    velocity: DVec3,
+    angular_velocity: DVec3,
+    gravity: DVec3,
+    /// Tangent of the slope angle of the ground.
+    gradient: f64,
+}
+
+impl Scenario {
+    fn setup(self) -> Setup {
+        let level = Setup {
+            position: DVec3::new(0.0, HALF.y, 0.0),
+            rotation: DQuat::IDENTITY,
+            velocity: DVec3::ZERO,
+            angular_velocity: DVec3::ZERO,
+            gravity: DVec3::new(0.0, -GRAVITY, 0.0),
+            gradient: 0.0,
+        };
+        match self {
+            Self::FreeFall => Setup {
+                position: DVec3::new(0.0, 100.0, 0.0),
+                velocity: DVec3::new(5.0, 0.0, 0.0),
+                ..level
+            },
+            Self::Slope => {
+                let angle = 35.0_f64.to_radians();
+                Setup {
+                    position: DVec3::new(-angle.sin(), angle.cos(), 0.0) * HALF.y,
+                    rotation: DQuat::from_rotation_z(angle),
+                    gradient: angle.tan(),
+                    ..level
+                }
+            }
+            Self::Tumble => Setup {
+                position: DVec3::new(0.0, 10.0, 0.0),
+                angular_velocity: DVec3::new(5.0, 0.02, 0.02),
+                gravity: DVec3::ZERO,
+                ..level
+            },
+            Self::Ramp => Setup {
+                velocity: DVec3::new(25.0, 0.0, 0.0),
+                ..level
+            },
+        }
+    }
+
+    /// The box is turned so that its length points along the run.
+    fn half_extents(self) -> DVec3 {
+        match self {
+            Self::Ramp => DVec3::new(HALF.z, HALF.y, HALF.x),
+            _ => HALF,
+        }
+    }
+}
+
+/// Runs a scenario and returns one sample per step, including the initial state.
+pub fn run(scenario: Scenario, engine: Engine, seconds: f64) -> Result<Vec<Sample>, String> {
+    if !(0.0..=3600.0).contains(&seconds) {
+        return Err("the duration must be between 0 and 3600 seconds".into());
+    }
+    let steps = (seconds / STEP).round() as usize;
+    match engine {
+        Engine::Rapier => Ok(run_rapier(scenario, steps)),
+        Engine::Mini if scenario == Scenario::Ramp => {
+            Err("our core only knows planes: run the ramp with --engine rapier".into())
+        }
+        Engine::Mini => Ok(run_mini(scenario, steps)),
+    }
+}
+
+fn run_rapier(scenario: Scenario, steps: usize) -> Vec<Sample> {
+    let setup = scenario.setup();
+    let surface = Surface {
+        friction: FRICTION,
+        kind: SurfaceKind::Grass,
+    };
+    let mut sim = Simulation::new(PlaneWorld::sloped(setup.gradient, surface));
+    sim.set_gravity(setup.gravity);
+    if scenario == Scenario::Ramp {
+        let foot = DVec3::new(5.0, 0.0, 0.0);
+        let angle = 12.0_f64.to_radians();
+        sim.add_obstacle(Obstacle::ramp(foot, angle, 10.0, 6.0, surface));
+    }
+    let vehicle = sim.spawn(VehicleSpec {
+        friction: FRICTION,
+        position: setup.position,
+        rotation: setup.rotation,
+        velocity: setup.velocity,
+        angular_velocity: setup.angular_velocity,
+        ..VehicleSpec::cuboid(scenario.half_extents(), MASS)
+    });
+    let sample = |sim: &Simulation| {
+        let state = sim.state(vehicle);
+        Sample {
+            time: sim.time(),
+            position: state.position,
+            velocity: state.velocity,
+            rotation: state.rotation,
+            angular_velocity: state.angular_velocity,
+        }
+    };
+    let mut samples = vec![sample(&sim)];
+    for _ in 0..steps {
+        sim.step();
+        samples.push(sample(&sim));
+    }
+    samples
+}
+
+fn run_mini(scenario: Scenario, steps: usize) -> Vec<Sample> {
+    let setup = scenario.setup();
+    let mut body = RigidBody::cuboid(scenario.half_extents(), MASS);
+    body.position = setup.position;
+    body.orientation = setup.rotation;
+    body.velocity = setup.velocity;
+    body.angular_velocity = setup.angular_velocity;
+    let mut world = World {
+        gravity: setup.gravity,
+        planes: vec![Plane {
+            normal: DVec3::new(-setup.gradient, 1.0, 0.0).normalize(),
+            offset: 0.0,
+            friction: FRICTION,
+        }],
+        bodies: vec![body],
+        ..World::default()
+    };
+    let sample = |world: &World, step: usize| {
+        let body = &world.bodies[0];
+        Sample {
+            time: step as f64 * STEP,
+            position: body.position,
+            velocity: body.velocity,
+            rotation: body.orientation,
+            angular_velocity: body.angular_velocity,
+        }
+    };
+    let mut samples = vec![sample(&world, 0)];
+    for step in 1..=steps {
+        world.step(STEP);
+        samples.push(sample(&world, step));
+    }
+    samples
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_scenario_runs_on_every_engine_that_supports_it() {
+        for &scenario in Scenario::value_variants() {
+            for &engine in Engine::value_variants() {
+                match run(scenario, engine, 1.0) {
+                    Ok(samples) => {
+                        assert_eq!(samples.len(), 241);
+                        assert!(samples.iter().all(|s| s.position.is_finite()));
+                    }
+                    Err(_) => assert_eq!((scenario, engine), (Scenario::Ramp, Engine::Mini)),
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn both_engines_agree_on_the_slope() {
+        let end = |engine| run(Scenario::Slope, engine, 2.0).unwrap()[480].position;
+        let (rapier, mini) = (end(Engine::Rapier), end(Engine::Mini));
+        assert!(rapier.distance(mini) < 0.3, "{rapier} {mini}");
+    }
+
+    #[test]
+    fn the_box_takes_off_from_the_ramp() {
+        let samples = run(Scenario::Ramp, Engine::Rapier, 3.0).unwrap();
+        // The ramp ends about 15 m ahead and 2 m up.
+        let flying = samples
+            .iter()
+            .any(|s| s.position.x > 20.0 && s.position.y > 2.0);
+        assert!(flying, "the box never left the ramp");
+        assert!(
+            samples.last().unwrap().position.y < 1.0,
+            "the box never came down"
+        );
+    }
+
+    #[test]
+    fn a_negative_duration_is_refused() {
+        assert!(run(Scenario::Slope, Engine::Mini, -1.0).is_err());
+    }
+}

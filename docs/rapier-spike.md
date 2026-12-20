@@ -16,6 +16,7 @@ cargo test -p triphibian-sim -- --nocapture --test-threads=1
 | Is the triangulation the same as ours? | Yes | `mesh_matches_our_height_sampler` |
 | Are runs with `enhanced-determinism` repeatable? | Yes, on one machine | `replay_is_bit_identical` |
 | Can we push single nodes of a soft body? | Yes | `force_on_one_particle_conserves_momentum` |
+| Do rays hit soft bodies? | Yes, ignoring node thickness | `rays_hit_a_soft_body` |
 
 ### Soft bodies and heightfields
 
@@ -47,6 +48,15 @@ moves slowly is put to sleep and its velocity zeroed, even while being pushed
 
 **User forces persist.** They must be reset at the start of every step
 (`user_forces_persist_until_reset`).
+
+**A flush edge stops a fast box.** A ramp made of a solid slab, its lip level with the ground,
+halts a box driving at it at 25 m/s as a wall would, although the slope is 12°. The box meets the
+end face of the slab before touching the slope. A slab carried on below the ground, or a mesh of
+the upper surface alone, lets it climb (`a_flush_ramp_lip_stops_a_fast_box`). Edges that vehicles
+drive onto must be buried.
+
+**Rays ignore node thickness.** A ray stops on the surface through the node centres, while
+contacts act one node radius further out. Wheels resting on a soft body will need to allow for it.
 
 **Nodes have a thickness.** The cuboid preset used here gives its nodes a radius of 0.35 m, so the
 collision surface lies that far outside the lattice. Vehicle hulls must set the radius

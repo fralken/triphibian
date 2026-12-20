@@ -1,0 +1,79 @@
+//! What a vehicle can touch: terrain, solid objects and other vehicles.
+
+use std::collections::HashMap;
+
+use glam::DVec3;
+use rapier3d_f64::prelude::*;
+use triphibian_environment::{Environment, Surface};
+
+use crate::VehicleId;
+
+/// The first solid thing found along a ray.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GroundHit {
+    /// Distance from the origin of the ray, in metres.
+    pub distance: f64,
+    /// The point that was hit.
+    pub point: DVec3,
+    /// Unit normal of the surface at that point.
+    pub normal: DVec3,
+    /// What the surface is made of.
+    pub surface: Surface,
+    /// Velocity of the surface at that point, in m/s. Zero for anything fixed.
+    pub velocity: DVec3,
+    /// The vehicle that was hit, if it is one: forces can be applied back to it.
+    pub vehicle: Option<VehicleId>,
+}
+
+/// Ray queries against everything solid.
+pub trait Ground {
+    /// First solid thing from `origin` towards `direction`, within `max_distance` metres. The
+    /// vehicle asking is ignored. Terrain exists only around vehicles.
+    fn cast(&self, origin: DVec3, direction: DVec3, max_distance: f64) -> Option<GroundHit>;
+}
+
+/// [`Ground`] answered by Rapier, using the same colliders that hold the hulls.
+pub(crate) struct RapierGround<'a> {
+    pub world: &'a PhysicsWorld,
+    pub environment: &'a dyn Environment,
+    /// Surfaces of obstacles and hulls. Colliders that are not listed are terrain.
+    pub surfaces: &'a HashMap<ColliderHandle, Surface>,
+    /// Hulls, indexed by vehicle.
+    pub vehicles: &'a [RigidBodyHandle],
+    pub ignoring: Option<RigidBodyHandle>,
+}
+
+impl Ground for RapierGround<'_> {
+    fn cast(&self, origin: DVec3, direction: DVec3, max_distance: f64) -> Option<GroundHit> {
+        let direction = direction.try_normalize()?;
+        let mut filter = QueryFilter::default();
+        if let Some(body) = self.ignoring {
+            filter = filter.exclude_rigid_body(body);
+        }
+        let ray = Ray::new(origin, direction);
+        let (collider, hit) =
+            self.world
+                .cast_ray_and_get_normal(&ray, max_distance, true, filter)?;
+
+        let point = origin + direction * hit.time_of_impact;
+        let parent = self.world.colliders[collider].parent();
+        let surface = self
+            .surfaces
+            .get(&collider)
+            .copied()
+            .unwrap_or_else(|| self.environment.surface(point.x, point.z));
+        Some(GroundHit {
+            distance: hit.time_of_impact,
+            point,
+            // A ray that starts inside a solid has no surface normal.
+            normal: hit.normal.try_normalize().unwrap_or(-direction),
+            surface,
+            velocity: parent.map_or(DVec3::ZERO, |body| {
+                self.world.bodies[body].velocity_at_point(point)
+            }),
+            vehicle: parent
+                .and_then(|body| self.vehicles.iter().position(|v| *v == body))
+                .map(VehicleId),
+        })
+    }
+}

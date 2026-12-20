@@ -6,8 +6,9 @@ documented and tested.
 
 ## Status
 
-Early scaffolding. The game opens a window with a static scene, and the physics library has been
-evaluated ([results](docs/rapier-spike.md)). Nothing can be driven yet.
+The physics basics work: rigid vehicles on terrain with obstacles, without engines or wheels yet
+([how it works](docs/physics.md)). They run in tests and in a headless runner. The game still opens
+a static scene, and nothing can be driven.
 
 Planned, in order: physics basics, car, infinite world, airplane, deformable body, water and boat.
 Each vehicle comes with its visual effects, driven by the physics: skid marks, dust, wing-tip trails,
@@ -21,6 +22,7 @@ several gigabytes of disk space.
 ```sh
 cargo run -p triphibian-game
 cargo run -p triphibian-game -- --screenshot scene.png   # capture one frame and exit
+cargo run -p triphibian-lab -- ramp --out ramp.csv       # simulate without graphics
 ```
 
 ## Checks

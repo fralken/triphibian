@@ -1,0 +1,318 @@
+//! The world and its vehicles, advanced by fixed steps.
+
+use std::collections::HashMap;
+
+use glam::{DQuat, DVec3};
+use rapier3d_f64::prelude::*;
+use triphibian_environment::{Environment, Surface, SurfaceKind};
+
+use crate::body::RigidMounts;
+use crate::ground::RapierGround;
+use crate::terrain::Terrain;
+use crate::{Controls, ForceModel, GRAVITY, Ground, STEP, Step, Telemetry};
+
+/// Identifies a vehicle of a [`Simulation`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct VehicleId(pub(crate) usize);
+
+/// Everything needed to put a vehicle in the world. The hull is a box.
+pub struct VehicleSpec {
+    /// Half width, half height and half length of the hull, in metres.
+    pub half_extents: DVec3,
+    /// Mass in kg, spread evenly over the hull.
+    pub mass: f64,
+    /// Friction coefficient of the hull when it scrapes something.
+    pub friction: f64,
+    /// Position of the centre of the hull.
+    pub position: DVec3,
+    /// Orientation of the hull.
+    pub rotation: DQuat,
+    /// Initial velocity in m/s.
+    pub velocity: DVec3,
+    /// Initial angular velocity in rad/s, in world coordinates.
+    pub angular_velocity: DVec3,
+    /// The parts producing forces.
+    pub models: Vec<Box<dyn ForceModel>>,
+}
+
+impl VehicleSpec {
+    /// A level hull at rest at the origin, with no force models.
+    pub fn cuboid(half_extents: DVec3, mass: f64) -> Self {
+        Self {
+            half_extents,
+            mass,
+            friction: 0.5,
+            position: DVec3::ZERO,
+            rotation: DQuat::IDENTITY,
+            velocity: DVec3::ZERO,
+            angular_velocity: DVec3::ZERO,
+            models: Vec::new(),
+        }
+    }
+}
+
+/// A fixed box in the world: ramps, walls, platforms.
+#[derive(Clone, Copy, Debug)]
+pub struct Obstacle {
+    /// Half sizes in metres.
+    pub half_extents: DVec3,
+    /// Position of the centre.
+    pub position: DVec3,
+    /// Orientation.
+    pub rotation: DQuat,
+    /// What it is made of.
+    pub surface: Surface,
+}
+
+/// Thickness of a ramp.
+const RAMP_THICKNESS: f64 = 0.4;
+/// Depth below the ground of the lower end of a ramp.
+const RAMP_FOOT_DEPTH: f64 = 0.25;
+
+impl Obstacle {
+    /// A ramp rising towards +x from `foot`, the middle of its lower edge, at ground level.
+    /// `angle` is in radians, `length` is measured along the slope and `width` along z.
+    ///
+    /// The slab carries on below the ground past the foot. A solid edge flush with the ground
+    /// can stop a fast hull dead, as if it were a wall (see `docs/rapier-spike.md`).
+    pub fn ramp(foot: DVec3, angle: f64, length: f64, width: f64, surface: Surface) -> Self {
+        let rotation = DQuat::from_rotation_z(angle);
+        let buried = RAMP_FOOT_DEPTH / angle.sin().max(0.05);
+        let half_extents = DVec3::new((length + buried) / 2.0, RAMP_THICKNESS / 2.0, width / 2.0);
+        // Middle of the upper face, then half a thickness down.
+        let along = rotation * DVec3::X * ((length - buried) / 2.0);
+        let down = rotation * DVec3::NEG_Y * half_extents.y;
+        Self {
+            half_extents,
+            position: foot + along + down,
+            rotation,
+            surface,
+        }
+    }
+}
+
+/// Motion of a vehicle at the end of the last step.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct VehicleState {
+    /// Position of the centre of the hull.
+    pub position: DVec3,
+    /// Orientation of the hull.
+    pub rotation: DQuat,
+    /// Velocity of the centre of mass, in m/s.
+    pub velocity: DVec3,
+    /// Angular velocity in rad/s, in world coordinates.
+    pub angular_velocity: DVec3,
+}
+
+struct Vehicle {
+    mounts: RigidMounts,
+    models: Vec<Box<dyn ForceModel>>,
+    controls: Controls,
+    telemetry: Telemetry,
+}
+
+/// The world and its vehicles.
+///
+/// Two simulations built the same way and given the same controls at the same steps follow
+/// bit-identical trajectories.
+pub struct Simulation {
+    world: PhysicsWorld,
+    environment: Box<dyn Environment>,
+    terrain: Terrain,
+    vehicles: Vec<Vehicle>,
+    /// Hulls, in the same order as `vehicles`.
+    hulls: Vec<RigidBodyHandle>,
+    surfaces: HashMap<ColliderHandle, Surface>,
+    /// Colliders have changed since ray queries were last brought up to date.
+    stale_queries: bool,
+    steps: u64,
+}
+
+impl Simulation {
+    /// An empty world with standard gravity.
+    pub fn new(environment: impl Environment + 'static) -> Self {
+        let mut world = PhysicsWorld::new();
+        world.gravity = Vector::new(0.0, -GRAVITY, 0.0);
+        world.integration_parameters.dt = STEP;
+        Self {
+            world,
+            environment: Box::new(environment),
+            terrain: Terrain::default(),
+            vehicles: Vec::new(),
+            hulls: Vec::new(),
+            surfaces: HashMap::new(),
+            stale_queries: false,
+            steps: 0,
+        }
+    }
+
+    /// Changes gravity, for experiments.
+    pub fn set_gravity(&mut self, gravity: DVec3) {
+        self.world.gravity = gravity;
+    }
+
+    /// Adds a vehicle.
+    pub fn spawn(&mut self, spec: VehicleSpec) -> VehicleId {
+        let body = RigidBodyBuilder::dynamic()
+            .pose(Pose::from_parts(spec.position, spec.rotation))
+            .linvel(spec.velocity)
+            .angvel(spec.angular_velocity)
+            // A sleeping body ignores gentle forces.
+            .can_sleep(false)
+            // The terrain mesh has no thickness: fast hulls need continuous detection.
+            .ccd_enabled(true);
+        let size = spec.half_extents;
+        let collider = ColliderBuilder::cuboid(size.x, size.y, size.z)
+            .mass(spec.mass)
+            .friction(spec.friction);
+        let (hull, collider) = self.world.insert(body, collider);
+        self.world.bodies[hull].recompute_mass_properties_from_colliders(&self.world.colliders);
+        self.surfaces.insert(
+            collider,
+            Surface {
+                friction: spec.friction,
+                kind: SurfaceKind::Metal,
+            },
+        );
+
+        let mut mounts = RigidMounts::default();
+        mounts.refresh(&self.world.bodies[hull]);
+        let mut models = spec.models;
+        for model in &mut models {
+            model.attach(&mut mounts);
+        }
+        self.vehicles.push(Vehicle {
+            mounts,
+            models,
+            controls: Controls::default(),
+            telemetry: Telemetry::default(),
+        });
+        self.hulls.push(hull);
+        self.stale_queries = true;
+        self.prepare();
+        VehicleId(self.vehicles.len() - 1)
+    }
+
+    /// Adds a fixed box.
+    pub fn add_obstacle(&mut self, obstacle: Obstacle) {
+        let size = obstacle.half_extents;
+        let collider = ColliderBuilder::cuboid(size.x, size.y, size.z)
+            .position(Pose::from_parts(obstacle.position, obstacle.rotation))
+            .friction(obstacle.surface.friction);
+        let collider = self.world.insert_collider(collider, None);
+        self.surfaces.insert(collider, obstacle.surface);
+        self.stale_queries = true;
+        self.prepare();
+    }
+
+    /// Sets the controls of a vehicle. They stay in place until set again.
+    pub fn set_controls(&mut self, vehicle: VehicleId, controls: Controls) {
+        self.vehicles[vehicle.0].controls = controls.clamped();
+    }
+
+    /// Advances the world by [`STEP`] seconds.
+    pub fn step(&mut self) {
+        self.prepare();
+        for (vehicle, hull) in self.vehicles.iter_mut().zip(&self.hulls) {
+            vehicle.mounts.refresh(&self.world.bodies[*hull]);
+            vehicle.telemetry.clear();
+        }
+
+        let time = self.time();
+        let mut reactions = Vec::new();
+        for (vehicle, hull) in self.vehicles.iter_mut().zip(&self.hulls) {
+            let ground = RapierGround {
+                world: &self.world,
+                environment: &*self.environment,
+                surfaces: &self.surfaces,
+                vehicles: &self.hulls,
+                ignoring: Some(*hull),
+            };
+            for model in &mut vehicle.models {
+                model.apply(&mut Step {
+                    dt: STEP,
+                    time,
+                    controls: vehicle.controls,
+                    environment: &*self.environment,
+                    ground: &ground,
+                    body: &mut vehicle.mounts,
+                    telemetry: &mut vehicle.telemetry,
+                    reactions: &mut reactions,
+                });
+            }
+        }
+
+        for reaction in reactions {
+            self.vehicles[reaction.vehicle.0]
+                .mounts
+                .push_at(reaction.point, reaction.force);
+        }
+        for (vehicle, hull) in self.vehicles.iter().zip(&self.hulls) {
+            vehicle.mounts.load(&mut self.world.bodies[*hull]);
+        }
+        self.world.step();
+        self.steps += 1;
+    }
+
+    /// Simulated time in seconds.
+    pub fn time(&self) -> f64 {
+        self.steps as f64 * STEP
+    }
+
+    /// Motion of a vehicle.
+    pub fn state(&self, vehicle: VehicleId) -> VehicleState {
+        let body = &self.world.bodies[self.hulls[vehicle.0]];
+        VehicleState {
+            position: body.translation(),
+            rotation: *body.rotation(),
+            velocity: body.linvel(),
+            angular_velocity: body.angvel(),
+        }
+    }
+
+    /// What the models of a vehicle reported during the last step.
+    pub fn telemetry(&self, vehicle: VehicleId) -> &Telemetry {
+        &self.vehicles[vehicle.0].telemetry
+    }
+
+    /// The world the vehicles move in.
+    pub fn environment(&self) -> &dyn Environment {
+        &*self.environment
+    }
+
+    /// Ray queries, optionally ignoring one vehicle.
+    pub fn ground(&self, ignoring: Option<VehicleId>) -> impl Ground + '_ {
+        RapierGround {
+            world: &self.world,
+            environment: &*self.environment,
+            surfaces: &self.surfaces,
+            vehicles: &self.hulls,
+            ignoring: ignoring.map(|v| self.hulls[v.0]),
+        }
+    }
+
+    /// Number of terrain chunks currently loaded.
+    pub fn terrain_chunks(&self) -> usize {
+        self.terrain.len()
+    }
+
+    /// Loads the terrain around the vehicles and keeps ray queries up to date.
+    fn prepare(&mut self) {
+        let centres: Vec<DVec3> = self
+            .hulls
+            .iter()
+            .map(|hull| self.world.bodies[*hull].translation())
+            .collect();
+        if self
+            .terrain
+            .update(&mut self.world, &*self.environment, &centres)
+        {
+            self.stale_queries = true;
+        }
+        if self.stale_queries {
+            // Rapier only shows new colliders to ray queries after a collision detection pass.
+            self.world.detect_collisions(&(), &());
+            self.stale_queries = false;
+        }
+    }
+}

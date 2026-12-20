@@ -14,5 +14,5 @@ and surface properties.
 
 ## Consequences
 Anything with a collider can be driven on. Wheels need colliders to be loaded under every vehicle.
-A ray is thinner than a wheel, so sharp steps may need several rays. Whether rays hit soft bodies is
-not verified yet; it matters for driving on a deformable vehicle.
+A ray is thinner than a wheel, so sharp steps may need several rays. Rays also hit soft bodies,
+but stop at the node centres, one radius inside the surface used by contacts.

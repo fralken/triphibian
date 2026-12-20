@@ -9,3 +9,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+clap.workspace = true
+triphibian-miniphysics.workspace = true
+triphibian-sim.workspace = true
+triphibian-environment.workspace = true
