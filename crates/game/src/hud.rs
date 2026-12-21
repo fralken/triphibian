@@ -1,4 +1,5 @@
-//! Speed, gear and engine speed on screen, the list of controls and the force arrows.
+//! Speed, gear and engine speed on screen, the list of controls and the force arrows with their
+//! legend.
 
 use bevy::{
     gizmos::config::{DefaultGizmoConfigGroup, GizmoConfigStore},
@@ -10,6 +11,14 @@ use crate::scene::{Origin, Scene};
 
 /// Newtons drawn as one metre of arrow.
 const NEWTONS_PER_METRE: f32 = 3000.0;
+/// Metres of the velocity arrow for each m/s.
+const METRES_PER_SPEED: f32 = 0.15;
+
+/// Colours of the arrows, shared with their legend.
+const LOAD: Color = Color::srgb(0.2, 1.0, 0.3);
+const GRIP: Color = Color::srgb(1.0, 0.2, 0.15);
+const SLIDING: Color = Color::srgb(1.0, 0.9, 0.1);
+const VELOCITY: Color = Color::srgb(0.3, 0.6, 1.0);
 
 const HELP: &str = "\
 W / S    throttle / brake (press S again when stopped to reverse)
@@ -35,24 +44,28 @@ struct Dashboard;
 #[derive(Component)]
 struct Help;
 
+/// What the arrows mean, shown with them.
+#[derive(Component)]
+struct Legend;
+
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(ShowArrows(self.arrows))
             .add_systems(Startup, build)
-            .add_systems(Update, (dashboard, toggle, arrows));
+            .add_systems(Update, (dashboard, toggle, arrows, legend));
     }
 }
 
 fn build(mut commands: Commands, mut gizmos: ResMut<GizmoConfigStore>) {
     // Arrows stay visible through the car.
     gizmos.config_mut::<DefaultGizmoConfigGroup>().0.depth_bias = -1.0;
-    let text = |size: f32| {
+    let text = |size: f32, colour: Color| {
         (
             TextFont {
                 font_size: FontSize::Px(size),
                 ..default()
             },
-            TextColor(Color::WHITE),
+            TextColor(colour),
             TextShadow {
                 offset: Vec2::splat(size / 16.0),
                 ..default()
@@ -62,7 +75,7 @@ fn build(mut commands: Commands, mut gizmos: ResMut<GizmoConfigStore>) {
     commands.spawn((
         Dashboard,
         Text::default(),
-        text(30.0),
+        text(30.0, Color::WHITE),
         Node {
             position_type: PositionType::Absolute,
             left: Val::Px(16.0),
@@ -73,7 +86,7 @@ fn build(mut commands: Commands, mut gizmos: ResMut<GizmoConfigStore>) {
     commands.spawn((
         Help,
         Text::new(HELP),
-        text(14.0),
+        text(14.0, Color::WHITE),
         Node {
             position_type: PositionType::Absolute,
             left: Val::Px(16.0),
@@ -81,6 +94,46 @@ fn build(mut commands: Commands, mut gizmos: ResMut<GizmoConfigStore>) {
             ..default()
         },
     ));
+    let scale = format!(
+        "1 m of arrow is {NEWTONS_PER_METRE:.0} N, or {:.1} m/s in blue",
+        1.0 / METRES_PER_SPEED
+    );
+    let lines = [
+        ("green    load: the ground holding the wheel up", LOAD),
+        ("red      grip: drive, brakes and cornering", GRIP),
+        ("yellow   grip of a tyre that is sliding", SLIDING),
+        ("blue     velocity of the car", VELOCITY),
+        (scale.as_str(), Color::WHITE),
+    ];
+    // A dark backing: blue letters would be lost against the sky.
+    commands
+        .spawn((
+            Legend,
+            Node {
+                position_type: PositionType::Absolute,
+                right: Val::Px(16.0),
+                top: Val::Px(12.0),
+                padding: UiRect::all(Val::Px(8.0)),
+                flex_direction: FlexDirection::Column,
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5)),
+        ))
+        .with_children(|legend| {
+            for (line, colour) in lines {
+                legend.spawn((Text::new(line), text(14.0, colour)));
+            }
+        });
+}
+
+fn legend(show: Res<ShowArrows>, mut legend: Single<&mut Visibility, With<Legend>>) {
+    if show.is_changed() {
+        **legend = if show.0 {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+    }
 }
 
 fn dashboard(
@@ -146,18 +199,18 @@ fn arrows(show: Res<ShowArrows>, physics: Res<Physics>, origin: Res<Origin>, mut
         let load = normal * force.dot(normal);
         let grip = force - load;
         let colour = if wheel.saturation > 1.0 {
-            Color::srgb(1.0, 0.9, 0.1)
+            SLIDING
         } else {
-            Color::srgb(1.0, 0.2, 0.15)
+            GRIP
         };
-        gizmos.arrow(point, point + load, Color::srgb(0.2, 1.0, 0.3));
+        gizmos.arrow(point, point + load, LOAD);
         gizmos.arrow(point, point + grip, colour);
     }
     let state = physics.state();
     let from = origin.drawn(state.position) + Vec3::Y;
     gizmos.arrow(
         from,
-        from + state.velocity.as_vec3() * 0.15,
-        Color::srgb(0.3, 0.6, 1.0),
+        from + state.velocity.as_vec3() * METRES_PER_SPEED,
+        VELOCITY,
     );
 }

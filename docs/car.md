@@ -145,7 +145,8 @@ adds speed, gear, rpm, controls and, per wheel, load, slip ratio, slip angle and
 The game starts in the [generated world](world.md); `--world proving` gives a flat proving ground
 with a ramp, a slalom, speed bumps, a few solid blocks and patches of gravel and sand. Keys are
 listed on screen. `--vehicle` loads another car file without rebuilding, `--demo` drives a short
-stunt, `--arrows` shows the forces: load in green, grip in red, or yellow when the tyre is sliding.
+stunt, `F` or `--arrows` shows the forces on the wheels, with a legend: load in green, grip in red,
+or yellow when the tyre is sliding, and the velocity of the car in blue.
 
 The simulation knows only pedals and a gear selector. The convention that a second press of the
 brake engages reverse is in the game's input code.
