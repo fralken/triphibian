@@ -5,6 +5,7 @@ mod endless;
 mod noise;
 mod plane;
 mod tile;
+mod wind;
 
 use std::sync::Arc;
 

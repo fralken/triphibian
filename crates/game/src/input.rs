@@ -6,9 +6,12 @@
 //!
 //! A key is all or nothing, so the steering it asks for builds up while it is held and goes back
 //! faster when it is let go. A gamepad stick is used as it is.
+//!
+//! An aircraft has a throttle lever, which stays where it is put, and a stick and rudder that
+//! build up like the steering.
 
 use bevy::{input::InputSystems, prelude::*};
-use triphibian_sim::Controls;
+use triphibian_sim::{Controls, DVec3};
 
 use crate::physics::Physics;
 
@@ -18,6 +21,10 @@ const NEARLY_STOPPED: f64 = 1.0;
 const PRESSED: f64 = 0.1;
 /// How much faster the keys bring the steering back to the centre than they turn it away.
 const RETURN: f64 = 2.5;
+/// Seconds the throttle lever takes to go from idle to full.
+const LEVER: f64 = 1.5;
+/// Throttle of an aircraft that starts in the air.
+const CRUISE: f64 = 0.6;
 
 pub struct InputPlugin {
     pub demo: bool,
@@ -31,12 +38,53 @@ impl Plugin for InputPlugin {
             steer_time: self.steer_time,
             ..Pedals::default()
         });
+        app.insert_resource(Stick {
+            time: self.steer_time,
+            ..Stick::default()
+        });
         if self.demo {
-            app.add_systems(FixedPreUpdate, demo_drive);
+            app.add_systems(
+                FixedPreUpdate,
+                (demo_drive.run_if(driving), demo_fly.run_if(flying)),
+            );
         } else {
-            app.add_systems(PreUpdate, read_controls.after(InputSystems));
+            app.add_systems(
+                PreUpdate,
+                (read_controls.run_if(driving), read_flight.run_if(flying)).after(InputSystems),
+            );
         }
-        app.add_systems(Update, (reset_car, pause));
+        app.add_systems(Update, (reset_vehicle, pause));
+    }
+}
+
+fn driving(physics: Res<Physics>) -> bool {
+    !physics.is_plane()
+}
+
+fn flying(physics: Res<Physics>) -> bool {
+    physics.is_plane()
+}
+
+/// A control moved by keys: all or nothing, so it builds up while a key is held and returns
+/// faster when it is let go.
+#[derive(Clone, Copy, Default)]
+struct Ramp(f64);
+
+impl Ramp {
+    /// Moves towards what the keys ask: -1, 0 or 1. `time` is how long it takes to go from the
+    /// centre to the end.
+    fn toward(&mut self, keys: f64, time: f64, dt: f64) -> f64 {
+        let now = self.0;
+        let back = keys == 0.0 || now * keys < 0.0;
+        let step = dt * if back { RETURN } else { 1.0 } / time.max(0.01);
+        let next = now + (keys - now).clamp(-step, step);
+        // Changing sides stops at the centre, and goes on from there at the slower rate.
+        self.0 = if now * keys < 0.0 && next * keys > 0.0 {
+            0.0
+        } else {
+            next
+        };
+        self.0
     }
 }
 
@@ -45,7 +93,7 @@ impl Plugin for InputPlugin {
 struct Pedals {
     steer_time: f64,
     /// Steering held by the keys, from -1 to 1.
-    steering: f64,
+    steering: Ramp,
     reverse: bool,
     gas_down: bool,
     back_down: bool,
@@ -54,17 +102,7 @@ struct Pedals {
 impl Pedals {
     /// Moves the steering towards what the keys ask: -1, 0 or 1.
     fn steer(&mut self, keys: f64, dt: f64) -> f64 {
-        let now = self.steering;
-        let back = keys == 0.0 || now * keys < 0.0;
-        let step = dt * if back { RETURN } else { 1.0 } / self.steer_time.max(0.01);
-        let next = now + (keys - now).clamp(-step, step);
-        // Changing sides stops at the centre, and goes on from there at the slower rate.
-        self.steering = if now * keys < 0.0 && next * keys > 0.0 {
-            0.0
-        } else {
-            next
-        };
-        self.steering
+        self.steering.toward(keys, self.steer_time, dt)
     }
 
     /// Controls for the two pedals: `gas` asks to go forwards, `back` to slow down or go
@@ -125,8 +163,90 @@ fn read_controls(
         handbrake,
         ..pedals.press(gas, back, speed)
     };
-    let car = physics.car;
+    let car = physics.id;
     physics.sim.set_controls(car, controls);
+}
+
+/// What a pilot holds: the throttle lever and the stick and rudder, as keys move them.
+#[derive(Resource, Default)]
+struct Stick {
+    /// Seconds a key takes to move the stick to the end.
+    time: f64,
+    pitch: Ramp,
+    roll: Ramp,
+    yaw: Ramp,
+    /// Where the lever is, once it has been set.
+    throttle: Option<f64>,
+    /// The last time the aircraft was put back by the game, to take the throttle back as well.
+    rescued: Option<f64>,
+}
+
+fn read_flight(
+    keys: Res<ButtonInput<KeyCode>>,
+    gamepads: Query<&Gamepad>,
+    time: Res<Time>,
+    mut stick: ResMut<Stick>,
+    mut physics: ResMut<Physics>,
+) {
+    let dt = time.delta_secs_f64();
+    if stick.rescued != physics.rescued {
+        stick.rescued = physics.rescued;
+        stick.throttle = None;
+    }
+    let held = |wanted: [KeyCode; 1]| f64::from(u8::from(keys.any_pressed(wanted)));
+    // The lever starts at idle on the ground and part way up in the air.
+    let mut lever = stick.throttle.unwrap_or(if physics.flight().airborne {
+        CRUISE
+    } else {
+        0.0
+    });
+    lever += (held([KeyCode::KeyW]) - held([KeyCode::KeyS])) * dt / LEVER;
+    // Pulling the stick back, which is the down arrow, raises the nose.
+    let ramp = stick.time;
+    let (mut pitch, mut roll, mut yaw) = (
+        stick.pitch.toward(
+            held([KeyCode::ArrowDown]) - held([KeyCode::ArrowUp]),
+            ramp,
+            dt,
+        ),
+        stick.roll.toward(
+            held([KeyCode::ArrowRight]) - held([KeyCode::ArrowLeft]),
+            ramp,
+            dt,
+        ),
+        stick
+            .yaw
+            .toward(held([KeyCode::KeyD]) - held([KeyCode::KeyA]), ramp, dt),
+    );
+    let mut brake = held([KeyCode::Space]);
+    for pad in &gamepads {
+        let axis = |input: GamepadAxis| f64::from(pad.get(input).unwrap_or(0.0));
+        let trigger = |input: GamepadButton| f64::from(pad.get(input).unwrap_or(0.0));
+        lever += (trigger(GamepadButton::RightTrigger2) - trigger(GamepadButton::LeftTrigger2))
+            * dt
+            / LEVER;
+        pitch -= axis(GamepadAxis::LeftStickY);
+        roll += axis(GamepadAxis::LeftStickX);
+        yaw += axis(GamepadAxis::RightStickX);
+        if pad.pressed(GamepadButton::South) {
+            brake = 1.0;
+        }
+    }
+    let lever = lever.clamp(0.0, 1.0);
+    stick.throttle = Some(lever);
+
+    let controls = Controls {
+        throttle: lever,
+        brake,
+        // On the ground the rudder pedals also steer the nose wheel.
+        steering: yaw.clamp(-1.0, 1.0),
+        pitch: pitch.clamp(-1.0, 1.0),
+        roll: roll.clamp(-1.0, 1.0),
+        yaw: yaw.clamp(-1.0, 1.0),
+        ..Controls::default()
+    };
+    let plane = physics.id;
+    physics.sim.set_controls(plane, controls);
 }
 
 /// A scripted run up to speed and a handbrake turn, for screenshots and demonstrations.
@@ -151,19 +271,108 @@ fn demo_drive(mut physics: ResMut<Physics>) {
         }
         _ => controls.throttle = 1.0,
     }
-    let car = physics.car;
+    let car = physics.id;
     physics.sim.set_controls(car, controls);
 }
 
-/// R or Select goes back to the start; T or Y puts the car on its wheels where it is.
-fn reset_car(
+/// Attitude of an aircraft as a pilot reads it.
+struct Attitude {
+    /// Of the nose above the horizon, in radians.
+    pitch: f64,
+    /// Of the right wing below the horizon, in radians.
+    bank: f64,
+    /// Pitching up and rolling right, in rad/s.
+    pitch_rate: f64,
+    roll_rate: f64,
+}
+
+fn attitude(physics: &Physics) -> Attitude {
+    let state = physics.state();
+    let nose = state.rotation * DVec3::NEG_Z;
+    let right = state.rotation * DVec3::X;
+    let up = state.rotation * DVec3::Y;
+    let rates = state.rotation.inverse() * state.angular_velocity;
+    Attitude {
+        pitch: nose.y.asin(),
+        bank: (-right.y).atan2(up.y),
+        pitch_rate: rates.x,
+        roll_rate: -rates.z,
+    }
+}
+
+/// Aims the stick at an attitude: the pitch and bank wanted, in radians, and the stick that
+/// follows from them.
+fn aim(attitude: &Attitude, pitch: f64, bank: f64) -> (f64, f64) {
+    (
+        (3.0 * (pitch - attitude.pitch) - 0.8 * attitude.pitch_rate).clamp(-1.0, 1.0),
+        (2.0 * (bank - attitude.bank) - 0.5 * attitude.roll_rate).clamp(-1.0, 1.0),
+    )
+}
+
+/// A scripted flight, for screenshots and demonstrations: take off from the start, climb, bank
+/// hard so that the wing tips leave trails, and then pull up until the wing stalls. Starting in
+/// the air, it banks at once.
+fn demo_fly(mut physics: ResMut<Physics>, mut line: Local<Option<(DVec3, DVec3, bool)>>) {
+    let time = physics.sim.time();
+    let flight = physics.flight();
+    let state = physics.state();
+    let (origin, along, in_the_air) = *line.get_or_insert_with(|| {
+        let nose = (state.rotation * DVec3::NEG_Z)
+            .with_y(0.0)
+            .normalize_or(DVec3::NEG_Z);
+        (state.position, nose, flight.airborne)
+    });
+    let current = attitude(&physics);
+    let mut controls = Controls {
+        throttle: 1.0,
+        ..Controls::default()
+    };
+    if time < 0.5 && !flight.airborne {
+        controls.throttle = 0.0;
+    }
+    // Keeps to the line of the runway with the rudder, as a pilot does with the pedals.
+    let aside = (state.position - origin).cross(along).y;
+    let askew = state.rotation.mul_vec3(DVec3::NEG_Z).cross(along).y;
+    let rudder = (-0.15 * aside - 4.0 * askew).clamp(-1.0, 1.0);
+    if flight.above_ground < 2.0 {
+        controls.steering = rudder;
+        controls.yaw = rudder;
+    }
+    let turn_at = if in_the_air { 1.0 } else { 12.0 };
+    let turning = time - turn_at;
+    let (pitch, roll) = if flight.airborne && flight.above_ground > 40.0 && turning > 0.0 {
+        if turning < 7.0 {
+            // A hard turn: bank, and pull to hold the height.
+            let (_, roll) = aim(&current, 0.0, 1.15);
+            ((0.7 - 0.04 * state.velocity.y).clamp(0.0, 1.0), roll)
+        } else {
+            // Wings level and the stick all the way back: the wing stalls.
+            let (_, roll) = aim(&current, 0.0, 0.0);
+            (1.0, roll)
+        }
+    } else if flight.airspeed > 32.0 {
+        aim(&current, 0.17, 0.0)
+    } else {
+        (0.0, 0.0)
+    };
+    controls.pitch = pitch;
+    controls.roll = roll;
+    let plane = physics.id;
+    physics.sim.set_controls(plane, controls);
+}
+
+/// R or Select goes back to the start; T or Y puts the vehicle on its wheels where it is.
+fn reset_vehicle(
     keys: Res<ButtonInput<KeyCode>>,
     gamepads: Query<&Gamepad>,
     mut physics: ResMut<Physics>,
+    mut stick: ResMut<Stick>,
 ) {
     let pad = |button| gamepads.iter().any(|pad| pad.just_pressed(button));
     if keys.just_pressed(KeyCode::KeyR) || pad(GamepadButton::Select) {
         physics.restart();
+        // The lever of an aircraft goes back to idle, or part way up if it starts in the air.
+        stick.throttle = None;
     } else if keys.just_pressed(KeyCode::KeyT) || pad(GamepadButton::North) {
         physics.set_upright();
     }

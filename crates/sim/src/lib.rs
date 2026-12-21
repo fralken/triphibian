@@ -11,12 +11,17 @@ mod config;
 mod controls;
 mod drag;
 mod drivetrain;
+mod foil;
+mod gear;
 mod ground;
 mod model;
+mod plane;
+mod propeller;
 mod simulation;
 mod telemetry;
 mod terrain;
 mod tyre;
+mod vehicle;
 mod wheel;
 
 pub use body::{Body, MountId, MountState};
@@ -27,14 +32,20 @@ pub use config::{
 pub use controls::Controls;
 pub use drag::Drag;
 pub use drivetrain::{Drivetrain, EngineConfig, EngineOutput, GearboxConfig};
+pub use foil::{Foil, FoilControl, FoilSpec, Section};
+pub use gear::{Gear, GroundSteeringConfig, LegConfig};
 pub use ground::{Ground, GroundHit};
 pub use model::{ForceModel, Step};
-pub use simulation::{Obstacle, Simulation, VehicleId, VehicleSpec, VehicleState};
+pub use plane::{PlaneBodyConfig, PlaneConfig, SurfaceConfig, TravelConfig};
+pub use propeller::{Propeller, PropellerConfig};
+pub use simulation::{HullPart, Obstacle, Simulation, VehicleId, VehicleSpec, VehicleState};
 pub use telemetry::{Contact, EngineTelemetry, FoilTelemetry, Telemetry, WheelTelemetry};
 pub use tyre::{TyreConfig, grip_curve};
+pub use vehicle::VehicleConfig;
 pub use wheel::{SuspensionConfig, WheelConfig};
 
 pub use glam::{DQuat, DVec3};
+pub use triphibian_environment::AIR_DENSITY;
 pub use triphibian_environment::{
     Airstrip, EndlessWorld, Environment, Fluid, GENERATOR_VERSION, PlaneWorld, SEA_LEVEL, Start,
     Surface, SurfaceKind, Tile, TileKey, grid_triangles, select_tiles,

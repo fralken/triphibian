@@ -19,7 +19,8 @@ Educational, production-quality simulator of vehicles on land, air and water, in
 
 ## Physics pitfalls
 See `docs/rapier-spike.md`. In short: soft bodies need triangle meshes, vehicles need
-`can_sleep(false)`, user forces must be reset every step, and solid edges that vehicles drive onto
+`can_sleep(false)`, rays along the seam between two terrain meshes can miss both (`ground.rs`
+retries), user forces must be reset every step, and solid edges that vehicles drive onto
 must be buried below the ground (use `Obstacle::ramp`).
 
 ## World pitfalls
@@ -28,6 +29,12 @@ must be buried below the ground (use `Obstacle::ramp`).
 - Drawing and colliders must keep sharing `grid_triangles`, or wheels sink into the ground seen.
 - The simulation works in world coordinates; anything drawn goes through `Origin`, and whatever
   stays in place must handle `OriginMoved`.
+
+## Aircraft conventions
+- Pitch is positive nose up, roll positive right wing down, yaw positive nose right. A foil's
+  `normal` points towards positive lift, and a positive flap angle lowers the trailing edge.
+- Mass, centre of mass and inertia of an aircraft come from the file, not from its collision boxes.
+- Anything drawn in the air that stays in place (trails, mist) must handle `OriginMoved`.
 
 ## Tyre and effect pitfalls
 - Wheel speed must be integrated implicitly together with the tyre, or it oscillates (`docs/car.md`).

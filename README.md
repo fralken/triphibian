@@ -6,15 +6,16 @@ documented and tested.
 
 ## Status
 
-A car can be driven across a world without edges, made from a seed: coasts, hills, mountains and
-airstrips, under a sky with a time of day. Skid marks, smoke, dust and sound follow from the
-physics. Suspension, tyres, drivetrain and terrain are our own:
-[how the car works](docs/car.md), [how the world is made](docs/world.md),
+A car can be driven, and a light aeroplane flown, across a world without edges, made from a seed:
+coasts, hills, mountains and airstrips, under a sky with a time of day, and with a wind if asked.
+Skid marks, smoke, dust, wing-tip trails, mist over the wing and sound follow from the physics.
+Suspension, tyres, drivetrain, wings and terrain are our own: [how the car works](docs/car.md),
+[how the airplane flies](docs/airplane.md), [how the world is made](docs/world.md),
 [the physics underneath](docs/physics.md).
 
-Planned, in order: ~~physics basics~~, ~~car~~, ~~infinite world~~, airplane, deformable body, water
-and boat. Each vehicle comes with its visual effects, driven by the physics: skid marks, dust,
-wing-tip trails, spray.
+Planned, in order: ~~physics basics~~, ~~car~~, ~~infinite world~~, ~~airplane~~, deformable body,
+water and boat. Each vehicle comes with its visual effects, driven by the physics: skid marks,
+dust, wing-tip trails, spray.
 
 ## Running
 
@@ -23,14 +24,17 @@ several gigabytes of disk space. On Linux the ALSA and udev development files ar
 
 ```sh
 cargo run -p triphibian-game                                           # drive
+cargo run --release -p triphibian-game -- --vehicle plane              # fly, from the runway
+cargo run --release -p triphibian-game -- --vehicle plane --altitude 300 --wind 8   # in the air
 cargo run --release -p triphibian-game -- --seed 7                     # another world, optimised
 cargo run -p triphibian-game -- --world proving                        # ramp, slalom and obstacles
 cargo run -p triphibian-game -- --at 5000,-2000,90 --time 18           # elsewhere, at sunset
 cargo run -p triphibian-game -- --msaa 1                               # for slower graphics cards
 cargo run -p triphibian-game -- --demo --arrows                        # a short stunt, with forces
-cargo run -p triphibian-game -- --vehicle assets/vehicles/car.toml     # a car file of your own
+cargo run -p triphibian-game -- --vehicle assets/vehicles/car.toml     # a vehicle file of your own
 cargo run -p triphibian-game -- --demo --screenshot car.png --after 4  # capture one frame and exit
 cargo run -p triphibian-lab -- car-brake --seconds 6 --out brake.csv   # without graphics
+cargo run -p triphibian-lab -- plane-takeoff --out takeoff.csv         # the same for the plane
 cargo run -p triphibian-environment --example map -- 42 map.ppm 20     # 20 km of a world, from above
 ```
 
@@ -50,6 +54,27 @@ cargo run -p triphibian-environment --example map -- 42 map.ppm 20     # 20 km o
 
 Steering keys turn the wheel gradually: `--steer-time 0.8` makes them gentler, `0.2` quicker (the
 default is 0.5 seconds to full lock).
+
+## Flying
+
+`--vehicle plane` flies the aeroplane. It starts on the runway: full throttle (hold W), keep it
+straight with A and D, and pull the stick back (Down) at about 115 km/h.
+
+| Action | Keyboard | Gamepad |
+|---|---|---|
+| throttle lever up, down; it stays where it is left | W, S | right, left trigger |
+| pitch: pull the nose up, push it down | Down, Up | left stick, back and forward |
+| roll | Left, Right | left stick, sideways |
+| rudder, and the nose wheel on the ground | A, D | right stick, sideways |
+| wheel brakes | Space | A |
+| back to the start | R | Select |
+| back on the wheels, where it is | T | Y |
+| force arrows, sound, help, pause | F, M, H, P | Start for pause |
+
+Like steering keys, the stick keys move gradually. `--altitude 300` starts in the air at 45 m/s,
+`--wind 8` blows a breeze of 8 m/s, from a direction that follows from the seed. Below about
+25 m/s (90 km/h) the wing stalls and the nose drops; `STALL` lights up a little before. Pushing the
+nose down gets the flow back.
 
 ## Checks
 

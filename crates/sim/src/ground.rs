@@ -43,6 +43,9 @@ pub(crate) struct RapierGround<'a> {
     pub ignoring: Option<RigidBodyHandle>,
 }
 
+/// How far a ray that found nothing is moved for a second try.
+const NUDGE: DVec3 = DVec3::new(1.0e-7, 0.0, 1.0e-7);
+
 impl Ground for RapierGround<'_> {
     fn cast(&self, origin: DVec3, direction: DVec3, max_distance: f64) -> Option<GroundHit> {
         let direction = direction.try_normalize()?;
@@ -50,10 +53,15 @@ impl Ground for RapierGround<'_> {
         if let Some(body) = self.ignoring {
             filter = filter.exclude_rigid_body(body);
         }
-        let ray = Ray::new(origin, direction);
-        let (collider, hit) =
+        let from = |origin: DVec3| {
+            let ray = Ray::new(origin, direction);
             self.world
-                .cast_ray_and_get_normal(&ray, max_distance, true, filter)?;
+                .cast_ray_and_get_normal(&ray, max_distance, true, filter)
+                .map(|found| (origin, found))
+        };
+        // A ray lying all but in the plane where two terrain meshes meet can be missed by both.
+        // Moved by a tenth of a micrometre, it is not.
+        let (origin, (collider, hit)) = from(origin).or_else(|| from(origin + NUDGE))?;
 
         let point = origin + direction * hit.time_of_impact;
         let parent = self.world.colliders[collider].parent();

@@ -1,9 +1,12 @@
-//! What the telemetry looks like: skid marks, tyre smoke and dust. Effects read the simulation and
-//! never write to it.
+//! What the telemetry looks like: skid marks, tyre smoke and dust, and for an aircraft the trails
+//! behind the wing tips and the mist over the wing. Effects read the simulation and never write
+//! to it.
 
 mod particles;
 mod ribbon;
 mod skid;
+mod trails;
+mod vapour;
 
 use bevy::prelude::*;
 use triphibian_sim::SurfaceKind;
@@ -12,7 +15,12 @@ pub struct EffectsPlugin;
 
 impl Plugin for EffectsPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins((skid::SkidPlugin, particles::ParticlesPlugin));
+        app.add_plugins((
+            skid::SkidPlugin,
+            particles::ParticlesPlugin,
+            trails::TrailsPlugin,
+            vapour::VapourPlugin,
+        ));
     }
 }
 

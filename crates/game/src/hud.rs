@@ -1,16 +1,19 @@
-//! Speed, gear and engine speed on screen, the list of controls and the force arrows with their
-//! legend.
+//! The instruments on screen, the list of controls, the stall warning, and the force arrows with
+//! their legend.
 
 use bevy::{
     gizmos::config::{DefaultGizmoConfigGroup, GizmoConfigStore},
     prelude::*,
 };
 
+use triphibian_sim::VehicleConfig;
+
 use crate::physics::Physics;
 use crate::scene::{Origin, Scene};
 
-/// Newtons drawn as one metre of arrow.
-const NEWTONS_PER_METRE: f32 = 3000.0;
+/// Newtons drawn as one metre of arrow, for a car and for an aircraft.
+const CAR_NEWTONS_PER_METRE: f32 = 3000.0;
+const PLANE_NEWTONS_PER_METRE: f32 = 1000.0;
 /// Metres of the velocity arrow for each m/s.
 const METRES_PER_SPEED: f32 = 0.15;
 
@@ -19,8 +22,11 @@ const LOAD: Color = Color::srgb(0.2, 1.0, 0.3);
 const GRIP: Color = Color::srgb(1.0, 0.2, 0.15);
 const SLIDING: Color = Color::srgb(1.0, 0.9, 0.1);
 const VELOCITY: Color = Color::srgb(0.3, 0.6, 1.0);
+const AIR: Color = Color::srgb(0.2, 0.9, 1.0);
+const SEPARATED: Color = Color::srgb(1.0, 0.25, 0.9);
+const THRUST: Color = Color::WHITE;
 
-const HELP: &str = "\
+const CAR_HELP: &str = "\
 W / S    throttle / brake (press S again when stopped to reverse)
 A / D    steer
 Space    handbrake (with W: rev the engine)
@@ -30,6 +36,20 @@ M        sound on/off               H    hide this help
 N        later in the day
 
 Gamepad: triggers, left stick, A handbrake, Y back on the wheels";
+
+const PLANE_HELP: &str = "\
+W / S    throttle up / down (the lever stays where you leave it)
+Down     pull the nose up         Up      push it down
+Left / Right    roll
+A / D    rudder, and the nose wheel on the ground
+Space    wheel brakes
+R        back to the start          T    back on the wheels
+F        force arrows               P    pause
+M        sound on/off               H    hide this help
+N        later in the day
+
+Gamepad: left stick pitch and roll, right stick rudder,
+triggers throttle, A brakes, Y back on the wheels";
 
 pub struct HudPlugin {
     pub arrows: bool,
@@ -44,6 +64,10 @@ struct Dashboard;
 #[derive(Component)]
 struct Help;
 
+/// Lights up when the wing is close to the stall.
+#[derive(Component)]
+struct StallWarning;
+
 /// What the arrows mean, shown with them.
 #[derive(Component)]
 struct Legend;
@@ -52,11 +76,20 @@ impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(ShowArrows(self.arrows))
             .add_systems(Startup, build)
-            .add_systems(Update, (dashboard, toggle, arrows, legend));
+            .add_systems(Update, (dashboard, toggle, arrows, legend, warning));
     }
 }
 
-fn build(mut commands: Commands, mut gizmos: ResMut<GizmoConfigStore>) {
+/// Newtons drawn as one metre of arrow.
+fn newtons_per_metre(physics: &Physics) -> f32 {
+    if physics.is_plane() {
+        PLANE_NEWTONS_PER_METRE
+    } else {
+        CAR_NEWTONS_PER_METRE
+    }
+}
+
+fn build(mut commands: Commands, mut gizmos: ResMut<GizmoConfigStore>, physics: Res<Physics>) {
     // Arrows stay visible through the car.
     gizmos.config_mut::<DefaultGizmoConfigGroup>().0.depth_bias = -1.0;
     let text = |size: f32, colour: Color| {
@@ -85,7 +118,11 @@ fn build(mut commands: Commands, mut gizmos: ResMut<GizmoConfigStore>) {
     ));
     commands.spawn((
         Help,
-        Text::new(HELP),
+        Text::new(if physics.is_plane() {
+            PLANE_HELP
+        } else {
+            CAR_HELP
+        }),
         text(14.0, Color::WHITE),
         Node {
             position_type: PositionType::Absolute,
@@ -95,16 +132,29 @@ fn build(mut commands: Commands, mut gizmos: ResMut<GizmoConfigStore>) {
         },
     ));
     let scale = format!(
-        "1 m of arrow is {NEWTONS_PER_METRE:.0} N, or {:.1} m/s in blue",
+        "1 m of arrow is {:.0} N, or {:.1} m/s in blue",
+        newtons_per_metre(&physics),
         1.0 / METRES_PER_SPEED
     );
-    let lines = [
+    let mut lines = vec![
         ("green    load: the ground holding the wheel up", LOAD),
         ("red      grip: drive, brakes and cornering", GRIP),
         ("yellow   grip of a tyre that is sliding", SLIDING),
-        ("blue     velocity of the car", VELOCITY),
-        (scale.as_str(), Color::WHITE),
     ];
+    if physics.is_plane() {
+        lines.extend([
+            ("cyan     air on a strip of wing or tail", AIR),
+            ("magenta  a strip that has stalled", SEPARATED),
+            (
+                "white    thrust of the propeller (backwards at idle)",
+                THRUST,
+            ),
+            ("blue     velocity of the aircraft", VELOCITY),
+        ]);
+    } else {
+        lines.push(("blue     velocity of the car", VELOCITY));
+    }
+    lines.push((scale.as_str(), Color::WHITE));
     // A dark backing: blue letters would be lost against the sky.
     commands
         .spawn((
@@ -124,6 +174,31 @@ fn build(mut commands: Commands, mut gizmos: ResMut<GizmoConfigStore>) {
                 legend.spawn((Text::new(line), text(14.0, colour)));
             }
         });
+    // In the middle of the top of the screen, where a pilot looks.
+    commands
+        .spawn(Node {
+            position_type: PositionType::Absolute,
+            width: Val::Percent(100.0),
+            top: Val::Percent(14.0),
+            justify_content: JustifyContent::Center,
+            ..default()
+        })
+        .with_children(|row| {
+            row.spawn((
+                StallWarning,
+                Text::new("STALL"),
+                text(64.0, Color::srgb(1.0, 0.15, 0.1)),
+                Visibility::Hidden,
+            ));
+        });
+}
+
+fn warning(physics: Res<Physics>, mut text: Single<&mut Visibility, With<StallWarning>>) {
+    **text = if physics.is_plane() && physics.flight().warning {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    };
 }
 
 fn legend(show: Res<ShowArrows>, mut legend: Single<&mut Visibility, With<Legend>>) {
@@ -142,6 +217,49 @@ fn dashboard(
     time: Res<Time<Virtual>>,
     mut text: Single<&mut Text, With<Dashboard>>,
 ) {
+    let paused = if time.is_paused() { "   PAUSED" } else { "" };
+    let place = match &*scene {
+        Scene::Endless(world) => format!("   seed {}", world.seed()),
+        Scene::Proving => String::new(),
+    };
+    let rescued = physics
+        .rescued
+        .is_some_and(|at| physics.sim.time() - at < 3.0);
+    if physics.is_plane() {
+        let flight = physics.flight();
+        let state = physics.state();
+        let engine = physics.telemetry().engines.first();
+        let rpm = engine.map_or(0.0, |e| e.speed * 60.0 / std::f64::consts::TAU);
+        let throttle = engine.map_or(0.0, |e| e.throttle);
+        let wind = match &*scene {
+            Scene::Endless(world) if world.wind().length() > 0.1 => {
+                let w = world.wind();
+                // Compass bearing the wind comes from, with north towards -z.
+                let from = (-w.x).atan2(w.z).to_degrees().rem_euclid(360.0);
+                format!("wind {:.0} m/s from {from:.0} deg   ", w.length())
+            }
+            _ => String::new(),
+        };
+        let notice = if rescued {
+            "\nInto the sea: back at the start"
+        } else {
+            ""
+        };
+        text.0 = format!(
+            "{:3.0} km/h   {:4.0} m ({:.0} above the ground)   {:+.1} m/s\n\
+             throttle {:3.0}%   {rpm:4.0} rpm   angle {:+.0} deg   {:.1} g\n\
+             {wind}{}{paused}{notice}",
+            flight.airspeed * 3.6,
+            state.position.y,
+            flight.above_ground,
+            state.velocity.y,
+            throttle * 100.0,
+            flight.angle_of_attack.to_degrees(),
+            flight.load_factor,
+            place.trim_start(),
+        );
+        return;
+    }
     let engine = physics.telemetry().engines.first();
     let gear = match engine.map(|e| e.gear) {
         Some(gear) if gear < 0 => "R".to_owned(),
@@ -150,24 +268,17 @@ fn dashboard(
     };
     let rpm = engine.map_or(0.0, |e| e.speed * 60.0 / std::f64::consts::TAU);
     let speed = physics.forward_speed().abs() * 3.6;
-    let paused = if time.is_paused() { "   PAUSED" } else { "" };
-    let place = match &*scene {
-        Scene::Endless(world) => format!(
-            "   altitude {:.0} m   seed {}",
-            physics.state().position.y,
-            world.seed()
-        ),
+    let altitude = match &*scene {
+        Scene::Endless(_) => format!("   altitude {:.0} m", physics.state().position.y),
         Scene::Proving => String::new(),
     };
-    let rescued = physics
-        .rescued
-        .is_some_and(|at| physics.sim.time() - at < 3.0);
     let notice = if rescued {
         "\nInto the water: back on dry land"
     } else {
         ""
     };
-    text.0 = format!("{speed:3.0} km/h   gear {gear}   {rpm:4.0} rpm{place}{paused}{notice}");
+    text.0 =
+        format!("{speed:3.0} km/h   gear {gear}   {rpm:4.0} rpm{altitude}{place}{paused}{notice}");
 }
 
 fn toggle(
@@ -184,17 +295,20 @@ fn toggle(
 }
 
 /// For every wheel on the ground, the load (green) and the grip (red, or yellow when the tyre is
-/// sliding); for the car, its velocity (blue).
+/// sliding); for an aircraft, the air on each strip (cyan, or magenta when it has stalled) and the
+/// thrust (white); for the vehicle, its velocity (blue).
 fn arrows(show: Res<ShowArrows>, physics: Res<Physics>, origin: Res<Origin>, mut gizmos: Gizmos) {
     if !show.0 {
         return;
     }
-    for wheel in &physics.telemetry().wheels {
+    let per_metre = newtons_per_metre(&physics);
+    let telemetry = physics.telemetry();
+    for wheel in &telemetry.wheels {
         let Some(contact) = wheel.contact else {
             continue;
         };
         let point = origin.drawn(contact.point);
-        let force = wheel.force.as_vec3() / NEWTONS_PER_METRE;
+        let force = wheel.force.as_vec3() / per_metre;
         let normal = contact.normal.as_vec3();
         let load = normal * force.dot(normal);
         let grip = force - load;
@@ -207,6 +321,24 @@ fn arrows(show: Res<ShowArrows>, physics: Res<Physics>, origin: Res<Origin>, mut
         gizmos.arrow(point, point + grip, colour);
     }
     let state = physics.state();
+    for foil in &telemetry.foils {
+        let point = origin.drawn(foil.tips[0].midpoint(foil.tips[1]));
+        let colour = if foil.stalled { SEPARATED } else { AIR };
+        gizmos.arrow(point, point + foil.force.as_vec3() / per_metre, colour);
+    }
+    if let (VehicleConfig::Plane(plane), Some(engine)) =
+        (&physics.config, telemetry.engines.first())
+    {
+        let nose = state.rotation * triphibian_sim::DVec3::NEG_Z;
+        let hub = state.position
+            + state.rotation * triphibian_sim::DVec3::from_array(plane.engine.position);
+        let from = origin.drawn(hub);
+        gizmos.arrow(
+            from,
+            from + nose.as_vec3() * engine.thrust as f32 / per_metre,
+            THRUST,
+        );
+    }
     let from = origin.drawn(state.position) + Vec3::Y;
     gizmos.arrow(
         from,

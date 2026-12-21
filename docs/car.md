@@ -144,7 +144,7 @@ adds speed, gear, rpm, controls and, per wheel, load, slip ratio, slip angle and
 
 The game starts in the [generated world](world.md); `--world proving` gives a flat proving ground
 with a ramp, a slalom, speed bumps, a few solid blocks and patches of gravel and sand. Keys are
-listed on screen. `--vehicle` loads another car file without rebuilding, `--demo` drives a short
+listed on screen. `--vehicle` loads another vehicle file without rebuilding, `--demo` drives a short
 stunt, `F` or `--arrows` shows the forces on the wheels, with a legend: load in green, grip in red,
 or yellow when the tyre is sliding, and the velocity of the car in blue.
 
@@ -164,7 +164,7 @@ All effects read the telemetry and none writes to the simulation.
 | engine, squeal and gravel sounds | rpm and throttle, skid, speed on loose ground |
 
 Marks are laid by the ribbon module (`effects/ribbon.rs`), which holds a fixed number of quads and
-will draw wing-tip trails later. Particles use `bevy_hanabi`.
+also draws the [wing-tip trails](airplane.md#effects). Particles use `bevy_hanabi`.
 
 Sounds are synthesised. Each firing of the engine sets a few exhaust resonances ringing, over a low
 drone at the firing rate that distorts as the throttle opens; the resonances are what is heard at

@@ -1,6 +1,7 @@
 //! Headless runner: plays a scenario and writes the motion of its vehicle as CSV.
 
 mod driving;
+mod flying;
 mod scenario;
 
 use std::fs::File;
@@ -8,7 +9,7 @@ use std::io::{self, BufWriter, Write};
 use std::path::PathBuf;
 
 use clap::Parser;
-use triphibian_sim::CarConfig;
+use triphibian_sim::VehicleConfig;
 
 use crate::driving::WHEELS;
 use crate::scenario::{Engine, Sample, Scenario};
@@ -24,7 +25,7 @@ struct Args {
     /// Simulated time, in seconds.
     #[arg(long, default_value_t = 4.0)]
     seconds: f64,
-    /// Car description (TOML) for the car scenarios. The standard car if omitted.
+    /// Vehicle description (TOML) for the car and plane scenarios. The standard one if omitted.
     #[arg(long)]
     vehicle: Option<PathBuf>,
     /// Output file. Standard output if omitted.
@@ -34,11 +35,11 @@ struct Args {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = Args::parse();
-    let car = match args.vehicle {
-        Some(path) => Some(CarConfig::from_toml(&std::fs::read_to_string(path)?)?),
+    let vehicle = match args.vehicle {
+        Some(path) => Some(VehicleConfig::from_toml(&std::fs::read_to_string(path)?)?),
         None => None,
     };
-    let samples = scenario::run(args.scenario, args.engine, args.seconds, car.as_ref())?;
+    let samples = scenario::run(args.scenario, args.engine, args.seconds, vehicle.as_ref())?;
     match args.out {
         Some(path) => write_csv(BufWriter::new(File::create(path)?), &samples)?,
         None => write_csv(BufWriter::new(io::stdout().lock()), &samples)?,
@@ -56,6 +57,12 @@ fn write_csv(mut out: impl Write, samples: &[Sample]) -> io::Result<()> {
                 ",load_{wheel},slip_ratio_{wheel},slip_angle_{wheel},spin_{wheel}"
             )?;
         }
+    }
+    if samples.first().is_some_and(|s| s.plane.is_some()) {
+        write!(
+            out,
+            ",airspeed,angle_of_attack,lift,thrust,throttle,pitch,roll,yaw"
+        )?;
     }
     writeln!(out)?;
     for s in samples {
@@ -79,6 +86,21 @@ fn write_csv(mut out: impl Write, samples: &[Sample]) -> io::Result<()> {
                     wheel.load, wheel.slip_ratio, wheel.slip_angle, wheel.spin
                 )?;
             }
+        }
+        if let Some(plane) = &s.plane {
+            let c = plane.controls;
+            write!(
+                out,
+                ",{},{},{},{},{},{},{},{}",
+                plane.airspeed,
+                plane.angle_of_attack,
+                plane.lift,
+                plane.thrust,
+                c.throttle,
+                c.pitch,
+                c.roll,
+                c.yaw
+            )?;
         }
         writeln!(out)?;
     }

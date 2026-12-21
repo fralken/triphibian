@@ -3,10 +3,11 @@
 use clap::ValueEnum;
 
 use crate::driving::{self, CarSample};
+use crate::flying::{self, PlaneSample};
 use triphibian_miniphysics::{Plane, RigidBody, World};
 use triphibian_sim::{
-    CarConfig, DQuat, DVec3, GRAVITY, Obstacle, PlaneWorld, STEP, Simulation, Surface, SurfaceKind,
-    VehicleSpec,
+    CarConfig, DQuat, DVec3, GRAVITY, Obstacle, PlaneConfig, PlaneWorld, STEP, Simulation, Surface,
+    SurfaceKind, VehicleConfig, VehicleSpec,
 };
 
 const HALF: DVec3 = DVec3::new(0.9, 0.35, 2.0);
@@ -34,6 +35,10 @@ pub enum Scenario {
     CarSkid,
     /// A car jumping from a ramp at 18 m/s.
     CarJump,
+    /// A plane taking off at full throttle. Planes run in the simulator only.
+    PlaneTakeoff,
+    /// A plane gliding with the engine off from 300 m.
+    PlaneGlide,
 }
 
 /// Which physics computes the motion.
@@ -55,6 +60,8 @@ pub struct Sample {
     pub angular_velocity: DVec3,
     /// Present in car scenarios.
     pub car: Option<CarSample>,
+    /// Present in plane scenarios.
+    pub plane: Option<PlaneSample>,
 }
 
 /// Initial conditions, the same for both engines.
@@ -103,12 +110,14 @@ impl Scenario {
                 velocity: DVec3::new(25.0, 0.0, 0.0),
                 ..level
             },
-            // Cars have their own starting conditions.
+            // Vehicles have their own starting conditions.
             Self::CarAccelerate
             | Self::CarBrake
             | Self::CarTurn
             | Self::CarSkid
-            | Self::CarJump => level,
+            | Self::CarJump
+            | Self::PlaneTakeoff
+            | Self::PlaneGlide => level,
         }
     }
 
@@ -117,6 +126,10 @@ impl Scenario {
             self,
             Self::CarAccelerate | Self::CarBrake | Self::CarTurn | Self::CarSkid | Self::CarJump
         )
+    }
+
+    pub fn is_plane(self) -> bool {
+        matches!(self, Self::PlaneTakeoff | Self::PlaneGlide)
     }
 
     /// The box is turned so that its length points along the run.
@@ -128,35 +141,44 @@ impl Scenario {
     }
 }
 
-/// Runs a scenario and returns one sample per step, including the initial state. `car` replaces
-/// the standard car in car scenarios.
+/// Runs a scenario and returns one sample per step, including the initial state. `vehicle`
+/// replaces the standard car or plane in their scenarios.
 pub fn run(
     scenario: Scenario,
     engine: Engine,
     seconds: f64,
-    car: Option<&CarConfig>,
+    vehicle: Option<&VehicleConfig>,
 ) -> Result<Vec<Sample>, String> {
     if !(0.0..=3600.0).contains(&seconds) {
         return Err("the duration must be between 0 and 3600 seconds".into());
     }
-    if car.is_some() && !scenario.is_car() {
-        return Err("a vehicle file only makes sense in a car scenario".into());
+    let fits = match vehicle {
+        Some(VehicleConfig::Car(_)) => scenario.is_car(),
+        Some(VehicleConfig::Plane(_)) => scenario.is_plane(),
+        None => true,
+    };
+    if !fits {
+        return Err("the vehicle file does not suit the scenario".into());
     }
     let steps = (seconds / STEP).round() as usize;
+    let simulator_only = scenario == Scenario::Ramp || scenario.is_car() || scenario.is_plane();
     match engine {
-        Engine::Mini if scenario == Scenario::Ramp || scenario.is_car() => {
+        Engine::Mini if simulator_only => {
             Err("our core only knows boxes on planes: run this with --engine rapier".into())
         }
         Engine::Rapier if scenario.is_car() => {
-            let standard;
-            let car = match car {
-                Some(car) => car,
-                None => {
-                    standard = CarConfig::standard();
-                    &standard
-                }
+            let car = match vehicle {
+                Some(VehicleConfig::Car(car)) => car.clone(),
+                _ => CarConfig::standard(),
             };
-            Ok(driving::run(scenario, car, steps))
+            Ok(driving::run(scenario, &car, steps))
+        }
+        Engine::Rapier if scenario.is_plane() => {
+            let plane = match vehicle {
+                Some(VehicleConfig::Plane(plane)) => plane.clone(),
+                _ => PlaneConfig::standard(),
+            };
+            Ok(flying::run(scenario, &plane, steps))
         }
         Engine::Rapier => Ok(run_rapier(scenario, steps)),
         Engine::Mini => Ok(run_mini(scenario, steps)),
@@ -193,6 +215,7 @@ fn run_rapier(scenario: Scenario, steps: usize) -> Vec<Sample> {
             rotation: state.rotation,
             angular_velocity: state.angular_velocity,
             car: None,
+            plane: None,
         }
     };
     let mut samples = vec![sample(&sim)];
@@ -229,6 +252,7 @@ fn run_mini(scenario: Scenario, steps: usize) -> Vec<Sample> {
             rotation: body.orientation,
             angular_velocity: body.angular_velocity,
             car: None,
+            plane: None,
         }
     };
     let mut samples = vec![sample(&world, 0)];
@@ -252,10 +276,13 @@ mod tests {
                         assert_eq!(samples.len(), 241);
                         assert!(samples.iter().all(|s| s.position.is_finite()));
                         assert_eq!(samples[240].car.is_some(), scenario.is_car());
+                        assert_eq!(samples[240].plane.is_some(), scenario.is_plane());
                     }
                     Err(_) => {
                         assert_eq!(engine, Engine::Mini);
-                        assert!(scenario == Scenario::Ramp || scenario.is_car());
+                        assert!(
+                            scenario == Scenario::Ramp || scenario.is_car() || scenario.is_plane()
+                        );
                     }
                 }
             }
@@ -289,8 +316,11 @@ mod tests {
     }
 
     #[test]
-    fn a_car_file_is_refused_for_a_box() {
-        let car = CarConfig::standard();
+    fn a_vehicle_file_is_refused_where_it_does_not_belong() {
+        let car = VehicleConfig::Car(CarConfig::standard());
+        let plane = VehicleConfig::Plane(PlaneConfig::standard());
         assert!(run(Scenario::Slope, Engine::Rapier, 1.0, Some(&car)).is_err());
+        assert!(run(Scenario::PlaneGlide, Engine::Rapier, 1.0, Some(&car)).is_err());
+        assert!(run(Scenario::CarTurn, Engine::Rapier, 1.0, Some(&plane)).is_err());
     }
 }

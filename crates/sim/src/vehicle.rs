@@ -1,0 +1,59 @@
+//! Either kind of vehicle, as read from a file.
+
+use glam::{DQuat, DVec3};
+
+use crate::{CarConfig, ConfigError, PlaneConfig, VehicleSpec};
+
+/// A vehicle described in a text file.
+#[derive(Clone, Debug)]
+pub enum VehicleConfig {
+    /// On wheels.
+    Car(CarConfig),
+    /// With wings.
+    Plane(PlaneConfig),
+}
+
+impl VehicleConfig {
+    /// Reads and checks a vehicle file. A file with lifting surfaces is an aircraft.
+    pub fn from_toml(text: &str) -> Result<Self, ConfigError> {
+        let table: toml::Table = toml::from_str(text).map_err(ConfigError::Parse)?;
+        if table.contains_key("surfaces") {
+            PlaneConfig::from_toml(text).map(Self::Plane)
+        } else {
+            CarConfig::from_toml(text).map(Self::Car)
+        }
+    }
+
+    /// Half width, half height and half length of the hull, in metres.
+    pub fn half_extents(&self) -> [f64; 3] {
+        match self {
+            Self::Car(car) => car.body.half_extents,
+            Self::Plane(plane) => plane.body.half_extents,
+        }
+    }
+
+    /// Half the widest track and half the distance between the front and back wheels.
+    pub fn footprint(&self) -> (f64, f64) {
+        match self {
+            Self::Car(car) => car.footprint(),
+            Self::Plane(plane) => plane.footprint(),
+        }
+    }
+
+    /// Height of the centre of the hull above level ground when the vehicle is at rest.
+    pub fn ride_height(&self) -> f64 {
+        match self {
+            Self::Car(car) => car.ride_height(),
+            Self::Plane(plane) => plane.ride_height(),
+        }
+    }
+
+    /// The vehicle standing on `ground`, turned by `rotation`. It heads towards -z when
+    /// unturned.
+    pub fn vehicle(&self, ground: DVec3, rotation: DQuat) -> VehicleSpec {
+        match self {
+            Self::Car(car) => car.vehicle(ground, rotation),
+            Self::Plane(plane) => plane.vehicle(ground, rotation),
+        }
+    }
+}

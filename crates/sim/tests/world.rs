@@ -6,8 +6,8 @@
 use std::time::Instant;
 
 use triphibian_sim::{
-    CarConfig, Controls, DQuat, DVec3, EndlessWorld, Environment, SEA_LEVEL, STEP, Simulation,
-    SurfaceKind, VehicleId, VehicleSpec,
+    CarConfig, Controls, DQuat, DVec3, EndlessWorld, Environment, PlaneConfig, SEA_LEVEL, STEP,
+    Simulation, SurfaceKind, VehicleId, VehicleSpec,
 };
 
 /// A car on the ground of the world at (x, z), heading `yaw` radians left of -z.
@@ -51,6 +51,66 @@ fn the_car_stands_at_the_start_and_drives_down_the_runway() {
             let contact = wheel.contact.expect("on the ground");
             assert_eq!(contact.surface.kind, SurfaceKind::Asphalt, "seed {seed}");
         }
+    }
+}
+
+#[test]
+fn the_plane_takes_off_from_the_home_runway() {
+    for (seed, wind) in [(1, 0.0), (42, 0.0), (1000, 0.0), (42, 6.0)] {
+        let world = EndlessWorld::new(seed).with_wind(wind);
+        let start = world.start();
+        let ground = DVec3::new(start.x, world.height(start.x, start.z), start.z);
+        let mut sim = Simulation::new(world);
+        let plane =
+            sim.spawn(PlaneConfig::standard().vehicle(ground, DQuat::from_rotation_y(start.yaw)));
+        drive(&mut sim, plane, Controls::default(), 2.0);
+        let from = sim.state(plane).position;
+        let mut run = None;
+        for _ in 0..(30.0 / STEP) as usize {
+            let state = sim.state(plane);
+            let pull = if state.velocity.length() > 25.0 {
+                0.35
+            } else {
+                0.0
+            };
+            // Rudder and nose wheel keep to the middle of the runway against the wind.
+            let (_, aside) = world.home().local(state.position.x, state.position.z);
+            let nose = state.rotation * DVec3::NEG_Z;
+            let (ax, az) = world.home().along();
+            let askew = nose.z * ax - nose.x * az;
+            let rudder = -0.15 * aside - 4.0 * askew;
+            sim.set_controls(
+                plane,
+                Controls {
+                    throttle: 1.0,
+                    pitch: pull,
+                    steering: rudder,
+                    yaw: rudder,
+                    ..Controls::default()
+                },
+            );
+            sim.step();
+            if sim
+                .telemetry(plane)
+                .wheels
+                .iter()
+                .all(|w| w.contact.is_none())
+            {
+                run = Some(sim.state(plane).position.distance(from));
+                break;
+            }
+        }
+        let run = run.expect("never left the ground");
+        let (_, across) = world
+            .home()
+            .local(sim.state(plane).position.x, sim.state(plane).position.z);
+        println!("seed {seed}, wind {wind}: airborne after {run:.0} m, {across:.1} m aside");
+        // The whole runway is 600 m, and the start is 30 m from its end.
+        assert!(run < 500.0, "seed {seed}: {run}");
+        assert!(
+            across.abs() < 15.0,
+            "seed {seed}: left the runway by {across}"
+        );
     }
 }
 

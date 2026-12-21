@@ -82,11 +82,13 @@ impl WheelTelemetry {
     }
 }
 
-/// State of a lifting surface.
+/// State of a strip of a lifting surface.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FoilTelemetry {
     /// World positions of the two ends.
     pub tips: [DVec3; 2],
+    /// Whole force of the fluid on the strip, in newtons and world coordinates.
+    pub force: DVec3,
     /// Lift in newtons.
     pub lift: f64,
     /// Angle of attack, in radians.

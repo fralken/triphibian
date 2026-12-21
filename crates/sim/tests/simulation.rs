@@ -535,3 +535,20 @@ fn replay_is_bit_identical() {
     };
     assert_eq!(replay(false), replay(true));
 }
+
+/// Terrain is made of separate meshes: a ray lying all but in the plane where two of them meet
+/// must not slip between them. The nose wheel of an aircraft on its line of symmetry does that.
+#[test]
+fn a_ray_along_a_seam_of_the_terrain_still_hits() {
+    let mut sim = flat_world();
+    sim.spawn(spec_at(DVec3::new(0.0, 20.0, 0.0)));
+    for x in [-2.0e-21, 2.0e-21, 0.0, -0.0] {
+        for lean in [-1.0e-22, 1.0e-22, 0.0] {
+            let origin = DVec3::new(x, 0.69, -1.6);
+            let hit = sim
+                .ground(None)
+                .cast(origin, DVec3::new(lean, -1.0, -0.001), 0.9);
+            assert!(hit.is_some(), "slipped through at x = {x:e}, lean {lean:e}");
+        }
+    }
+}

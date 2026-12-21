@@ -4,7 +4,8 @@
 use glam::DVec3;
 
 use crate::noise::{fbm, gradient, hash, mix, ridged, unit};
-use crate::{Environment, Fluid, Surface, SurfaceKind};
+use crate::wind::Wind;
+use crate::{AIR_DENSITY, Environment, Fluid, Surface, SurfaceKind};
 
 /// Raised whenever a change to the generator changes the world a seed gives.
 pub const GENERATOR_VERSION: u32 = 1;
@@ -149,6 +150,7 @@ pub struct EndlessWorld {
     seed: u64,
     seeds: Seeds,
     home: Airstrip,
+    wind: Wind,
 }
 
 impl EndlessWorld {
@@ -164,9 +166,22 @@ impl EndlessWorld {
                 level: 0.0,
                 heading: 0,
             },
+            wind: Wind::CALM,
         };
         world.home = world.find_home();
         world
+    }
+
+    /// The same world with a wind of `speed` m/s, from a direction picked by the seed. It does
+    /// not change the shape of the land.
+    pub fn with_wind(mut self, speed: f64) -> Self {
+        self.wind = Wind::new(self.seed, speed.max(0.0));
+        self
+    }
+
+    /// The steady wind, without gusts, in m/s.
+    pub fn wind(&self) -> DVec3 {
+        self.wind.steady()
     }
 
     /// The seed the world was built from.
@@ -369,8 +384,11 @@ impl Environment for EndlessWorld {
         (self.height(x, z) < SEA_LEVEL).then_some(SEA_LEVEL)
     }
 
-    fn fluid(&self, _point: DVec3, _time: f64) -> Fluid {
-        Fluid::STILL_AIR
+    fn fluid(&self, point: DVec3, time: f64) -> Fluid {
+        Fluid {
+            density: AIR_DENSITY,
+            flow: self.wind.at(point, time),
+        }
     }
 }
 

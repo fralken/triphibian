@@ -1,4 +1,5 @@
-//! Engine, squeal and gravel noise, synthesised as they play: there are no sound files.
+//! Engine, squeal, gravel, wind and the stall warning, synthesised as they play: there are no
+//! sound files.
 
 use std::sync::{
     Arc,
@@ -28,10 +29,18 @@ const CYLINDERS: [f32; 4] = [1.0, 0.7, 0.9, 0.6];
 const DECAY: f32 = 0.992;
 /// How hard the exhaust is driven at low revs, where the firings are few and far between.
 const EXHAUST_GAIN: f32 = 32.0;
+/// Pitch of the stall warning, in Hz, and how many times a second it sounds.
+const WARNING_PITCH: f32 = 780.0;
+const WARNING_RATE: f32 = 5.0;
+/// Airspeed, in m/s, at which the wind is loudest.
+const GALE: f32 = 70.0;
+/// An aircraft engine turns slower than a car's, so its firings are brought up to a pitch that
+/// small loudspeakers can play.
+const AIRCRAFT_PITCH: f32 = 2.2;
 
-pub struct CarAudioPlugin;
+pub struct VehicleAudioPlugin;
 
-impl Plugin for CarAudioPlugin {
+impl Plugin for VehicleAudioPlugin {
     fn build(&self, app: &mut App) {
         app.add_audio_source::<CarSound>()
             .add_systems(Startup, start)
@@ -60,6 +69,10 @@ struct Dials {
     squeal: Shared,
     gravel: Shared,
     gear: Shared,
+    /// Speed of the air past the aircraft, in m/s.
+    airspeed: Shared,
+    /// 1 while the stall warning sounds.
+    warning: Shared,
     muted: AtomicBool,
 }
 
@@ -119,8 +132,11 @@ struct Synth {
     wander: [f32; 3],
     scrub: Resonator,
     chatter: f32,
-    /// Smoothed rpm, throttle, squeal, gravel and volume.
-    now: [f32; 5],
+    /// The wind, filtered to a rush, and the phase of the stall warning.
+    rush: f32,
+    beep: f32,
+    /// Smoothed rpm, throttle, squeal, gravel, volume, airspeed and warning.
+    now: [f32; 7],
 }
 
 impl Synth {
@@ -138,7 +154,9 @@ impl Synth {
             wander: [0.0; 3],
             scrub: Resonator::default(),
             chatter: 0.0,
-            now: [900.0, 0.0, 0.0, 0.0, 0.0],
+            rush: 0.0,
+            beep: 0.0,
+            now: [900.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
         }
     }
 
@@ -202,6 +220,26 @@ impl Synth {
     }
 }
 
+impl Synth {
+    /// The air going past: a rush that grows with the square of the speed.
+    fn wind(&mut self, airspeed: f32, hiss: f32) -> f32 {
+        self.rush += (hiss - self.rush) * 0.12;
+        let speed = (airspeed / GALE).min(1.0);
+        self.rush * speed * speed * 2.0
+    }
+
+    /// The warning of a stall: short beeps, loud enough to be heard over the engine.
+    fn warning(&mut self, amount: f32) -> f32 {
+        // The phase runs through one second, and the pitch and the beats are whole numbers per
+        // second, so that the tone is continuous when it starts again.
+        self.beep = (self.beep + 1.0 / RATE as f32) % 1.0;
+        let turn = std::f32::consts::TAU;
+        // Square pulses with soft edges, so that they do not click.
+        let gate = (6.0 * (turn * WARNING_RATE * self.beep).sin()).clamp(0.0, 1.0);
+        amount * gate * (turn * WARNING_PITCH * self.beep).sin() * 0.3
+    }
+}
+
 impl Iterator for Synth {
     type Item = f32;
 
@@ -218,6 +256,8 @@ impl Iterator for Synth {
             d.squeal.get(),
             d.gravel.get(),
             volume,
+            d.airspeed.get(),
+            d.warning.get(),
         ];
         let gear = d.gear.get();
         if gear != self.gear {
@@ -229,7 +269,7 @@ impl Iterator for Synth {
         for (now, wanted) in self.now.iter_mut().zip(wanted) {
             *now += (wanted - *now) * 0.002;
         }
-        let [rpm, throttle, squeal, gravel, volume] = self.now;
+        let [rpm, throttle, squeal, gravel, volume, airspeed, warning] = self.now;
         let hiss = self.hiss();
         // The drive is cut for a moment during a change of gear.
         let engine = self.engine(rpm, throttle, hiss) * (1.0 - 0.6 * (2.0 * self.shift).min(1.0));
@@ -239,7 +279,10 @@ impl Iterator for Synth {
         self.rumble += (hiss - self.rumble) * 0.04;
         let gravel = gravel * self.rumble * 1.2;
 
-        Some(((engine + squeal + gravel) * volume).clamp(-1.0, 1.0))
+        let wind = self.wind(airspeed, hiss);
+        let warning = self.warning(warning);
+
+        Some(((engine + squeal + gravel + wind + warning) * volume).clamp(-1.0, 1.0))
     }
 }
 
@@ -285,10 +328,20 @@ fn listen(
         .store(*muted || time.is_paused(), Ordering::Relaxed);
 
     let telemetry = physics.telemetry();
+    let pitch = if physics.is_plane() {
+        AIRCRAFT_PITCH
+    } else {
+        1.0
+    };
+    if physics.is_plane() {
+        let flight = physics.flight();
+        dials.airspeed.set(flight.airspeed as f32);
+        dials.warning.set(f32::from(u8::from(flight.warning)));
+    }
     if let Some(engine) = telemetry.engines.first() {
         dials
             .rpm
-            .set((engine.speed * 60.0 / std::f64::consts::TAU) as f32);
+            .set(pitch * (engine.speed * 60.0 / std::f64::consts::TAU) as f32);
         dials.throttle.set(engine.throttle as f32);
         dials.gear.set(f32::from(engine.gear));
     }
@@ -341,6 +394,33 @@ mod tests {
         assert!(engine > 0.05 && engine < 0.6, "{engine}");
         assert!(both > engine);
         assert!(muted < 0.001, "{muted}");
+    }
+
+    #[test]
+    fn the_wind_rises_with_the_speed_and_the_stall_warning_beeps() {
+        let dials = Arc::new(Dials::default());
+        dials.rpm.set(900.0);
+        let mut synth = Synth::new(dials.clone());
+        let still = peak(&mut synth);
+        dials.airspeed.set(60.0);
+        let windy = peak(&mut synth);
+        assert!(windy > still + 0.1, "{still} {windy}");
+        // At the speed of a stall, with the engine and the wind going: silent between the beeps
+        // and clearly louder during them.
+        dials.airspeed.set(30.0);
+        dials.warning.set(1.0);
+        synth.by_ref().take(RATE as usize / 2).for_each(drop);
+        let tenth = RATE as usize / 10;
+        let loudness: Vec<f32> = (0..10)
+            .map(|_| {
+                let chunk: Vec<f32> = synth.by_ref().take(tenth / 2).collect();
+                chunk.iter().map(|s| s * s).sum::<f32>() / chunk.len() as f32
+            })
+            .collect();
+        let (low, high) = loudness
+            .iter()
+            .fold((f32::MAX, 0.0_f32), |(l, h), &v| (l.min(v), h.max(v)));
+        assert!(high > 2.0 * low, "{loudness:?}");
     }
 
     /// What a small loudspeaker plays of the engine: the loudness above about 150 Hz.

@@ -74,7 +74,8 @@ ground within 120 m is shaped to meet it.
 
 The sea is at height 0 everywhere, and coasts and seabed are part of the world from the start, so
 that worlds will not change when boats arrive. Until then the water is a flat sheet: a car that
-goes into it is put back on land, turned round, where it was a couple of seconds before. A car put
+goes into it is put back on land, turned round, where it was a couple of seconds before, and an
+aircraft that goes into it starts again from where it began. A car put
 back on its wheels (or, should it ever happen, one that has fallen through the ground) is tilted to
 follow the ground under its four wheels.
 
@@ -126,8 +127,21 @@ at least 3.5 km away, where haze hides the edge.
 The simulation works in `f64`; the drawing in `f32`, whose precision far from zero is too poor for
 a car: at 100 km it can only tell points 8 mm apart. So the drawing keeps its zero near the car
 (**floating origin**): when the car is more than 1024 m from it, zero moves by a multiple of 512 m,
-and everything already drawn (tiles, skid marks, particles, camera) is moved by the same amount.
+and everything already drawn (tiles, skid marks, wing trails, particles, camera) is moved by the same
+amount.
 The simulation is not touched.
+
+## Wind
+
+`--wind <m/s>` blows a wind over the world. Its direction is one of eight, chosen by the seed. It is
+part of `Environment::fluid`, the velocity of the air at a point and time, so every wing and
+propeller feels it without a special case:
+
+- It is half as strong at the ground as from 120 m up, as the ground slows the air.
+- **Gusts** of up to 35 % of the speed come from a noise pattern about 180 m across that drifts
+  with the wind, and the air above 40 m also rises and sinks a little in them.
+
+The HUD of an aircraft shows its speed and the direction it comes from. A car feels it as drag.
 
 ## Sky
 
@@ -161,6 +175,7 @@ On slower graphics cards `--msaa 1` helps; shadows and anti-aliasing are what co
 - No erosion, rivers or lakes: the land is a sum of noises.
 - No roads, vegetation or buildings.
 - The sea has no waves and nothing floats.
-- No wind: the air is still.
+- The wind is a breeze with gusts, off by default; it has no thermals, turbulence behind hills or
+  shear.
 - A collider chunk has one friction value for contacts of the hull. Wheels ask for the material
   point by point.

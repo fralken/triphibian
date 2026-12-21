@@ -41,19 +41,19 @@ struct Emitter {
     owed: f32,
 }
 
-struct Look {
-    name: &'static str,
+pub(super) struct Look {
+    pub name: &'static str,
     /// Shortest and longest life, in seconds.
-    life: [f32; 2],
+    pub life: [f32; 2],
     /// Size at birth and at death, in metres.
-    size: [f32; 2],
+    pub size: [f32; 2],
     /// Opacity at birth.
-    opacity: f32,
+    pub opacity: f32,
     /// Upward acceleration, in m/s².
-    lift: f32,
+    pub lift: f32,
 }
 
-fn effect(look: &Look) -> EffectAsset {
+pub(super) fn effect(look: &Look) -> EffectAsset {
     let writer = ExprWriter::new();
     let colour = writer.add_property("colour", 0xFFFF_FFFF_u32.into());
     let drift = writer.add_property("drift", Vec3::ZERO.into());
@@ -118,7 +118,7 @@ fn effect(look: &Look) -> EffectAsset {
 }
 
 /// A round white patch that fades towards its edge, a little ragged.
-fn puff_texture() -> Image {
+pub(super) fn puff_texture() -> Image {
     const SIDE: u32 = 64;
     let data = (0..SIDE * SIDE)
         .flat_map(|k| {
@@ -184,10 +184,18 @@ fn build(
 }
 
 /// Packs an sRGB colour as the shader reads it: linear, red in the lowest byte.
-fn packed(red: u8, green: u8, blue: u8) -> u32 {
+pub(super) fn packed(red: u8, green: u8, blue: u8) -> u32 {
+    packed_with_opacity(red, green, blue, 1.0)
+}
+
+/// The same with an opacity from 0 to 1, which the particles keep through their life.
+pub(super) fn packed_with_opacity(red: u8, green: u8, blue: u8, opacity: f32) -> u32 {
     let linear = Color::srgb_u8(red, green, blue).to_linear();
     let byte = |v: f32| (v * 255.0).round() as u32;
-    0xFF00_0000 | byte(linear.blue) << 16 | byte(linear.green) << 8 | byte(linear.red)
+    byte(opacity.clamp(0.0, 1.0)) << 24
+        | byte(linear.blue) << 16
+        | byte(linear.green) << 8
+        | byte(linear.red)
 }
 
 fn steer_emitters(

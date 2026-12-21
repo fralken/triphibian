@@ -4,9 +4,9 @@ use bevy::{camera::visibility::NoFrustumCulling, prelude::*};
 use triphibian_sim::SurfaceKind;
 
 use super::ribbon::Ribbon;
-use crate::car_view::TYRE_WIDTH;
 use crate::physics::Physics;
 use crate::scene::{Origin, OriginMoved};
+use crate::view::tyre_width;
 
 const WHEELS: usize = 4;
 /// Quads shared by the four wheels: some hundreds of metres of marks.
@@ -85,7 +85,8 @@ fn lay(
             }
         }
         // As wide as the tyre, across the direction of travel.
-        let mut across = normal.cross(travel).normalize_or(right) * (TYRE_WIDTH / 2.0);
+        let mut across =
+            normal.cross(travel).normalize_or(right) * (tyre_width(&physics.config) / 2.0);
         if previous.is_some_and(|[a, b]| (b - a).dot(across) < 0.0) {
             across = -across;
         }

@@ -3,7 +3,6 @@
 
 mod audio;
 mod camera;
-mod car_view;
 mod effects;
 mod hud;
 mod input;
@@ -14,6 +13,7 @@ mod screenshot;
 mod sky;
 mod terrain;
 mod textures;
+mod view;
 mod water;
 
 use std::path::PathBuf;
@@ -21,7 +21,7 @@ use std::sync::Arc;
 
 use bevy::prelude::*;
 use clap::{Parser, ValueEnum};
-use triphibian_sim::{CarConfig, EndlessWorld};
+use triphibian_sim::{CarConfig, EndlessWorld, PlaneConfig, VehicleConfig};
 
 use crate::scene::Scene;
 
@@ -61,7 +61,7 @@ fn place(text: &str) -> Result<Place, String> {
     }
 }
 
-/// Drive a car across a generated world.
+/// Drive a car or fly a plane across a generated world.
 #[derive(Parser)]
 struct Options {
     /// Which world to drive on.
@@ -80,15 +80,21 @@ struct Options {
     /// Time of day in hours.
     #[arg(long, default_value_t = 10.0)]
     time: f32,
-    /// Car description (TOML). The standard car if omitted.
-    #[arg(long)]
-    vehicle: Option<PathBuf>,
+    /// `car`, `plane`, or the path of a vehicle description (TOML).
+    #[arg(long, default_value = "car")]
+    vehicle: String,
     /// Let the car drive a short stunt by itself.
     #[arg(long)]
     demo: bool,
     /// Start with the force arrows shown.
     #[arg(long)]
     arrows: bool,
+    /// Start this many metres above the ground, flying.
+    #[arg(long)]
+    altitude: Option<f64>,
+    /// Speed of the wind over the generated world, in m/s. Its direction follows from the seed.
+    #[arg(long, default_value_t = 0.0)]
+    wind: f64,
     /// Seconds a steering key takes to reach full lock. A gamepad stick is not affected.
     #[arg(long, default_value_t = 0.5)]
     steer_time: f64,
@@ -102,13 +108,17 @@ struct Options {
 
 fn main() -> Result<AppExit, Box<dyn std::error::Error>> {
     let options = Options::parse();
-    let car = match &options.vehicle {
-        Some(path) => CarConfig::from_toml(&std::fs::read_to_string(path)?)?,
-        None => CarConfig::standard(),
+    let vehicle = match options.vehicle.as_str() {
+        "car" => VehicleConfig::Car(CarConfig::standard()),
+        "plane" => VehicleConfig::Plane(PlaneConfig::standard()),
+        path => VehicleConfig::from_toml(&std::fs::read_to_string(path)?)?,
     };
 
     let scene = match options.world {
-        World::Endless => Scene::Endless(Arc::new(EndlessWorld::new(options.seed))),
+        World::Endless => {
+            let world = EndlessWorld::new(options.seed).with_wind(options.wind);
+            Scene::Endless(Arc::new(world))
+        }
         World::Proving => Scene::Proving,
     };
 
@@ -125,11 +135,12 @@ fn main() -> Result<AppExit, Box<dyn std::error::Error>> {
             scene: scene.clone(),
         },
         physics::PhysicsPlugin {
-            car,
+            vehicle,
             scene,
             at: options
                 .at
                 .map(|p| (p.x, p.z, p.heading.map(f64::to_radians))),
+            altitude: options.altitude,
         },
         input::InputPlugin {
             demo: options.demo,
@@ -139,7 +150,7 @@ fn main() -> Result<AppExit, Box<dyn std::error::Error>> {
         proving::ProvingPlugin,
         terrain::TerrainPlugin,
         water::WaterPlugin,
-        car_view::CarViewPlugin,
+        view::ViewPlugin,
         camera::CameraPlugin {
             msaa: match options.msaa.as_str() {
                 "1" => Msaa::Off,
@@ -151,7 +162,7 @@ fn main() -> Result<AppExit, Box<dyn std::error::Error>> {
             arrows: options.arrows,
         },
         effects::EffectsPlugin,
-        audio::CarAudioPlugin,
+        audio::VehicleAudioPlugin,
     ));
 
     if let Some(path) = options.screenshot {

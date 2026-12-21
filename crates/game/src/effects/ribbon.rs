@@ -64,6 +64,22 @@ impl Ribbon {
         self.open[track] = None;
     }
 
+    /// Makes everything laid so far more transparent: `keep` of its opacity is left. What has
+    /// faded away completely is no longer drawn.
+    pub fn fade(&mut self, keep: f32) {
+        let mut visible = false;
+        for edge in self.quads.iter_mut().flatten() {
+            if edge.colour[3] > 0.0 {
+                edge.colour[3] *= keep;
+                if edge.colour[3] < 0.004 {
+                    edge.colour[3] = 0.0;
+                }
+                visible = true;
+            }
+        }
+        self.changed |= visible;
+    }
+
     /// Moves everything laid so far, when the origin of the drawing moves.
     pub fn shift(&mut self, by: Vec3) {
         let edges = self.quads.iter_mut().flatten();
@@ -158,6 +174,23 @@ mod tests {
         assert!(ribbon.quads.iter().all(|[old, _]| old.ends[0].x >= 95.0));
         let mesh = ribbon.mesh();
         assert_eq!(mesh.count_vertices(), 16);
+    }
+
+    #[test]
+    fn fading_thins_the_marks_until_they_are_gone_and_then_costs_nothing() {
+        let mut ribbon = Ribbon::new(1, 4);
+        ribbon.extend(0, edge(0.0), LinearRgba::new(1.0, 1.0, 1.0, 0.8));
+        ribbon.extend(0, edge(1.0), LinearRgba::new(1.0, 1.0, 1.0, 0.8));
+        ribbon.fade(0.5);
+        assert!(ribbon.changed());
+        assert!((ribbon.quads[0][0].colour[3] - 0.4).abs() < 1e-6);
+        for _ in 0..20 {
+            ribbon.fade(0.5);
+        }
+        let mut mesh = ribbon.mesh();
+        ribbon.write(&mut mesh);
+        ribbon.fade(0.5);
+        assert!(!ribbon.changed(), "nothing is left to draw");
     }
 
     #[test]

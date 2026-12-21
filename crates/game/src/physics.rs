@@ -5,8 +5,8 @@ use std::f64::consts::PI;
 
 use bevy::prelude::*;
 use triphibian_sim::{
-    CarConfig, DQuat, DVec3, Ground, SEA_LEVEL, STEP, Simulation, Start, Telemetry, VehicleId,
-    VehicleState,
+    DQuat, DVec3, FoilSpec, GRAVITY, Ground, SEA_LEVEL, STEP, Simulation, Start, Telemetry,
+    VehicleConfig, VehicleId, VehicleState,
 };
 
 use crate::proving::{TestGround, obstacles};
@@ -18,18 +18,35 @@ const REMEMBER: u64 = 120;
 const MEMORY: usize = 10;
 /// A car this far below the ground has fallen through it.
 const SUNK: f64 = 2.0;
+/// Speed of an aircraft that starts in the air, in m/s.
+const LAUNCH: f64 = 45.0;
+/// Margin below the stall angle at which the warning sounds, in radians.
+const WARNING: f64 = 0.05;
+/// The warning follows the angle of attack of the wing smoothed over about this many seconds. A
+/// key pulls the stick all the way back in half a second, and the angle swings past the warning
+/// for a moment at every take-off, with the wing in no danger.
+const WARNING_DELAY: f64 = 0.3;
+/// How far below its stall angle the wing is taken to be when it is not flying, in radians.
+const FAR: f64 = 0.5;
 
 pub struct PhysicsPlugin {
-    pub car: CarConfig,
+    pub vehicle: VehicleConfig,
     pub scene: Scene,
     /// Where to start instead of the usual place, as (x, z, heading in radians).
     pub at: Option<(f64, f64, Option<f64>)>,
+    /// Start this many metres above the ground, flying.
+    pub altitude: Option<f64>,
 }
 
 impl Plugin for PhysicsPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(Time::<Fixed>::from_seconds(STEP))
-            .insert_resource(Physics::new(self.car.clone(), &self.scene, self.at))
+            .insert_resource(Physics::new(
+                self.vehicle.clone(),
+                &self.scene,
+                self.at,
+                self.altitude,
+            ))
             .add_systems(FixedUpdate, step);
     }
 }
@@ -44,12 +61,34 @@ struct Pose {
     rotation: DQuat,
 }
 
-/// The simulator and the car the player drives.
+/// What a pilot reads off the instruments.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Flight {
+    /// Speed through the air, in m/s.
+    pub airspeed: f64,
+    /// Angle between the nose and the flow, in the plane of symmetry, in radians.
+    pub angle_of_attack: f64,
+    /// Height above the ground or the sea, in metres.
+    pub above_ground: f64,
+    /// Lift as a multiple of the weight: more than 1 in a tight turn.
+    pub load_factor: f64,
+    /// No wheel touches anything.
+    pub airborne: bool,
+    /// The wing is close to the stall, or past it.
+    pub warning: bool,
+    /// Part of the wing has stalled.
+    pub stalled: bool,
+}
+
+/// The simulator and the vehicle the player drives or flies.
 #[derive(Resource)]
 pub struct Physics {
     pub sim: Simulation,
-    pub car: VehicleId,
-    pub config: CarConfig,
+    pub id: VehicleId,
+    pub config: VehicleConfig,
+    /// Lifting strips of an aircraft, in the order of their telemetry.
+    pub strips: Vec<FoilSpec>,
+    altitude: Option<f64>,
     previous: Pose,
     current: Pose,
     start: Start,
@@ -57,12 +96,20 @@ pub struct Physics {
     dry: VecDeque<Start>,
     /// Steps taken, to remember places at regular times.
     steps: u64,
+    /// How far the angle of attack of the wing is above its stall angle (below, if negative),
+    /// smoothed over a short time: what the stall warning goes by.
+    wing_margin: f64,
     /// Simulated time of the last rescue from the water.
     pub rescued: Option<f64>,
 }
 
 impl Physics {
-    fn new(config: CarConfig, scene: &Scene, at: Option<(f64, f64, Option<f64>)>) -> Self {
+    fn new(
+        config: VehicleConfig,
+        scene: &Scene,
+        at: Option<(f64, f64, Option<f64>)>,
+        altitude: Option<f64>,
+    ) -> Self {
         let (mut sim, mut start) = match scene {
             Scene::Endless(world) => (Simulation::new(world.clone()), world.start()),
             Scene::Proving => {
@@ -91,29 +138,122 @@ impl Physics {
             }
         }
         let ground = sim.environment().height(start.x, start.z);
-        let car = sim.spawn(config.vehicle(
+        let id = sim.spawn(config.vehicle(
             DVec3::new(start.x, ground, start.z),
             DQuat::from_rotation_y(start.yaw),
         ));
-        let pose = pose(&sim.state(car));
-        Self {
+        let pose = pose(&sim.state(id));
+        let strips = match &config {
+            VehicleConfig::Plane(plane) => plane.strips(),
+            VehicleConfig::Car(_) => Vec::new(),
+        };
+        let mut physics = Self {
             sim,
-            car,
+            id,
             config,
+            strips,
+            altitude,
             previous: pose,
             current: pose,
             start,
             dry: VecDeque::new(),
             steps: 0,
+            wing_margin: -FAR,
             rescued: None,
+        };
+        physics.launch();
+        physics
+    }
+
+    /// Puts the vehicle in the air above the start, if a height was asked for.
+    fn launch(&mut self) {
+        let Some(altitude) = self.altitude else {
+            return;
+        };
+        let Start { x, z, yaw } = self.start;
+        let ground = self.sim.environment().height(x, z).max(SEA_LEVEL);
+        let heading = DQuat::from_rotation_y(yaw);
+        self.sim
+            .place(self.id, DVec3::new(x, ground + altitude, z), heading);
+        if self.is_plane() {
+            self.sim
+                .set_velocity(self.id, heading * DVec3::NEG_Z * LAUNCH);
         }
+        self.current = pose(&self.sim.state(self.id));
+        self.previous = self.current;
+        self.wing_margin = -FAR;
+    }
+
+    pub fn is_plane(&self) -> bool {
+        matches!(self.config, VehicleConfig::Plane(_))
+    }
+
+    /// The instruments of an aircraft.
+    pub fn flight(&self) -> Flight {
+        let state = self.state();
+        let environment = self.sim.environment();
+        let at = state.position;
+        let fluid = environment.fluid(at, self.sim.time());
+        let relative = state.velocity - fluid.flow;
+        let local = state.rotation.inverse() * relative;
+        let airspeed = relative.length();
+        let telemetry = self.telemetry();
+        let airborne = telemetry.wheels.iter().all(|w| w.contact.is_none());
+        // Slower than this, the angle of the flow means nothing.
+        let flying = airspeed > 10.0;
+        let (mut stalled, mut lift) = (false, 0.0);
+        for (strip, foil) in self.strips.iter().zip(&telemetry.foils) {
+            lift += foil.lift;
+            // Only the wing counts: the strips ahead of the middle.
+            if flying && airborne && strip.position.z < 1.0 {
+                stalled |= foil.stalled;
+            }
+        }
+        let mass = match &self.config {
+            VehicleConfig::Plane(plane) => plane.body.mass,
+            VehicleConfig::Car(car) => car.body.mass,
+        };
+        Flight {
+            airspeed,
+            angle_of_attack: if flying {
+                (-local.y).atan2(-local.z)
+            } else {
+                0.0
+            },
+            above_ground: at.y - environment.height(at.x, at.z).max(SEA_LEVEL),
+            load_factor: lift / (mass * GRAVITY),
+            airborne,
+            warning: self.wing_margin > -WARNING,
+            stalled,
+        }
+    }
+
+    /// How far the most loaded strip of the wing is above its stall angle, in radians, or `FAR`
+    /// below it when the aircraft is not flying.
+    fn wing_margin_now(&self) -> f64 {
+        let telemetry = self.telemetry();
+        let flying = self.state().velocity.length() > 10.0
+            && telemetry.wheels.iter().all(|w| w.contact.is_none());
+        if !flying {
+            return -FAR;
+        }
+        self.strips
+            .iter()
+            .zip(&telemetry.foils)
+            .filter(|(strip, _)| strip.position.z < 1.0)
+            .map(|(strip, foil)| foil.angle_of_attack - strip.section.stall)
+            .fold(-FAR, f64::max)
     }
 
     fn step(&mut self) {
         self.previous = self.current;
         self.sim.step();
         self.steps += 1;
-        self.current = pose(&self.sim.state(self.car));
+        if self.is_plane() {
+            let ease = 1.0 - (-STEP / WARNING_DELAY).exp();
+            self.wing_margin += (self.wing_margin_now() - self.wing_margin) * ease;
+        }
+        self.current = pose(&self.sim.state(self.id));
         self.mind_the_water();
     }
 
@@ -125,6 +265,12 @@ impl Physics {
         let environment = self.sim.environment();
         let time = self.sim.time();
         if at.y < SEA_LEVEL + 0.35 && environment.water_level(at.x, at.z, time).is_some() {
+            // An aircraft starts again as it began: there is no dry land to turn back to.
+            if self.is_plane() {
+                self.restart();
+                self.rescued = Some(time);
+                return;
+            }
             // Turned round from where it was driving to; the start as it was meant.
             let back = self.dry.iter().rev().nth(3).or(self.dry.front());
             let back = back.map_or(self.start, |b| Start {
@@ -157,10 +303,11 @@ impl Physics {
         }
     }
 
-    /// Back to where the drive began.
+    /// Back to where the drive or flight began.
     pub fn restart(&mut self) {
         self.dry.clear();
         self.place(self.start.x, self.start.z, self.start.yaw);
+        self.launch();
     }
 
     /// Puts the car back on its wheels where it is, heading the same way.
@@ -170,11 +317,11 @@ impl Physics {
     }
 
     pub fn state(&self) -> VehicleState {
-        self.sim.state(self.car)
+        self.sim.state(self.id)
     }
 
     pub fn telemetry(&self) -> &Telemetry {
-        self.sim.telemetry(self.car)
+        self.sim.telemetry(self.id)
     }
 
     /// Speed along the nose of the car, in m/s.
@@ -204,8 +351,8 @@ impl Physics {
         // First roughly, which loads the ground there; then on what the wheels would touch.
         let rough = self.sim.environment().height(x, z);
         self.sim
-            .place(self.car, DVec3::new(x, rough + ride, z), heading);
-        let ground = self.sim.ground(Some(self.car));
+            .place(self.id, DVec3::new(x, rough + ride, z), heading);
+        let ground = self.sim.ground(Some(self.id));
         let below = |along: f64, across: f64| {
             let at = DVec3::new(x, 0.0, z) + heading * DVec3::new(across, 0.0, along);
             let top = DVec3::new(at.x, rough + 50.0, at.z);
@@ -235,9 +382,10 @@ impl Physics {
         drop(ground);
         let rotation = DQuat::from_rotation_arc(DVec3::Y, normal) * heading;
         let position = centre + normal * (ride + proud + 0.05);
-        self.sim.place(self.car, position, rotation);
-        self.current = pose(&self.sim.state(self.car));
+        self.sim.place(self.id, position, rotation);
+        self.current = pose(&self.sim.state(self.id));
         self.previous = self.current;
+        self.wing_margin = -FAR;
     }
 }
 
@@ -258,14 +406,18 @@ fn pose(state: &VehicleState) -> Pose {
 mod tests {
     use super::*;
     use std::sync::Arc;
-    use triphibian_sim::{Controls, EndlessWorld, Environment};
+    use triphibian_sim::{CarConfig, Controls, EndlessWorld, Environment, PlaneConfig};
+
+    fn car() -> VehicleConfig {
+        VehicleConfig::Car(CarConfig::standard())
+    }
 
     fn proving() -> Physics {
-        Physics::new(CarConfig::standard(), &Scene::Proving, None)
+        Physics::new(car(), &Scene::Proving, None, None)
     }
 
     fn drive(physics: &mut Physics, throttle: f64, seconds: f64, mut watch: impl FnMut(&Physics)) {
-        let car = physics.car;
+        let car = physics.id;
         let controls = Controls {
             throttle,
             ..Controls::default()
@@ -328,7 +480,7 @@ mod tests {
     fn put_back_on_its_wheels_on_a_steep_slope_the_car_stands_on_all_four() {
         let world = Arc::new(EndlessWorld::new(42));
         let scene = Scene::Endless(world.clone());
-        let mut physics = Physics::new(CarConfig::standard(), &scene, None);
+        let mut physics = Physics::new(car(), &scene, None, None);
         let slope = |x: f64, z: f64| {
             let across = world.height(x + 1.5, z) - world.height(x - 1.5, z);
             let down = world.height(x, z + 1.5) - world.height(x, z - 1.5);
@@ -381,7 +533,7 @@ mod tests {
         let mut physics = proving();
         physics
             .sim
-            .place(physics.car, DVec3::new(20.0, -5.0, 20.0), DQuat::IDENTITY);
+            .place(physics.id, DVec3::new(20.0, -5.0, 20.0), DQuat::IDENTITY);
         drive(&mut physics, 0.0, 0.2, |_| {});
         assert!(
             physics.state().position.y > 0.0,
@@ -398,22 +550,174 @@ mod tests {
             .expect("there is sea to the east")
     }
 
+    /// Takes off at full throttle, and pulls the stick as a key does: all the way back, over half
+    /// a second, from `pull_at` m/s for `hold` seconds. Returns whether the stall warning
+    /// sounded, and for how long, in seconds, over the following ten.
+    fn pull_after_take_off(hold: f64) -> (bool, f64) {
+        let world = Arc::new(EndlessWorld::new(42));
+        let scene = Scene::Endless(world);
+        let plane = VehicleConfig::Plane(PlaneConfig::standard());
+        let mut physics = Physics::new(plane, &scene, None, None);
+        let (mut stick, mut pulled_at, mut warned) = (0.0_f64, None, 0.0);
+        let mut stalled = false;
+        for _ in 0..(40.0 / STEP) as usize {
+            let now = physics.sim.time();
+            if pulled_at.is_none() && physics.flight().airspeed > 30.0 {
+                pulled_at = Some(now);
+            }
+            let key = pulled_at.map_or(0.0, |at| f64::from(u8::from(now - at < hold)));
+            let rate = if key == 0.0 { 2.5 } else { 1.0 } / 0.5;
+            stick += (key - stick).clamp(-rate * STEP, rate * STEP);
+            let controls = Controls {
+                throttle: 1.0,
+                pitch: stick,
+                ..Controls::default()
+            };
+            let id = physics.id;
+            physics.sim.set_controls(id, controls);
+            physics.step();
+            if pulled_at.is_some_and(|at| now - at < 10.0) {
+                let flight = physics.flight();
+                warned += if flight.warning { STEP } else { 0.0 };
+                stalled |= flight.stalled;
+            }
+        }
+        assert!(pulled_at.is_some(), "never reached the speed");
+        (stalled, warned)
+    }
+
+    #[test]
+    fn the_stall_warning_ignores_a_quick_pull_but_sounds_when_the_wing_is_held_at_its_limit() {
+        // A tap on the key swings the angle of attack to the stall angle and back within half a
+        // second, and the aircraft flies on: that is no warning.
+        let (stalled, warned) = pull_after_take_off(1.0);
+        println!("one second: wing stalled for an instant {stalled}, warning for {warned:.2} s");
+        assert!(warned < 0.05, "{warned}");
+        // Held back for several seconds, the wing stays at the edge of the stall.
+        let (_, warned) = pull_after_take_off(3.0);
+        println!("three seconds: warning for {warned:.2} s");
+        assert!(warned > 1.0, "{warned}");
+    }
+
+    #[test]
+    fn slowing_down_in_level_flight_the_warning_comes_before_the_stall() {
+        let world = Arc::new(EndlessWorld::new(42));
+        let scene = Scene::Endless(world);
+        let plane = VehicleConfig::Plane(PlaneConfig::standard());
+        let mut physics = Physics::new(plane, &scene, None, Some(300.0));
+        // Engine idle, and the stick used to keep the height as the speed falls away.
+        let (mut warning_at, mut stalled_at) = (None, None);
+        let (height, mut trim) = (physics.state().position.y, 0.0);
+        for _ in 0..(150.0 / STEP) as usize {
+            let state = physics.state();
+            let wanted = (0.2 * (height - state.position.y)).clamp(-3.0, 3.0);
+            let error = wanted - state.velocity.y;
+            trim += 0.05 * error * STEP;
+            let controls = Controls {
+                pitch: (trim + 0.1 * error).clamp(-1.0, 1.0),
+                ..Controls::default()
+            };
+            let id = physics.id;
+            physics.sim.set_controls(id, controls);
+            physics.step();
+            let flight = physics.flight();
+            if flight.warning && warning_at.is_none() {
+                warning_at = Some(flight.airspeed);
+            }
+            if flight.stalled && stalled_at.is_none() {
+                stalled_at = Some(flight.airspeed);
+            }
+            if stalled_at.is_some() {
+                break;
+            }
+        }
+        let (warning, stalled) = (
+            warning_at.expect("no warning"),
+            stalled_at.expect("no stall"),
+        );
+        println!("warning at {warning:.1} m/s, the wing stalls at {stalled:.1} m/s");
+        assert!(warning > stalled + 1.0 && warning < stalled + 8.0);
+    }
+
+    #[test]
+    fn a_plane_that_falls_into_the_sea_starts_again_where_it_began() {
+        let world = Arc::new(EndlessWorld::new(42));
+        let scene = Scene::Endless(world.clone());
+        let plane = VehicleConfig::Plane(PlaneConfig::standard());
+        let mut physics = Physics::new(plane, &scene, None, Some(100.0));
+        drive(&mut physics, 0.6, 1.0, |_| {});
+        assert!(physics.rescued.is_none());
+
+        physics.place(sea(&world), 0.0, 0.0);
+        drive(&mut physics, 0.6, 2.0, |_| {});
+        assert!(physics.rescued.is_some());
+        let flight = physics.flight();
+        let at = physics.state().position;
+        // Back in the air above the start, not turned round on a runway that is not there.
+        assert!(
+            flight.above_ground > 60.0 && flight.airspeed > 30.0,
+            "{flight:?}"
+        );
+        assert!(at.distance(DVec3::new(world.start().x, at.y, world.start().z)) < 150.0);
+    }
+
+    #[test]
+    fn a_plane_put_back_on_its_wheels_stands_on_the_ground_it_was_over() {
+        let world = Arc::new(EndlessWorld::new(42));
+        let scene = Scene::Endless(world.clone());
+        let plane = VehicleConfig::Plane(PlaneConfig::standard());
+        let mut physics = Physics::new(plane, &scene, None, Some(200.0));
+        drive(&mut physics, 0.6, 1.0, |_| {});
+        physics.set_upright();
+        let mut loaded = 0;
+        drive(&mut physics, 0.0, 3.0, |p| {
+            loaded = p
+                .telemetry()
+                .wheels
+                .iter()
+                .filter(|w| w.contact.is_some())
+                .count();
+        });
+        let flight = physics.flight();
+        assert!(
+            !flight.airborne && loaded == 3,
+            "{flight:?} {loaded} wheels"
+        );
+        assert!(flight.above_ground < 2.0 && physics.state().velocity.length() < 2.0);
+        assert!(upright(&physics) > 0.95);
+    }
+
     #[test]
     fn a_start_asked_for_in_the_sea_is_not_taken() {
         let world = Arc::new(EndlessWorld::new(42));
         let scene = Scene::Endless(world.clone());
         let at = Some((sea(&world), 0.0, None));
-        let mut physics = Physics::new(CarConfig::standard(), &scene, at);
+        let mut physics = Physics::new(car(), &scene, at, None);
         drive(&mut physics, 0.0, 1.0, |_| {});
         assert!(physics.rescued.is_none());
         assert_eq!(physics.start.x, world.start().x);
     }
 
     #[test]
+    fn a_plane_can_start_in_the_air_and_returns_there_on_restart() {
+        let plane = VehicleConfig::Plane(PlaneConfig::standard());
+        let world = Arc::new(EndlessWorld::new(42));
+        let mut physics = Physics::new(plane, &Scene::Endless(world), None, Some(300.0));
+        let flight = physics.flight();
+        assert!((flight.above_ground - 300.0).abs() < 1.0 && flight.airspeed > 40.0);
+        drive(&mut physics, 0.6, 3.0, |_| {});
+        let flight = physics.flight();
+        assert!(flight.airborne && !flight.stalled && flight.load_factor > 0.5);
+        physics.restart();
+        assert!((physics.flight().above_ground - 300.0).abs() < 1.0);
+        assert!(physics.flight().airspeed > 40.0);
+    }
+
+    #[test]
     fn a_car_in_the_sea_comes_back_to_dry_land() {
         let world = Arc::new(EndlessWorld::new(42));
         let scene = Scene::Endless(world.clone());
-        let mut physics = Physics::new(CarConfig::standard(), &scene, None);
+        let mut physics = Physics::new(car(), &scene, None, None);
         // A few seconds on the runway, to have somewhere to come back to.
         drive(&mut physics, 0.0, 3.0, |_| {});
         assert!(physics.rescued.is_none());

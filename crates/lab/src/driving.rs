@@ -105,6 +105,7 @@ fn sample(sim: &Simulation, vehicle: VehicleId, controls: Controls) -> Sample {
         velocity: state.velocity,
         rotation: state.rotation,
         angular_velocity: state.angular_velocity,
+        plane: None,
         car: Some(CarSample {
             speed: state.velocity.dot(state.rotation * DVec3::NEG_Z),
             gear: engine.map_or(1, |e| e.gear),

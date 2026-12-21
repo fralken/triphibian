@@ -55,6 +55,12 @@ end face of the slab before touching the slope. A slab carried on below the grou
 the upper surface alone, lets it climb (`a_flush_ramp_lip_stops_a_fast_box`). Edges that vehicles
 drive onto must be buried.
 
+**A ray along the seam between two meshes can miss both.** Found with a plane on a runway that
+runs along `x = 0`, where the nose wheel's ray fell exactly on the edge shared by two terrain
+chunks, and the wheel lost the ground for one step. The ground query now casts again from a point
+a ten-millionth of a metre aside when the first cast finds nothing
+(`a_ray_along_a_seam_of_the_terrain_still_hits`).
+
 **Rays ignore node thickness.** A ray stops on the surface through the node centres, while
 contacts act one node radius further out. Wheels resting on a soft body will need to allow for it.
 

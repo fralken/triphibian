@@ -1,15 +1,16 @@
 # Architecture
 
 This describes the intended design. So far the three interfaces, the simulation loop, rigid hulls,
-the generated world, the car, the lab and the game exist: see [physics.md](physics.md),
-[car.md](car.md) and [world.md](world.md). Wings, soft bodies, wind and water are still to come.
+the generated world with its wind, the car, the airplane, the lab and the game exist: see
+[physics.md](physics.md), [car.md](car.md), [airplane.md](airplane.md) and [world.md](world.md).
+Soft bodies and water are still to come.
 
 ## Crates
 
 | Crate | Depends on Bevy | Role |
 |---|---|---|
 | `triphibian-sim` | no | simulation loop, vehicle force models, bridge to Rapier |
-| `triphibian-environment` | no | seeded world: terrain and sea level; later wind and waves |
+| `triphibian-environment` | no | seeded world: terrain, sea level and wind; later waves |
 | `triphibian-miniphysics` | no | learning exercise, not used by the game |
 | `triphibian-lab` | no | runs scenarios and writes CSV |
 | `triphibian-game` | yes | input, camera, terrain drawing, instruments |
@@ -80,7 +81,7 @@ pictures and sound:
 | Telemetry | Content | Used for |
 |---|---|---|
 | wheel | contact point and normal, surface, load, slip, spin | skid marks, tyre smoke, dust, squeal |
-| foil | tip positions, lift, angle of attack, stall | wing-tip trails, condensation, buffeting |
+| foil | tip positions, force, lift, angle of attack, stall | wing-tip trails, mist over the wing, buffeting, stall warning |
 | engine, propeller | speed, thrust | engine sound, propeller disc |
 | impacts | point, normal, impulse, surfaces | sparks, debris, sound |
 | hull in water (later) | wetted points, speed, slamming force | wake, spray, foam |

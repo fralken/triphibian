@@ -15,14 +15,29 @@ use crate::{Controls, ForceModel, GRAVITY, Ground, STEP, Step, Telemetry};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct VehicleId(pub(crate) usize);
 
+/// A further box of a hull, such as a wing: it collides but adds no mass of its own.
+#[derive(Clone, Copy, Debug)]
+pub struct HullPart {
+    /// Half sizes in metres.
+    pub half_extents: DVec3,
+    /// Centre of the box in hull coordinates.
+    pub position: DVec3,
+    /// Orientation in hull coordinates.
+    pub rotation: DQuat,
+}
+
 /// Everything needed to put a vehicle in the world. The hull is a box.
 pub struct VehicleSpec {
     /// Half width, half height and half length of the hull, in metres.
     pub half_extents: DVec3,
     /// Mass in kg.
     pub mass: f64,
-    /// Centre of mass relative to the centre of the hull. The inertia is that of an even box.
+    /// Centre of mass relative to the centre of the hull.
     pub centre_of_mass: DVec3,
+    /// Moments of inertia about the hull axes, in kg m². `None` for that of an even box.
+    pub inertia: Option<DVec3>,
+    /// Further boxes that collide with the world.
+    pub parts: Vec<HullPart>,
     /// Friction coefficient of the hull when it scrapes something.
     pub friction: f64,
     /// Position of the centre of the hull.
@@ -44,6 +59,8 @@ impl VehicleSpec {
             half_extents,
             mass,
             centre_of_mass: DVec3::ZERO,
+            inertia: None,
+            parts: Vec::new(),
             friction: 0.5,
             position: DVec3::ZERO,
             rotation: DQuat::IDENTITY,
@@ -168,12 +185,14 @@ impl Simulation {
     pub fn spawn(&mut self, spec: VehicleSpec) -> VehicleId {
         let size = spec.half_extents;
         let squares = (size * 2.0) * (size * 2.0);
-        let inertia = spec.mass / 12.0
-            * DVec3::new(
-                squares.y + squares.z,
-                squares.x + squares.z,
-                squares.x + squares.y,
-            );
+        let inertia = spec.inertia.unwrap_or_else(|| {
+            spec.mass / 12.0
+                * DVec3::new(
+                    squares.y + squares.z,
+                    squares.x + squares.z,
+                    squares.x + squares.y,
+                )
+        });
         let mass = MassProperties::new(spec.centre_of_mass, spec.mass, inertia);
         let body = RigidBodyBuilder::dynamic()
             .additional_mass_properties(mass)
@@ -190,13 +209,20 @@ impl Simulation {
             .friction(spec.friction);
         let (hull, collider) = self.world.insert(body, collider);
         self.world.bodies[hull].recompute_mass_properties_from_colliders(&self.world.colliders);
-        self.surfaces.insert(
-            collider,
-            Surface {
-                friction: spec.friction,
-                kind: SurfaceKind::Metal,
-            },
-        );
+        let skin = Surface {
+            friction: spec.friction,
+            kind: SurfaceKind::Metal,
+        };
+        self.surfaces.insert(collider, skin);
+        for part in &spec.parts {
+            let half = part.half_extents;
+            let collider = ColliderBuilder::cuboid(half.x, half.y, half.z)
+                .position(Pose::from_parts(part.position, part.rotation))
+                .density(0.0)
+                .friction(spec.friction);
+            let collider = self.world.insert_collider(collider, Some(hull));
+            self.surfaces.insert(collider, skin);
+        }
 
         let mut mounts = RigidMounts::default();
         mounts.refresh(&self.world.bodies[hull]);
@@ -226,6 +252,16 @@ impl Simulation {
         self.surfaces.insert(collider, obstacle.surface);
         self.stale_queries = true;
         self.prepare(true);
+    }
+
+    /// The controls a vehicle has at present.
+    pub fn controls(&self, vehicle: VehicleId) -> Controls {
+        self.vehicles[vehicle.0].controls
+    }
+
+    /// Gives a vehicle a velocity, in m/s, as when it starts in the air.
+    pub fn set_velocity(&mut self, vehicle: VehicleId, velocity: DVec3) {
+        self.world.bodies[self.hulls[vehicle.0]].set_linvel(velocity, true);
     }
 
     /// Sets the controls of a vehicle. They stay in place until set again.
