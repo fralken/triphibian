@@ -6,13 +6,15 @@ documented and tested.
 
 ## Status
 
-A car can be driven on a proving ground with a ramp, obstacles and different surfaces, with skid
-marks, smoke, dust and sound. Suspension, tyres and drivetrain are our own:
-[how the car works](docs/car.md), [the physics underneath](docs/physics.md).
+A car can be driven across a world without edges, made from a seed: coasts, hills, mountains and
+airstrips, under a sky with a time of day. Skid marks, smoke, dust and sound follow from the
+physics. Suspension, tyres, drivetrain and terrain are our own:
+[how the car works](docs/car.md), [how the world is made](docs/world.md),
+[the physics underneath](docs/physics.md).
 
-Planned, in order: ~~physics basics~~, ~~car~~, infinite world, airplane, deformable body, water and
-boat. Each vehicle comes with its visual effects, driven by the physics: skid marks, dust, wing-tip
-trails, spray.
+Planned, in order: ~~physics basics~~, ~~car~~, ~~infinite world~~, airplane, deformable body, water
+and boat. Each vehicle comes with its visual effects, driven by the physics: skid marks, dust,
+wing-tip trails, spray.
 
 ## Running
 
@@ -21,10 +23,15 @@ several gigabytes of disk space. On Linux the ALSA and udev development files ar
 
 ```sh
 cargo run -p triphibian-game                                           # drive
+cargo run --release -p triphibian-game -- --seed 7                     # another world, optimised
+cargo run -p triphibian-game -- --world proving                        # ramp, slalom and obstacles
+cargo run -p triphibian-game -- --at 5000,-2000,90 --time 18           # elsewhere, at sunset
+cargo run -p triphibian-game -- --msaa 1                               # for slower graphics cards
 cargo run -p triphibian-game -- --demo --arrows                        # a short stunt, with forces
 cargo run -p triphibian-game -- --vehicle assets/vehicles/car.toml     # a car file of your own
 cargo run -p triphibian-game -- --demo --screenshot car.png --after 4  # capture one frame and exit
 cargo run -p triphibian-lab -- car-brake --seconds 6 --out brake.csv   # without graphics
+cargo run -p triphibian-environment --example map -- 42 map.ppm 20     # 20 km of a world, from above
 ```
 
 ## Driving
@@ -38,6 +45,7 @@ cargo run -p triphibian-lab -- car-brake --seconds 6 --out brake.csv   # without
 | back to the start | R | Select |
 | back on the wheels | T | Y |
 | pause | P | Start |
+| two hours later | N | |
 | force arrows, sound, help | F, M, H | |
 
 Steering keys turn the wheel gradually: `--steer-time 0.8` makes them gentler, `0.2` quicker (the

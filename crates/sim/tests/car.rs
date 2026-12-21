@@ -516,6 +516,13 @@ fn a_broken_vehicle_file_is_refused() {
         ("drive_share = 1.0", "drive_share = 0.5", "drive shares"),
         ("shape_long = 1.5", "shape_long = 2.5", "tyre"),
         ("mass = 1200.0", "mass = 1200.0\nwings = 2", "unknown"),
+        ("position = 1.35", "position = -1.35", "axles in one place"),
+        ("damping_bump = 2200.0", "damping_bump = -5.0", "damping"),
+        (
+            "shift_down_rpm = 3400.0",
+            "shift_down_rpm = 7000.0",
+            "gearbox",
+        ),
     ] {
         assert!(good.contains(old), "{old}");
         let error = CarConfig::from_toml(&good.replacen(old, new, 1))

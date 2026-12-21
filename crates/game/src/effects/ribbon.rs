@@ -64,6 +64,15 @@ impl Ribbon {
         self.open[track] = None;
     }
 
+    /// Moves everything laid so far, when the origin of the drawing moves.
+    pub fn shift(&mut self, by: Vec3) {
+        let edges = self.quads.iter_mut().flatten();
+        for edge in edges.chain(self.open.iter_mut().flatten()) {
+            edge.ends = edge.ends.map(|end| end + by);
+        }
+        self.changed = true;
+    }
+
     /// The mesh that [`Ribbon::write`] fills.
     pub fn mesh(&self) -> Mesh {
         let count = self.quads.len();
@@ -149,5 +158,23 @@ mod tests {
         assert!(ribbon.quads.iter().all(|[old, _]| old.ends[0].x >= 95.0));
         let mesh = ribbon.mesh();
         assert_eq!(mesh.count_vertices(), 16);
+    }
+
+    #[test]
+    fn moving_the_origin_moves_the_marks_and_keeps_the_strip_open() {
+        let mut ribbon = Ribbon::new(1, 4);
+        let edge = |x: f32| [Vec3::new(x, 0.0, -0.1), Vec3::new(x, 0.0, 0.1)];
+        ribbon.extend(0, edge(1000.0), LinearRgba::WHITE);
+        ribbon.extend(0, edge(1001.0), LinearRgba::WHITE);
+        ribbon.shift(Vec3::X * -1024.0);
+        assert_eq!(ribbon.open_edge(0), Some(edge(-23.0)));
+        ribbon.extend(0, edge(-22.0), LinearRgba::WHITE);
+        let mesh = ribbon.mesh();
+        let positions = mesh
+            .attribute(Mesh::ATTRIBUTE_POSITION)
+            .and_then(|a| a.as_float3())
+            .expect("positions");
+        assert_eq!(positions[0], [-24.0, 0.0, -0.1]);
+        assert_eq!(positions[4], [-23.0, 0.0, -0.1]);
     }
 }

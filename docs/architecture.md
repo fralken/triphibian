@@ -1,16 +1,15 @@
 # Architecture
 
 This describes the intended design. So far the three interfaces, the simulation loop, rigid hulls,
-terrain around vehicles, the car, the lab and the game on a proving ground exist: see
-[physics.md](physics.md) and [car.md](car.md). The world generator, wings, soft bodies and water are
-still to come.
+the generated world, the car, the lab and the game exist: see [physics.md](physics.md),
+[car.md](car.md) and [world.md](world.md). Wings, soft bodies, wind and water are still to come.
 
 ## Crates
 
 | Crate | Depends on Bevy | Role |
 |---|---|---|
 | `triphibian-sim` | no | simulation loop, vehicle force models, bridge to Rapier |
-| `triphibian-environment` | no | seeded world: terrain, wind, later water |
+| `triphibian-environment` | no | seeded world: terrain and sea level; later wind and waves |
 | `triphibian-miniphysics` | no | learning exercise, not used by the game |
 | `triphibian-lab` | no | runs scenarios and writes CSV |
 | `triphibian-game` | yes | input, camera, terrain drawing, instruments |
@@ -93,8 +92,10 @@ See [decision 0005](decisions/0005-telemetry-and-effects.md).
 
 ## Terrain
 
-The world is generated from a seed, in chunks. Colliders are triangle meshes built from
-`Environment::height` ([decision 0003](decisions/0003-terrain-colliders.md)) and loaded around every
-vehicle, not around the camera. Physics always uses the finest grid, whatever is drawn.
+The world is a function of a seed and a position ([world.md](world.md)). Colliders are triangle
+meshes built from `Environment::height` ([decision 0003](decisions/0003-terrain-colliders.md)) and
+loaded around every vehicle, not around the camera. Physics always uses the finest grid, whatever
+is drawn.
 
-Several world styles share one interface: an endless world first, finite courses later.
+Several world styles share one interface: the endless world and the proving ground now, finite
+courses later.

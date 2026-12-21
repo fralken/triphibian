@@ -6,6 +6,7 @@ use triphibian_sim::SurfaceKind;
 use super::ribbon::Ribbon;
 use crate::car_view::TYRE_WIDTH;
 use crate::physics::Physics;
+use crate::scene::{Origin, OriginMoved};
 
 const WHEELS: usize = 4;
 /// Quads shared by the four wheels: some hundreds of metres of marks.
@@ -51,7 +52,16 @@ fn build(
     commands.insert_resource(Skids { ribbon, mesh });
 }
 
-fn lay(physics: Res<Physics>, mut skids: ResMut<Skids>, mut meshes: ResMut<Assets<Mesh>>) {
+fn lay(
+    physics: Res<Physics>,
+    origin: Res<Origin>,
+    mut moved: MessageReader<OriginMoved>,
+    mut skids: ResMut<Skids>,
+    mut meshes: ResMut<Assets<Mesh>>,
+) {
+    for shift in moved.read() {
+        skids.ribbon.shift(shift.0);
+    }
     let state = physics.state();
     let travel = state.velocity.as_vec3();
     let right = (state.rotation * triphibian_sim::DVec3::X).as_vec3();
@@ -62,7 +72,7 @@ fn lay(physics: Res<Physics>, mut skids: ResMut<Skids>, mut meshes: ResMut<Asset
             continue;
         };
         let normal = contact.normal.as_vec3();
-        let point = contact.point.as_vec3() + normal * 0.012;
+        let point = origin.drawn(contact.point) + normal * 0.012;
         let previous = skids.ribbon.open_edge(track);
         if let Some([a, b]) = previous {
             let moved = point.distance(a.midpoint(b));
@@ -84,6 +94,7 @@ fn lay(physics: Res<Physics>, mut skids: ResMut<Skids>, mut meshes: ResMut<Asset
             SurfaceKind::Grass => Color::srgba(0.16, 0.11, 0.05, alpha),
             SurfaceKind::Gravel => Color::srgba(0.27, 0.23, 0.18, alpha),
             SurfaceKind::Sand => Color::srgba(0.45, 0.36, 0.22, alpha),
+            SurfaceKind::Snow => Color::srgba(0.42, 0.48, 0.58, alpha),
             _ => Color::srgba(0.015, 0.015, 0.015, alpha),
         };
         skids

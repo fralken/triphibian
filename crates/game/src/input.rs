@@ -8,7 +8,7 @@
 //! faster when it is let go. A gamepad stick is used as it is.
 
 use bevy::{input::InputSystems, prelude::*};
-use triphibian_sim::{Controls, DVec3};
+use triphibian_sim::Controls;
 
 use crate::physics::Physics;
 
@@ -163,12 +163,9 @@ fn reset_car(
 ) {
     let pad = |button| gamepads.iter().any(|pad| pad.just_pressed(button));
     if keys.just_pressed(KeyCode::KeyR) || pad(GamepadButton::Select) {
-        physics.place(0.0, 0.0, 0.0);
+        physics.restart();
     } else if keys.just_pressed(KeyCode::KeyT) || pad(GamepadButton::North) {
-        let state = physics.state();
-        let nose = state.rotation * DVec3::NEG_Z;
-        let yaw = (-nose.x).atan2(-nose.z);
-        physics.place(state.position.x, state.position.z, yaw);
+        physics.set_upright();
     }
 }
 

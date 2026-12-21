@@ -147,6 +147,10 @@ impl CarConfig {
 
     fn check(&self) -> Result<(), ConfigError> {
         let positive = |values: &[f64]| values.iter().all(|v| v.is_finite() && *v > 0.0);
+        let not_negative = |values: &[f64]| values.iter().all(|v| v.is_finite() && *v >= 0.0);
+        let finite = |values: &[f64]| values.iter().all(|v| v.is_finite());
+        let front_to_back = self.axles.windows(2).all(|a| a[0].position < a[1].position);
+        let gearbox = &self.gearbox;
         let rising = self.engine.torque.windows(2).all(|p| p[0][0] < p[1][0]);
         let shape = |s: f64| s > 1.0 && s < 2.0;
         let shares: f64 = self.axles.iter().map(|a| a.drive_share).sum();
@@ -171,6 +175,28 @@ impl CarConfig {
                 "at least two axles with a track and a spring are needed",
             ),
             (
+                front_to_back
+                    && self.axles.iter().all(|a| {
+                        finite(&[a.position, a.height])
+                            && not_negative(&[
+                                a.suspension.travel,
+                                a.suspension.damping_bump,
+                                a.suspension.damping_rebound,
+                                a.suspension.bump_stop,
+                                a.limited_slip,
+                                a.brake_torque,
+                                a.handbrake_torque,
+                                a.anti_roll,
+                            ])
+                    }),
+                "axles must be listed from front to back, with no negative damping, travel or brakes",
+            ),
+            (
+                finite(&self.body.centre_of_mass)
+                    && not_negative(&[self.body.drag_area, self.body.friction]),
+                "the centre of mass must be finite, and drag and friction not negative",
+            ),
+            (
                 (shares - 1.0).abs() < 1e-9 && self.axles.iter().all(|a| a.drive_share >= 0.0),
                 "the drive shares must add up to 1",
             ),
@@ -183,6 +209,15 @@ impl CarConfig {
                     && positive(&self.gearbox.ratios)
                     && positive(&[self.gearbox.reverse, self.gearbox.final_drive]),
                 "gear ratios must be positive",
+            ),
+            (
+                gearbox.efficiency > 0.0
+                    && gearbox.efficiency <= 1.0
+                    && not_negative(&[gearbox.shift_time])
+                    && 0.0 < gearbox.shift_down_rpm
+                    && gearbox.shift_down_rpm < gearbox.shift_up_rpm
+                    && gearbox.shift_up_rpm <= self.engine.max_rpm,
+                "the gearbox needs 0 < efficiency <= 1 and 0 < shift down < shift up <= max rpm",
             ),
             (
                 0.0 < self.engine.idle_rpm
@@ -208,6 +243,13 @@ impl CarConfig {
             Some((_, what)) => Err(ConfigError::Invalid(what)),
             None => Ok(()),
         }
+    }
+
+    /// Half the widest track and half the distance between the first and last axle, in metres.
+    pub fn footprint(&self) -> (f64, f64) {
+        let (first, last) = (&self.axles[0], &self.axles[self.axles.len() - 1]);
+        let half_track = self.axles.iter().map(|a| a.half_track).fold(0.0, f64::max);
+        (half_track, (last.position - first.position) / 2.0)
     }
 
     /// Height of the centre of the hull above level ground when the car is at rest.

@@ -1,18 +1,15 @@
-//! The test ground: a flat proving area with patches of different surfaces, a ramp and a few
+//! The proving ground: a flat proving area with patches of different surfaces, a ramp and a few
 //! solid obstacles. The physics and the drawing read the same description.
 
 use bevy::{
     asset::RenderAssetUsages,
-    image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor},
-    light::{CascadeShadowConfigBuilder, GlobalAmbientLight},
     mesh::{Indices, PrimitiveTopology},
     prelude::*,
-    render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
 use triphibian_sim::{DVec3, Environment, Fluid, Obstacle, Surface, SurfaceKind};
 
-/// Colour of the sky and of the haze.
-pub const SKY: Color = Color::srgb(0.62, 0.74, 0.86);
+use crate::scene::Scene;
+use crate::textures::mipmapped;
 
 const ASPHALT: Surface = surface(1.0, SurfaceKind::Asphalt);
 const GRASS: Surface = surface(0.7, SurfaceKind::Grass);
@@ -103,25 +100,24 @@ pub fn obstacles() -> Vec<(Obstacle, Color)> {
     all
 }
 
-pub struct WorldPlugin;
+pub struct ProvingPlugin;
 
-impl Plugin for WorldPlugin {
+impl Plugin for ProvingPlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(ClearColor(SKY))
-            .insert_resource(GlobalAmbientLight {
-                brightness: 350.0,
-                ..default()
-            })
-            .add_systems(Startup, build);
+        app.add_systems(Startup, build);
     }
 }
 
 fn build(
     mut commands: Commands,
+    scene: Res<Scene>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
+    if !matches!(*scene, Scene::Proving) {
+        return;
+    }
     let texture = images.add(ground_texture());
     commands.spawn((
         Mesh3d(meshes.add(ground_mesh())),
@@ -164,20 +160,6 @@ fn build(
             }
         }
     }
-    commands.spawn((
-        DirectionalLight {
-            illuminance: 9000.0,
-            shadow_maps_enabled: true,
-            ..default()
-        },
-        CascadeShadowConfigBuilder {
-            first_cascade_far_bound: 15.0,
-            maximum_distance: 120.0,
-            ..default()
-        }
-        .build(),
-        Transform::from_xyz(30.0, 50.0, 20.0).looking_at(Vec3::ZERO, Vec3::Y),
-    ));
 }
 
 /// Side of the textured square in metres, and its centre along z.
@@ -224,7 +206,7 @@ fn speckle(x: u32, y: u32) -> f32 {
 /// speed can be seen. Includes the smaller versions used at a distance.
 fn ground_texture() -> Image {
     let texel = TEXTURED / TEXELS as f32;
-    let mut level: Vec<[u8; 4]> = (0..TEXELS * TEXELS)
+    let level: Vec<[u8; 4]> = (0..TEXELS * TEXELS)
         .map(|k| {
             let (i, j) = (k % TEXELS, k / TEXELS);
             let x = (i as f32 + 0.5) * texel - TEXTURED / 2.0;
@@ -246,49 +228,7 @@ fn ground_texture() -> Image {
         })
         .collect();
 
-    let mut data: Vec<u8> = level.concat();
-    let mut side = TEXELS;
-    let mut levels = 1;
-    while side > 1 {
-        let half = side / 2;
-        level = (0..half * half)
-            .map(|k| {
-                let (i, j) = ((k % half) * 2, (k / half) * 2);
-                let at = |i: u32, j: u32| level[(j * side + i) as usize];
-                let four = [at(i, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1)];
-                std::array::from_fn(|c| {
-                    (four.iter().map(|p| u16::from(p[c])).sum::<u16>() / 4) as u8
-                })
-            })
-            .collect();
-        data.extend(level.concat());
-        side = half;
-        levels += 1;
-    }
-
-    let size = Extent3d {
-        width: TEXELS,
-        height: TEXELS,
-        depth_or_array_layers: 1,
-    };
-    let mut image = Image::new_uninit(
-        size,
-        TextureDimension::D2,
-        TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::default(),
-    );
-    image.texture_descriptor.mip_level_count = levels;
-    image.data = Some(data);
-    image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
-        address_mode_u: ImageAddressMode::ClampToEdge,
-        address_mode_v: ImageAddressMode::ClampToEdge,
-        mag_filter: ImageFilterMode::Linear,
-        min_filter: ImageFilterMode::Linear,
-        mipmap_filter: ImageFilterMode::Linear,
-        anisotropy_clamp: 8,
-        ..default()
-    });
-    image
+    mipmapped(TEXELS, level, false)
 }
 
 #[cfg(test)]

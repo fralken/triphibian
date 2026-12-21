@@ -10,6 +10,7 @@ use triphibian_sim::SurfaceKind;
 
 use super::is_loose;
 use crate::physics::Physics;
+use crate::scene::{Origin, OriginMoved};
 
 const WHEELS: usize = 4;
 
@@ -56,6 +57,8 @@ fn effect(look: &Look) -> EffectAsset {
     let writer = ExprWriter::new();
     let colour = writer.add_property("colour", 0xFFFF_FFFF_u32.into());
     let drift = writer.add_property("drift", Vec3::ZERO.into());
+    // Non-zero only in the frame the drawing origin moves: particles in the air move with it.
+    let shift = writer.add_property("shift", Vec3::ZERO.into());
 
     let place = SetPositionSphereModifier {
         center: writer.lit(Vec3::ZERO).expr(),
@@ -72,6 +75,8 @@ fn effect(look: &Look) -> EffectAsset {
     let tint = SetAttributeModifier::new(Attribute::COLOR, writer.prop(colour).expr());
     let drag = LinearDragModifier::new(writer.lit(1.5).expr());
     let lift = AccelModifier::new(writer.lit(Vec3::Y * look.lift).expr());
+    let shifted = writer.attr(Attribute::POSITION) + writer.prop(shift);
+    let shifted = SetAttributeModifier::new(Attribute::POSITION, shifted.expr());
 
     let mut module = writer.finish();
     module.add_texture_slot("puff", SlotDimension::D2);
@@ -90,6 +95,7 @@ fn effect(look: &Look) -> EffectAsset {
         .init(age)
         .init(life)
         .init(tint)
+        .update(shifted)
         .update(drag)
         .update(lift)
         .render(ParticleTextureModifier {
@@ -186,13 +192,26 @@ fn packed(red: u8, green: u8, blue: u8) -> u32 {
 
 fn steer_emitters(
     physics: Res<Physics>,
+    origin: Res<Origin>,
+    mut moved: MessageReader<OriginMoved>,
     mut emitters: Query<(&mut Emitter, &mut Transform, &mut EffectProperties)>,
+    mut shifting: Local<bool>,
 ) {
     let state = physics.state();
     let speed = state.velocity.length() as f32;
     let wheels = &physics.telemetry().wheels;
+    let shift: Vec3 = moved.read().map(|m| m.0).sum();
+    let shifted = shift != Vec3::ZERO;
     for (mut emitter, mut transform, mut properties) in &mut emitters {
         emitter.rate = 0.0;
+        // Set when the origin moves, and back to zero in the next frame.
+        if shifted || *shifting {
+            properties.set("shift", shift.into());
+        }
+        // Nothing is born while the others are moved, or it would be moved too.
+        if shifted {
+            continue;
+        }
         let Some((wheel, contact)) = wheels
             .get(emitter.wheel)
             .and_then(|wheel| Some((wheel, wheel.contact?)))
@@ -212,17 +231,19 @@ fn steer_emitters(
         if emitter.rate == 0.0 {
             continue;
         }
-        transform.translation = (contact.point + contact.normal * 0.2).as_vec3();
+        transform.translation = origin.drawn(contact.point + contact.normal * 0.2);
         let colour = match (emitter.puff, kind) {
             (Puff::Smoke, _) => packed(215, 215, 220),
             (_, SurfaceKind::Grass) => packed(146, 126, 86),
             (_, SurfaceKind::Sand) => packed(236, 214, 164),
+            (_, SurfaceKind::Snow) => packed(245, 247, 252),
             _ => packed(212, 198, 174),
         };
         properties.set("colour", colour.into());
         // Some of the motion of the car is left in the air behind it.
         properties.set("drift", (state.velocity.as_vec3() * 0.12).into());
     }
+    *shifting = shifted;
 }
 
 /// Runs after the spawners have been ticked, and replaces their count with ours.

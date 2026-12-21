@@ -33,3 +33,7 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 opt-level = 3
 debug = false
+
+# The terrain is computed all the time while playing.
+[profile.dev.package.triphibian-environment]
+opt-level = 3

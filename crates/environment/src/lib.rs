@@ -1,11 +1,18 @@
 //! What the world is made of: ground, water and air. Independent of physics and graphics.
 #![warn(missing_docs)]
 
+mod endless;
+mod noise;
 mod plane;
+mod tile;
+
+use std::sync::Arc;
 
 use glam::DVec3;
 
+pub use endless::{Airstrip, EndlessWorld, GENERATOR_VERSION, SEA_LEVEL, Start};
 pub use plane::PlaneWorld;
+pub use tile::{LEVELS, TILE_SIDE, Tile, TileKey, grid_triangles, select_tiles};
 
 /// Density of air at sea level, in kg/m³.
 pub const AIR_DENSITY: f64 = 1.225;
@@ -26,6 +33,25 @@ pub trait Environment: Send + Sync {
 
     /// The fluid at a point: air or water, and how it moves.
     fn fluid(&self, point: DVec3, time: f64) -> Fluid;
+}
+
+/// A world can be shared, for instance between the simulation and the drawing of the terrain.
+impl<T: Environment + ?Sized> Environment for Arc<T> {
+    fn height(&self, x: f64, z: f64) -> f64 {
+        (**self).height(x, z)
+    }
+
+    fn surface(&self, x: f64, z: f64) -> Surface {
+        (**self).surface(x, z)
+    }
+
+    fn water_level(&self, x: f64, z: f64, time: f64) -> Option<f64> {
+        (**self).water_level(x, z, time)
+    }
+
+    fn fluid(&self, point: DVec3, time: f64) -> Fluid {
+        (**self).fluid(point, time)
+    }
 }
 
 /// A patch of solid surface.
@@ -53,6 +79,8 @@ pub enum SurfaceKind {
     Rock,
     /// Frozen ground.
     Ice,
+    /// Lying snow.
+    Snow,
     /// Built objects and vehicles.
     Metal,
 }

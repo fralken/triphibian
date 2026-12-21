@@ -1,0 +1,166 @@
+# The world
+
+How a world without edges is made from one number, how it becomes something to drive on and to
+look at, and what was left out.
+
+## A seed is a world
+
+`EndlessWorld::new(seed)` stores almost nothing: the seed, a few seeds derived from it and the
+position of the home airstrip. Every question (height, material, water) is answered by computing it
+afresh, so it does not matter which places were visited first, or how far away they are.
+
+The same seed gives the same world as long as `GENERATOR_VERSION` does not change. A test pins the
+heights of a few places: when it fails, the generator has changed, and the version must be raised.
+
+The guarantee holds on any machine, to the last bit. The noise uses only integer arithmetic,
+additions, multiplications, divisions, `floor` and square roots, which are all defined exactly; there is no
+sine or cosine anywhere in the generator
+([decision 0008](decisions/0008-deterministic-noise.md)).
+
+## Noise
+
+The raw material is **gradient noise**: each point of an integer lattice gets one of eight
+directions, chosen by a hash of the seed and the point, and the values in between are smoothed from
+the four corners around. Two sums of it are used:
+
+| Sum | What it does | Used for |
+|---|---|---|
+| `fbm` | adds octaves, each half as big and twice as fine | coasts, regions, hills |
+| `ridged` | folds each octave at zero, turning smooth tops into sharp ones | mountains |
+
+The lattice is found with `floor`, not with a cast: a cast rounds towards zero and would mirror the
+terrain around the origin.
+
+## Shape of the land
+
+| Layer | Size of its features | Effect |
+|---|---|---|
+| continents | 5 km, with coordinates bent by up to 700 m | where land and sea are |
+| plains and seabed | follows the continents | 2 to 62 m above the sea, down to -40 m below |
+| mountain regions | 3 km | where peaks may rise, inland only |
+| peaks | 1.1 km, ridged | up to 320 m |
+| hills | 260 m, stronger in some regions than others | up to 18 m, inland only |
+| bumps | 9 m and 2.3 m | up to 12 cm and 3 cm, to keep the suspension busy |
+
+Bending the coordinates before asking for the continents (**domain warping**) turns round blobs
+into ragged coasts.
+
+## Materials
+
+Decided by place, height and steepness, in this order:
+
+| Material | Where | Friction |
+|---|---|---|
+| asphalt | on an airstrip | 1.0 |
+| sand | lower than 1.2 m, including the seabed | 0.55 |
+| rock | steeper than 0.65 (rise over run) | 0.85 |
+| snow | above about 190 m, with a ragged edge | 0.35 |
+| gravel | steeper than 0.45 | 0.65 |
+| sand | dry regions | 0.55 |
+| gravel | scattered patches | 0.65 |
+| grass | everywhere else | 0.7 |
+
+## Airstrips
+
+A runway is level, paved, 600 m long and 30 m wide, and points in one of eight directions. The
+ground within 120 m is shaped to meet it.
+
+- The **home** airstrip is found by searching outwards from the origin for dry, level land. The car
+  starts at one end of it.
+- **Others** are placed by the seed: one square in three, of side 3 km, may hold one. It is kept
+  only if it lands inland, away from mountains and away from home.
+
+## Sea
+
+The sea is at height 0 everywhere, and coasts and seabed are part of the world from the start, so
+that worlds will not change when boats arrive. Until then the water is a flat sheet: a car that
+goes into it is put back on land, turned round, where it was a couple of seconds before. A car put
+back on its wheels (or, should it ever happen, one that has fallen through the ground) is tilted to
+follow the ground under its four wheels.
+
+## From function to ground
+
+The world is a function; physics and drawing each sample it in their own way.
+
+```text
+                      ┌─> colliders: 32 m chunks, 1 m grid, around every vehicle
+EndlessWorld::height ─┤
+                      └─> drawing: quadtree of tiles around the camera, coarser further away
+```
+
+Both cut their grid cells into triangles with the same function, `grid_triangles`, so wheels stand
+on what is seen.
+
+### Colliders
+
+Chunks within 24 m of a vehicle are loaded and dropped beyond 40 m. They never depend on the
+camera or on how the ground is drawn.
+
+Building a chunk takes some milliseconds: sampling the heights, then preparing Rapier's triangle
+mesh. Those within 12 m of a vehicle are built at once; of the others one per step, so that the cost
+is spread.
+
+### Drawing
+
+| Level | Side | Grid spacing |
+|---|---|---|
+| 0 | 128 m | 1 m |
+| 1 | 256 m | 4 m |
+| 2 | 512 m | 8 m |
+| 3 | 1024 m | 16 m |
+| 4 | 2048 m | 32 m |
+
+A tile is split into four while the camera is closer to it than 0.9 times its side. Ground is drawn
+at least 3.5 km away, where haze hides the edge.
+
+- Meshes are built by background tasks, nearest first, and at most two are handed to the renderer
+  in one frame.
+- A tile that is no longer wanted stays until everything that replaces it is ready, so no holes
+  open while driving.
+- Where tiles of different sizes meet their edges do not quite match. A **skirt**, a strip hanging
+  below each edge, hides the gap.
+- Only the finest tiles cast shadows.
+
+## Far from the origin
+
+The simulation works in `f64`; the drawing in `f32`, whose precision far from zero is too poor for
+a car: at 100 km it can only tell points 8 mm apart. So the drawing keeps its zero near the car
+(**floating origin**): when the car is more than 1024 m from it, zero moves by a multiple of 512 m,
+and everything already drawn (tiles, skid marks, particles, camera) is moved by the same amount.
+The simulation is not touched.
+
+## Sky
+
+A gradient dome, a sun or moon with shadows up to 150 m, a sheet of drifting clouds at 700 m and
+haze that takes the colour of the horizon. `--time` sets the hour and `N` moves it on by two; time
+does not pass by itself. Nights are dark until vehicles get headlights.
+
+## Looking at it
+
+```sh
+cargo run -p triphibian-game -- --seed 7                      # another world
+cargo run -p triphibian-game -- --at 80000,-60000             # start far away
+cargo run -p triphibian-game -- --at 990,1100,-90 --time 18   # heading east, at sunset
+cargo run -p triphibian-environment --example map -- 42 map.ppm 20   # 20 km seen from above
+cargo test -p triphibian-sim --test world -- --nocapture      # driving on it, without graphics
+```
+
+## Measured
+
+| Check | Result |
+|---|---|
+| seed 42, over 24 × 24 km | about 30 % sea, highest point 328 m |
+| wheels against the ground they stand on | within 5.5 mm |
+| 10 km at 200 km/h, without graphics | physics step 0.1 ms on average, 6 ms at worst |
+| 25 s of driving on a Radeon Pro (Polaris 11) at about 2133×1200, 2× anti-aliasing | 16.8 ms a frame on average, under 1 % of frames over 25 ms |
+
+On slower graphics cards `--msaa 1` helps; shadows and anti-aliasing are what cost most.
+
+## Simplifications
+
+- No erosion, rivers or lakes: the land is a sum of noises.
+- No roads, vegetation or buildings.
+- The sea has no waves and nothing floats.
+- No wind: the air is still.
+- A collider chunk has one friction value for contacts of the hull. Wheels ask for the material
+  point by point.

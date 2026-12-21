@@ -212,7 +212,7 @@ impl Simulation {
         });
         self.hulls.push(hull);
         self.stale_queries = true;
-        self.prepare();
+        self.prepare(true);
         VehicleId(self.vehicles.len() - 1)
     }
 
@@ -225,7 +225,7 @@ impl Simulation {
         let collider = self.world.insert_collider(collider, None);
         self.surfaces.insert(collider, obstacle.surface);
         self.stale_queries = true;
-        self.prepare();
+        self.prepare(true);
     }
 
     /// Sets the controls of a vehicle. They stay in place until set again.
@@ -243,12 +243,12 @@ impl Simulation {
             model.reset();
         }
         self.stale_queries = true;
-        self.prepare();
+        self.prepare(true);
     }
 
     /// Advances the world by [`STEP`] seconds.
     pub fn step(&mut self) {
-        self.prepare();
+        self.prepare(false);
         for (vehicle, hull) in self.vehicles.iter_mut().zip(&self.hulls) {
             vehicle.mounts.refresh(&self.world.bodies[*hull]);
             vehicle.telemetry.clear();
@@ -332,8 +332,9 @@ impl Simulation {
         self.terrain.len()
     }
 
-    /// Loads the terrain around the vehicles and keeps ray queries up to date.
-    fn prepare(&mut self) {
+    /// Loads the terrain around the vehicles, `all` of it at once or spread over several calls,
+    /// and keeps ray queries up to date.
+    fn prepare(&mut self, all: bool) {
         let centres: Vec<DVec3> = self
             .hulls
             .iter()
@@ -341,7 +342,7 @@ impl Simulation {
             .collect();
         if self
             .terrain
-            .update(&mut self.world, &*self.environment, &centres)
+            .update(&mut self.world, &*self.environment, &centres, all)
         {
             self.stale_queries = true;
         }

@@ -1,0 +1,123 @@
+//! Driving on the generated world: the ground that is computed is the ground the wheels meet, and
+//! loading it does not hold the simulation up.
+//!
+//! Run with `--nocapture` to see the measured values.
+
+use std::time::Instant;
+
+use triphibian_sim::{
+    CarConfig, Controls, DQuat, DVec3, EndlessWorld, Environment, SEA_LEVEL, STEP, Simulation,
+    SurfaceKind, VehicleId, VehicleSpec,
+};
+
+/// A car on the ground of the world at (x, z), heading `yaw` radians left of -z.
+fn car_at(world: EndlessWorld, x: f64, z: f64, yaw: f64) -> (Simulation, VehicleId) {
+    let config = CarConfig::standard();
+    let mut sim = Simulation::new(world);
+    let ground = DVec3::new(x, world.height(x, z), z);
+    let car = sim.spawn(config.vehicle(ground, DQuat::from_rotation_y(yaw)));
+    (sim, car)
+}
+
+fn drive(sim: &mut Simulation, car: VehicleId, controls: Controls, seconds: f64) {
+    sim.set_controls(car, controls);
+    for _ in 0..(seconds / STEP).round() as usize {
+        sim.step();
+    }
+}
+
+#[test]
+fn the_car_stands_at_the_start_and_drives_down_the_runway() {
+    for seed in [1, 42, 1000] {
+        let world = EndlessWorld::new(seed);
+        let start = world.start();
+        let (mut sim, car) = car_at(world, start.x, start.z, start.yaw);
+        drive(&mut sim, car, Controls::default(), 2.0);
+        assert!(sim.state(car).velocity.length() < 0.01, "seed {seed}");
+        let go = Controls {
+            throttle: 1.0,
+            ..Controls::default()
+        };
+        drive(&mut sim, car, go, 6.0);
+        let state = sim.state(car);
+        let (along, across) = world.home().local(state.position.x, state.position.z);
+        println!(
+            "seed {seed}: {:.0} km/h, {along:.0} m from the middle of the runway, {across:.2} m aside",
+            state.velocity.length() * 3.6
+        );
+        assert!(state.velocity.length() > 25.0, "seed {seed}");
+        assert!(across.abs() < 2.0, "seed {seed}: {across}");
+        for wheel in &sim.telemetry(car).wheels {
+            let contact = wheel.contact.expect("on the ground");
+            assert_eq!(contact.surface.kind, SurfaceKind::Asphalt, "seed {seed}");
+        }
+    }
+}
+
+#[test]
+fn wheels_stand_on_the_ground_the_world_describes() {
+    let world = EndlessWorld::new(42);
+    let parked = Controls {
+        handbrake: 1.0,
+        ..Controls::default()
+    };
+    let (mut places, mut widest) = (0, 0.0_f64);
+    let mut k = 0;
+    while places < 12 {
+        // Scattered far and wide, keeping those on fairly level dry land.
+        k += 1;
+        let (x, z) = (f64::from(k) * 731.3, f64::from(k % 17) * -977.9);
+        let height = world.height(x, z);
+        let tilted = [(3.0, 0.0), (0.0, 3.0), (-3.0, 0.0), (0.0, -3.0)]
+            .iter()
+            .any(|(dx, dz)| (world.height(x + dx, z + dz) - height).abs() > 0.3);
+        if height < SEA_LEVEL + 2.0 || tilted {
+            continue;
+        }
+        places += 1;
+        let (mut sim, car) = car_at(world, x, z, f64::from(k));
+        drive(&mut sim, car, parked, 2.0);
+        for wheel in &sim.telemetry(car).wheels {
+            let point = wheel
+                .contact
+                .unwrap_or_else(|| panic!("a wheel in the air at {x} {z}"))
+                .point;
+            widest = widest.max((point.y - world.height(point.x, point.z)).abs());
+        }
+    }
+    println!(
+        "12 places: contact points within {:.1} mm of the ground",
+        widest * 1000.0
+    );
+    assert!(widest < 0.03, "{widest}");
+}
+
+/// Ten kilometres at 200 km/h, high above the ground so that only the loading of the terrain under
+/// the hull is measured. A frame has 16 ms; the limit leaves room for a busy machine.
+#[test]
+fn ten_kilometres_of_terrain_load_without_stutters() {
+    let world = EndlessWorld::new(42);
+    let mut sim = Simulation::new(world);
+    sim.set_gravity(DVec3::ZERO);
+    let mut hull = VehicleSpec::cuboid(DVec3::new(0.85, 0.35, 1.9), 1200.0);
+    hull.position = DVec3::new(0.0, 800.0, 0.0);
+    hull.velocity = DVec3::new(44.0, 0.0, 33.0);
+    let hull = sim.spawn(hull);
+
+    let (mut worst, mut total, mut most, mut steps) = (0.0_f64, 0.0, 0, 0);
+    while sim.state(hull).position.length() < 10_000.0 {
+        let before = Instant::now();
+        sim.step();
+        let each = before.elapsed().as_secs_f64() * 1000.0;
+        worst = worst.max(each);
+        total += each;
+        steps += 1;
+        most = most.max(sim.terrain_chunks());
+    }
+    println!(
+        "10 km: {steps} steps, {:.3} ms on average, {worst:.2} ms at worst, at most {most} chunks",
+        total / f64::from(steps)
+    );
+    assert!(most <= 16, "old terrain is kept: {most}");
+    assert!(worst < 25.0, "a step took {worst} ms");
+}

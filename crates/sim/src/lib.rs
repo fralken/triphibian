@@ -35,7 +35,10 @@ pub use tyre::{TyreConfig, grip_curve};
 pub use wheel::{SuspensionConfig, WheelConfig};
 
 pub use glam::{DQuat, DVec3};
-pub use triphibian_environment::{Environment, Fluid, PlaneWorld, Surface, SurfaceKind};
+pub use triphibian_environment::{
+    Airstrip, EndlessWorld, Environment, Fluid, GENERATOR_VERSION, PlaneWorld, SEA_LEVEL, Start,
+    Surface, SurfaceKind, Tile, TileKey, grid_triangles, select_tiles,
+};
 
 /// Duration of one physics step, in seconds.
 pub const STEP: f64 = 1.0 / 240.0;

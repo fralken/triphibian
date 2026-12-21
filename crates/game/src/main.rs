@@ -8,18 +8,78 @@ mod effects;
 mod hud;
 mod input;
 mod physics;
+mod proving;
+mod scene;
 mod screenshot;
-mod world;
+mod sky;
+mod terrain;
+mod textures;
+mod water;
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use bevy::prelude::*;
-use clap::Parser;
-use triphibian_sim::CarConfig;
+use clap::{Parser, ValueEnum};
+use triphibian_sim::{CarConfig, EndlessWorld};
 
-/// Drive a car on the test ground.
+use crate::scene::Scene;
+
+#[derive(Clone, Copy, ValueEnum)]
+enum World {
+    /// The generated world, without edges.
+    Endless,
+    /// Flat ground with a ramp and obstacles.
+    Proving,
+}
+
+/// Where to start: a point in metres and, if given, a heading in degrees to the left of north.
+#[derive(Clone, Copy)]
+struct Place {
+    x: f64,
+    z: f64,
+    heading: Option<f64>,
+}
+
+fn place(text: &str) -> Result<Place, String> {
+    let numbers = text
+        .split(',')
+        .map(|v| v.trim().parse::<f64>().map_err(|e| format!("{v:?}: {e}")))
+        .collect::<Result<Vec<_>, _>>()?;
+    match numbers[..] {
+        [x, z] => Ok(Place {
+            x,
+            z,
+            heading: None,
+        }),
+        [x, z, heading] => Ok(Place {
+            x,
+            z,
+            heading: Some(heading),
+        }),
+        _ => Err("expected x,z or x,z,heading".into()),
+    }
+}
+
+/// Drive a car across a generated world.
 #[derive(Parser)]
 struct Options {
+    /// Which world to drive on.
+    #[arg(long, value_enum, default_value_t = World::Endless)]
+    world: World,
+    /// Seed of the generated world.
+    #[arg(long, default_value_t = 42)]
+    seed: u64,
+    /// Start at this place instead of the usual one: x,z in metres, optionally followed by a
+    /// heading in degrees to the left of north.
+    #[arg(long, value_parser = place, allow_hyphen_values = true)]
+    at: Option<Place>,
+    /// Samples per pixel to smooth the edges: 1, 2 or 4. Fewer are faster.
+    #[arg(long, default_value = "2", value_parser = ["1", "2", "4"])]
+    msaa: String,
+    /// Time of day in hours.
+    #[arg(long, default_value_t = 10.0)]
+    time: f32,
     /// Car description (TOML). The standard car if omitted.
     #[arg(long)]
     vehicle: Option<PathBuf>,
@@ -47,6 +107,11 @@ fn main() -> Result<AppExit, Box<dyn std::error::Error>> {
         None => CarConfig::standard(),
     };
 
+    let scene = match options.world {
+        World::Endless => Scene::Endless(Arc::new(EndlessWorld::new(options.seed))),
+        World::Proving => Scene::Proving,
+    };
+
     let mut app = App::new();
     app.add_plugins(DefaultPlugins.set(WindowPlugin {
         primary_window: Some(Window {
@@ -56,14 +121,32 @@ fn main() -> Result<AppExit, Box<dyn std::error::Error>> {
         ..default()
     }))
     .add_plugins((
-        physics::PhysicsPlugin { car },
+        scene::ScenePlugin {
+            scene: scene.clone(),
+        },
+        physics::PhysicsPlugin {
+            car,
+            scene,
+            at: options
+                .at
+                .map(|p| (p.x, p.z, p.heading.map(f64::to_radians))),
+        },
         input::InputPlugin {
             demo: options.demo,
             steer_time: options.steer_time,
         },
-        world::WorldPlugin,
+        sky::SkyPlugin { hour: options.time },
+        proving::ProvingPlugin,
+        terrain::TerrainPlugin,
+        water::WaterPlugin,
         car_view::CarViewPlugin,
-        camera::CameraPlugin,
+        camera::CameraPlugin {
+            msaa: match options.msaa.as_str() {
+                "1" => Msaa::Off,
+                "4" => Msaa::Sample4,
+                _ => Msaa::Sample2,
+            },
+        },
         hud::HudPlugin {
             arrows: options.arrows,
         },

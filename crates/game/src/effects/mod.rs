@@ -20,6 +20,6 @@ impl Plugin for EffectsPlugin {
 pub fn is_loose(kind: SurfaceKind) -> bool {
     matches!(
         kind,
-        SurfaceKind::Grass | SurfaceKind::Gravel | SurfaceKind::Sand
+        SurfaceKind::Grass | SurfaceKind::Gravel | SurfaceKind::Sand | SurfaceKind::Snow
     )
 }

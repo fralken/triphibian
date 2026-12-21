@@ -4,12 +4,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use glam::DVec3;
 use rapier3d_f64::prelude::*;
-use triphibian_environment::Environment;
+use triphibian_environment::{Environment, grid_triangles};
 
 /// Side of a chunk in metres, with one grid cell per metre.
 const SIDE: usize = 32;
 /// Chunks closer than this to a vehicle, along x or z, are loaded.
 const LOAD_REACH: f64 = 24.0;
+/// Chunks this close to a vehicle cannot wait.
+const URGENT_REACH: f64 = 12.0;
 /// Loaded chunks are dropped beyond this, so that driving along an edge does not reload them.
 const KEEP_REACH: f64 = 40.0;
 
@@ -25,12 +27,18 @@ pub(crate) struct Terrain {
 impl Terrain {
     /// Loads the chunks within reach of any of the `centres` and drops those far from all of
     /// them. Returns whether anything changed.
+    ///
+    /// Building a chunk takes some milliseconds, so unless `all` is asked for, only those close
+    /// to a vehicle are built at once, and of the others one per call: they are still far enough
+    /// to wait a few steps.
     pub fn update(
         &mut self,
         world: &mut PhysicsWorld,
         environment: &dyn Environment,
         centres: &[DVec3],
+        all: bool,
     ) -> bool {
+        let urgent = covering(centres, URGENT_REACH);
         let wanted = covering(centres, LOAD_REACH);
         let kept = covering(centres, KEEP_REACH);
         let mut changed = false;
@@ -43,11 +51,20 @@ impl Terrain {
             }
             keep
         });
+        let mut spare = 1;
         for key in wanted {
-            self.chunks.entry(key).or_insert_with(|| {
-                changed = true;
-                world.insert_collider(chunk(environment, key), None)
-            });
+            if self.chunks.contains_key(&key) {
+                continue;
+            }
+            if !all && !urgent.contains(&key) {
+                if spare == 0 {
+                    continue;
+                }
+                spare -= 1;
+            }
+            let collider = world.insert_collider(chunk(environment, key), None);
+            self.chunks.insert(key, collider);
+            changed = true;
         }
         changed
     }
@@ -83,17 +100,8 @@ fn chunk(environment: &dyn Environment, (cx, cz): Key) -> ColliderBuilder {
             Vector::new(x, environment.height(west + x, north + z), z)
         })
         .collect();
-    let id = |i: usize, j: usize| (i * n + j) as u32;
-    // Each cell is split along the same diagonal, with both triangles facing up.
-    let triangles = (0..SIDE)
-        .flat_map(|i| (0..SIDE).map(move |j| (i, j)))
-        .flat_map(|(i, j)| {
-            [
-                [id(i, j), id(i + 1, j), id(i, j + 1)],
-                [id(i + 1, j), id(i + 1, j + 1), id(i, j + 1)],
-            ]
-        })
-        .collect();
+    // The same triangles as the drawn ground, so that wheels stand on what is seen.
+    let triangles = grid_triangles(SIDE).collect();
     // Hull contacts use one friction value per chunk. Wheels ask for the surface point by point.
     let half = SIDE as f64 / 2.0;
     let friction = environment.surface(west + half, north + half).friction;

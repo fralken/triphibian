@@ -22,6 +22,13 @@ See `docs/rapier-spike.md`. In short: soft bodies need triangle meshes, vehicles
 `can_sleep(false)`, user forces must be reset every step, and solid edges that vehicles drive onto
 must be buried below the ground (use `Obstacle::ramp`).
 
+## World pitfalls
+- The generator uses only `+ - * /`, `floor` and `sqrt`, so worlds are identical everywhere. Any
+  change to what a seed gives raises `GENERATOR_VERSION` and repins the test (`docs/world.md`).
+- Drawing and colliders must keep sharing `grid_triangles`, or wheels sink into the ground seen.
+- The simulation works in world coordinates; anything drawn goes through `Origin`, and whatever
+  stays in place must handle `OriginMoved`.
+
 ## Tyre and effect pitfalls
 - Wheel speed must be integrated implicitly together with the tyre, or it oscillates (`docs/car.md`).
 - Particle counts are set after `EffectSystems::TickSpawners`, or the spawner overwrites them.

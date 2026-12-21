@@ -3,6 +3,7 @@
 use bevy::prelude::*;
 
 use crate::physics::Physics;
+use crate::scene::Origin;
 
 /// Width of a tyre, in metres.
 pub const TYRE_WIDTH: f32 = 0.22;
@@ -167,9 +168,10 @@ fn build(
 fn move_car(
     physics: Res<Physics>,
     time: Res<Time<Fixed>>,
+    origin: Res<Origin>,
     mut car: Single<&mut Transform, With<CarBody>>,
 ) {
-    let (position, rotation) = physics.drawn_pose(time.overstep_fraction());
+    let (position, rotation) = physics.drawn_pose(&origin, time.overstep_fraction());
     car.translation = position;
     car.rotation = rotation;
 }
