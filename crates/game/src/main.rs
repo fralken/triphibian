@@ -2,6 +2,7 @@
 //! steps the simulation and turns what it reports into pictures and sound.
 
 mod audio;
+mod awake;
 mod camera;
 mod effects;
 mod hud;
@@ -180,5 +181,7 @@ fn main() -> Result<AppExit, Box<dyn std::error::Error>> {
             after: options.after,
         });
     }
+    // Held until the game ends.
+    let _awake = awake::keep_screen_on();
     Ok(app.run())
 }

@@ -77,6 +77,29 @@ Like steering keys, the stick keys move gradually. `--altitude 300` starts in th
 25 m/s (90 km/h) the wing stalls and the nose drops; `STALL` lights up a little before. Pushing the
 nose down gets the flow back.
 
+## Camera
+
+The camera chases the vehicle: the car's follows the slope it is on, so on a hill you still look
+down on the roof, and the aeroplane's follows the nose with the horizon level. To see the vehicle
+from another side, look round it and then go back to the chase view.
+
+| Action | Keyboard and mouse | Gamepad |
+|---|---|---|
+| look round the vehicle | hold the left or the right mouse button and drag | hold the right bumper and move the right stick |
+| closer, farther | mouse wheel, or two fingers scrolling on a touchpad | D-pad up, down |
+| back to the chase view | C | click the right stick |
+
+On a touchpad, press and drag for looking round: the left button is as good as the right one.
+While the right bumper is held, the right stick does not steer the rudder of the aeroplane.
+
+## Screen
+
+While the game runs it asks the desktop not to dim or lock the screen: a gamepad does not count as
+activity for the desktop, so the screen would go dark in the middle of a drive. Bevy and its window
+library have no call for this, so the game uses the `keepawake` crate (on Linux it asks
+`org.freedesktop.ScreenSaver` over D-Bus; the request ends with the game, even if it crashes). If
+the desktop cannot be asked, the game says so in the log and goes on.
+
 ## Checks
 
 ```sh

@@ -195,6 +195,17 @@ It follows the nose, farther behind and higher than for the car, slowly enough t
 from the outside. The horizon is kept level unless the aircraft goes over the top of a loop, where
 the camera goes with it. In a stall the view shakes, a little near the stall and strongly in it.
 
+The viewer can look round the vehicle, for the car as well. Dragging with the right mouse button,
+or with the left one, which suits a touchpad, or moving the right stick with the right bumper
+held, turns the camera about the vehicle's own up direction, and tilts it up or down within a
+limited range; the wheel, or two fingers scrolling on a touchpad, or the D-pad, change the
+distance.
+Because the turn is about the vehicle's up and not the world's, it works the same on a slope and in
+a roll. While looking round, the camera also aims at the middle of the vehicle instead of a little
+ahead of it. `C` or a click of the right stick drops the offsets and goes back to the chase view, by
+the nearest way round. The shown offsets follow the wanted ones with a short delay, so a click does
+not cut.
+
 ### Effects
 
 | Effect | Driven by |

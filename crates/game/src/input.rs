@@ -227,7 +227,10 @@ fn read_flight(
             / LEVER;
         pitch -= axis(GamepadAxis::LeftStickY);
         roll += axis(GamepadAxis::LeftStickX);
-        yaw += axis(GamepadAxis::RightStickX);
+        // With the right bumper held the right stick looks round instead.
+        if !pad.pressed(GamepadButton::RightTrigger) {
+            yaw += axis(GamepadAxis::RightStickX);
+        }
         if pad.pressed(GamepadButton::South) {
             brake = 1.0;
         }

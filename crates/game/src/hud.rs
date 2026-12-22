@@ -34,8 +34,12 @@ R        back to the start          T    back on the wheels
 F        force arrows               P    pause
 M        sound on/off               H    hide this help
 N        later in the day
+Mouse    drag with a button: look round; wheel or two fingers: zoom
+C        back to the chase view
 
-Gamepad: triggers, left stick, A handbrake, Y back on the wheels";
+Gamepad: triggers, left stick, A handbrake, Y back on the wheels,
+right bumper and right stick look round, D-pad up and down zoom,
+click the stick for the chase view";
 
 const PLANE_HELP: &str = "\
 W / S    throttle up / down (the lever stays where you leave it)
@@ -47,9 +51,13 @@ R        back to the start          T    back on the wheels
 F        force arrows               P    pause
 M        sound on/off               H    hide this help
 N        later in the day
+Mouse    drag with a button: look round; wheel or two fingers: zoom
+C        back to the chase view
 
 Gamepad: left stick pitch and roll, right stick rudder,
-triggers throttle, A brakes, Y back on the wheels";
+triggers throttle, A brakes, Y back on the wheels,
+right bumper and right stick look round, D-pad up and down zoom,
+click the stick for the chase view";
 
 pub struct HudPlugin {
     pub arrows: bool,

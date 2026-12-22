@@ -151,6 +151,18 @@ or yellow when the tyre is sliding, and the velocity of the car in blue.
 The simulation knows only pedals and a gear selector. The convention that a second press of the
 brake engages reverse is in the game's input code.
 
+### Camera
+
+The chase camera sits behind and above the car, along the heading of the car (smoothed, so that it
+swings round a spinning car instead of cutting through it) and along the slope under it. The
+slope is the pitch of the nose, limited to 40 degrees and smoothed over about a third of a second;
+roll is ignored. Without it the camera stays level, so on a climb it ends up looking along the road
+and the car is seen from behind and below, not from above. The height above the road along its
+perpendicular is the same on the flat and on a slope, and a test checks it.
+
+The viewer can look round the car with the mouse or the right stick and return with `C`; see
+[the aeroplane's camera](airplane.md#camera) for how that works, which is the same for both.
+
 ### How it is drawn
 
 Blocks of the size of the hull, with a cabin whose glass leans in from the sides of the body to a

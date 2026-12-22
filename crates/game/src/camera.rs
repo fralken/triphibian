@@ -1,6 +1,10 @@
 //! A camera that follows behind the vehicle: low and close for a car, higher and farther for an
 //! aircraft, which also turns and climbs.
 
+use std::f32::consts::TAU;
+
+use bevy::ecs::system::SystemParam;
+use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollUnit};
 use bevy::{pbr::DistanceFog, pbr::FogFalloff, prelude::*};
 use triphibian_sim::DVec3;
 
@@ -19,6 +23,21 @@ const RAISED: f32 = 4.5;
 /// How quickly the camera turns to the nose of an aircraft, and levels its horizon, per second.
 const SWING: f32 = 2.5;
 const LEVEL: f32 = 1.5;
+/// How quickly the camera of a car follows the slope the car is on, per second, and the steepest
+/// slope it follows, in radians. A car bounces on its springs: the camera does not.
+const INCLINE: f32 = 3.0;
+const STEEPEST: f32 = 0.7;
+/// Looking round: radians turned for each pixel of the mouse and each second of a full stick, the
+/// zoom for each line of the wheel and each second of the D-pad (as a power of e), how quickly the
+/// view follows, and how far in and out it goes.
+const DRAG: f32 = 0.006;
+const STICK: f32 = 2.2;
+const WHEEL: f32 = 0.1;
+const PAD_ZOOM: f32 = 1.2;
+const CATCH_UP: f32 = 12.0;
+const ZOOM: (f32, f32) = (0.35, 5.0);
+/// Lowest and highest angle of the camera over the horizon of the vehicle, in radians.
+const ELEVATION: (f32, f32) = (-0.25, 1.45);
 /// Shaking of the view in a stall, in metres: when it is close and when the wing has let go.
 const BUFFET: [f32; 2] = [0.05, 0.2];
 
@@ -37,7 +56,9 @@ struct Smoothing(Msaa);
 impl Plugin for CameraPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(Smoothing(self.msaa))
+            .init_resource::<Orbit>()
             .add_systems(Startup, spawn)
+            .add_systems(Update, look_round.before(CameraPlaced))
             .add_systems(
                 Update,
                 (
@@ -47,6 +68,129 @@ impl Plugin for CameraPlugin {
                     .in_set(CameraPlaced),
             );
     }
+}
+
+/// Where the camera is relative to the chase view, as the user looks round: turned about the
+/// vehicle, raised or lowered, and nearer or farther. `shown` follows `wanted`.
+#[derive(Resource)]
+struct Orbit {
+    wanted: Vec3,
+    shown: Vec3,
+}
+
+impl Default for Orbit {
+    fn default() -> Self {
+        Self {
+            wanted: Orbit::HOME,
+            shown: Orbit::HOME,
+        }
+    }
+}
+
+impl Orbit {
+    /// The chase view: no turn, no tilt, the usual distance.
+    const HOME: Vec3 = Vec3::new(0.0, 0.0, 1.0);
+
+    fn yaw(&self) -> f32 {
+        self.shown.x
+    }
+    fn pitch(&self) -> f32 {
+        self.shown.y
+    }
+    fn zoom(&self) -> f32 {
+        self.shown.z
+    }
+
+    /// How far the view is from the chase view, from 0 to 1: how much of the view is looking at
+    /// the vehicle and how much ahead of it.
+    fn away(&self) -> f32 {
+        ((1.0 - self.yaw().cos()) * 2.0 + self.pitch().abs() * 3.0 + (self.zoom() - 1.0).abs())
+            .clamp(0.0, 1.0)
+    }
+}
+
+/// The mouse (a button held, left or right, and the wheel), and the right stick of a gamepad while
+/// its right bumper is held, turn the camera round the vehicle. The wheel, which a touchpad gives
+/// with two fingers, and the D-pad zoom. `C`, or a click of the right stick, brings it back to the
+/// chase view.
+fn look_round(
+    mut orbit: ResMut<Orbit>,
+    time: Res<Time>,
+    keys: Res<ButtonInput<KeyCode>>,
+    buttons: Res<ButtonInput<MouseButton>>,
+    motion: Res<AccumulatedMouseMotion>,
+    scroll: Res<AccumulatedMouseScroll>,
+    gamepads: Query<&Gamepad>,
+) {
+    let dt = time.delta_secs();
+    let mut turn = Vec2::ZERO;
+    // Either button, so that a touchpad, where the right one is awkward to hold, can do it too.
+    if buttons.any_pressed([MouseButton::Left, MouseButton::Right]) {
+        // Dragging right moves the view round to the left, as if the scene were held.
+        turn += Vec2::new(-motion.delta.x, motion.delta.y) * DRAG;
+    }
+    let lines = match scroll.unit {
+        MouseScrollUnit::Line => scroll.delta.y,
+        MouseScrollUnit::Pixel => scroll.delta.y / 40.0,
+    };
+    let mut zoom = (-lines * WHEEL).exp();
+    let mut home = keys.just_pressed(KeyCode::KeyC);
+    for pad in &gamepads {
+        if pad.pressed(GamepadButton::RightTrigger) {
+            let axis = |input: GamepadAxis| pad.get(input).unwrap_or(0.0);
+            turn += Vec2::new(
+                -axis(GamepadAxis::RightStickX),
+                -axis(GamepadAxis::RightStickY),
+            ) * STICK
+                * dt;
+        }
+        // Up brings the camera closer, down takes it away.
+        let back = f32::from(pad.pressed(GamepadButton::DPadDown))
+            - f32::from(pad.pressed(GamepadButton::DPadUp));
+        zoom *= (back * PAD_ZOOM * dt).exp();
+        home |= pad.just_pressed(GamepadButton::RightThumb);
+    }
+    let was = orbit.wanted;
+    orbit.wanted = if home {
+        // The nearest way round to the chase view.
+        Vec3::new((was.x / TAU).round() * TAU, 0.0, 1.0)
+    } else {
+        orbit.wanted + Vec3::new(turn.x, turn.y, 0.0) + Vec3::Z * (orbit.wanted.z * (zoom - 1.0))
+    };
+    zoom = orbit.wanted.z;
+    orbit.wanted.z = zoom.clamp(ZOOM.0, ZOOM.1);
+    orbit.wanted.y = orbit.wanted.y.clamp(-1.0, 1.5);
+    let blend = 1.0 - (-CATCH_UP * dt).exp();
+    let (wanted, shown) = (orbit.wanted, orbit.shown);
+    orbit.shown = shown + (wanted - shown) * blend;
+}
+
+/// The offset of the camera from the vehicle, `offset` in the chase view, as it is after looking
+/// round: turned by `yaw` about `up`, tilted by `pitch` over the horizon of the vehicle (which
+/// `up` is the pole of) but never below or above `ELEVATION`, and `zoom` times as far.
+fn orbited(offset: Vec3, up: Vec3, yaw: f32, pitch: f32, zoom: f32) -> Vec3 {
+    let up = up.normalize_or(Vec3::Y);
+    let (high, flat) = (offset.dot(up), offset - up * offset.dot(up));
+    let length = offset.length();
+    if length < 1e-4 {
+        return offset;
+    }
+    let level = Quat::from_axis_angle(up, yaw) * flat.normalize_or_zero();
+    let elevation = ((high / length).asin() + pitch).clamp(ELEVATION.0, ELEVATION.1);
+    (level * elevation.cos() + up * elevation.sin()) * length * zoom
+}
+
+/// Where the camera looks: ahead of the vehicle in the chase view, at the vehicle itself as it is
+/// looked at from round it.
+fn aim(chase: Vec3, centre: Vec3, orbit: &Orbit) -> Vec3 {
+    chase.lerp(centre, orbit.away())
+}
+
+/// The frame a car is chased in: along its heading tilted up or down by the slope it is on,
+/// with the matching up. Returns (ahead, up).
+fn tilted(heading: Vec3, slope: f32) -> (Vec3, Vec3) {
+    let (sin, cos) = slope.sin_cos();
+    (heading * cos + Vec3::Y * sin, Vec3::Y * cos - heading * sin)
 }
 
 fn spawn(
@@ -83,6 +227,15 @@ fn spawn(
     ));
 }
 
+/// What both chase cameras read: the vehicle's pose and where the viewer has turned the camera.
+#[derive(SystemParam)]
+struct Watched<'w> {
+    physics: Res<'w, Physics>,
+    fixed: Res<'w, Time<Fixed>>,
+    origin: Res<'w, Origin>,
+    orbit: Res<'w, Orbit>,
+}
+
 /// Keeps the camera above the ground, however steep it is behind the vehicle.
 fn above_ground(camera: &mut Transform, physics: &Physics, origin: &Origin) {
     let eye = origin.0 + camera.translation.as_dvec3();
@@ -94,14 +247,18 @@ fn above_ground(camera: &mut Transform, physics: &Physics, origin: &Origin) {
 /// Chases an aircraft along its nose, whatever the pitch. The horizon stays level, except in a
 /// loop, where the camera goes over the top with the aircraft.
 fn follow_plane(
-    physics: Res<Physics>,
-    fixed: Res<Time<Fixed>>,
+    watched: Watched,
     time: Res<Time>,
-    origin: Res<Origin>,
     mut moved: MessageReader<OriginMoved>,
     mut camera: Single<&mut Transform, With<Camera3d>>,
     mut chase: Local<Option<(Vec3, Vec3)>>,
 ) {
+    let Watched {
+        physics,
+        fixed,
+        origin,
+        orbit,
+    } = watched;
     for shift in moved.read() {
         camera.translation += shift.0;
     }
@@ -125,7 +282,14 @@ fn follow_plane(
     }
     *chase = Some((ahead, up));
 
-    camera.translation = position - ahead * TRAIL + up * RAISED;
+    let offset = orbited(
+        up * RAISED - ahead * TRAIL,
+        up,
+        orbit.yaw(),
+        orbit.pitch(),
+        orbit.zoom(),
+    );
+    camera.translation = position + offset;
     // A wing close to the stall, or past it, shakes the view.
     let flight = physics.flight();
     if flight.warning {
@@ -136,18 +300,27 @@ fn follow_plane(
             side * amount * (t * 61.0).sin() + up * amount * (t * 83.0 + 1.0).sin();
     }
     above_ground(&mut camera, &physics, &origin);
-    camera.look_at(position + ahead * 2.0 + up * 0.3, up);
+    let target = aim(
+        position + ahead * 2.0 + up * 0.3,
+        position + up * 0.3,
+        &orbit,
+    );
+    camera.look_at(target, up);
 }
 
 fn follow(
-    physics: Res<Physics>,
-    fixed: Res<Time<Fixed>>,
+    watched: Watched,
     time: Res<Time>,
-    origin: Res<Origin>,
     mut moved: MessageReader<OriginMoved>,
     mut camera: Single<&mut Transform, With<Camera3d>>,
-    mut heading: Local<Option<Vec3>>,
+    mut heading: Local<Option<(Vec3, f32)>>,
 ) {
+    let Watched {
+        physics,
+        fixed,
+        origin,
+        orbit,
+    } = watched;
     for shift in moved.read() {
         camera.translation += shift.0;
     }
@@ -156,18 +329,35 @@ fn follow(
     let blend = 1.0 - (-STIFFNESS * time.delta_secs()).exp();
     // The direction is smoothed by itself, so that the camera swings round a spinning car
     // instead of cutting through it.
-    let previous = heading.unwrap_or(if nose == Vec3::ZERO {
-        Vec3::NEG_Z
-    } else {
-        nose
-    });
+    let (previous, slope) = heading.unwrap_or((
+        if nose == Vec3::ZERO {
+            Vec3::NEG_Z
+        } else {
+            nose
+        },
+        0.0,
+    ));
     let turned = previous.rotate_towards(
         if nose == Vec3::ZERO { previous } else { nose },
         previous.angle_between(nose) * blend,
     );
-    *heading = Some(turned);
+    // The camera takes the slope the car is on, so that on a hill it looks down on the car as it
+    // does on the flat, and not up at it or along the road. Roll is not followed.
+    let incline = (rotation * Vec3::NEG_Z).y.clamp(-1.0, 1.0).asin();
+    let slope = slope
+        + (incline.clamp(-STEEPEST, STEEPEST) - slope)
+            * (1.0 - (-INCLINE * time.delta_secs()).exp());
+    *heading = Some((turned, slope));
+    let (ahead, up) = tilted(turned, slope);
 
-    let wanted = position - turned * BEHIND + Vec3::Y * ABOVE;
+    let offset = orbited(
+        up * ABOVE - ahead * BEHIND,
+        up,
+        orbit.yaw(),
+        orbit.pitch(),
+        orbit.zoom(),
+    );
+    let wanted = position + offset;
     let jumped = camera.translation.distance(wanted) > 30.0;
     camera.translation = if jumped {
         wanted
@@ -177,5 +367,133 @@ fn follow(
         wanted.with_y(height)
     };
     above_ground(&mut camera, &physics, &origin);
-    camera.look_at(position + turned * 1.5 + Vec3::Y * 0.6, Vec3::Y);
+    let target = aim(
+        position + ahead * 1.5 + up * 0.6,
+        position + up * 0.3,
+        &orbit,
+    );
+    camera.look_at(target, Vec3::Y);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const OFFSET: Vec3 = Vec3::new(0.0, 2.8, 7.5);
+
+    /// Runs `look_round` for one frame of a tenth of a second, after `setup` has put inputs in the
+    /// world, and returns where the view wants to be.
+    fn looked_round(setup: impl FnOnce(&mut World)) -> Vec3 {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+                std::time::Duration::from_millis(100),
+            ))
+            .init_resource::<Orbit>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<AccumulatedMouseMotion>()
+            .init_resource::<AccumulatedMouseScroll>()
+            .add_systems(Update, look_round);
+        // The first frame has no length of its own.
+        app.update();
+        setup(app.world_mut());
+        app.update();
+        app.world().resource::<Orbit>().wanted
+    }
+
+    fn dragged(button: Option<MouseButton>) -> Vec3 {
+        looked_round(|world| {
+            if let Some(button) = button {
+                world
+                    .resource_mut::<ButtonInput<MouseButton>>()
+                    .press(button);
+            }
+            world.resource_mut::<AccumulatedMouseMotion>().delta = Vec2::new(-100.0, 0.0);
+        })
+    }
+
+    #[test]
+    fn dragging_with_the_left_or_the_right_button_turns_the_view_but_moving_alone_does_not() {
+        let expected = 100.0 * DRAG;
+        for button in [MouseButton::Left, MouseButton::Right] {
+            let wanted = dragged(Some(button));
+            assert!((wanted.x - expected).abs() < 1e-4, "{button:?}: {wanted}");
+        }
+        assert_eq!(dragged(None), Orbit::HOME);
+        assert_eq!(dragged(Some(MouseButton::Middle)), Orbit::HOME);
+    }
+
+    #[test]
+    fn the_dpad_zooms_in_when_pushed_up_and_out_when_pushed_down() {
+        let pushed = |button: Option<GamepadButton>| {
+            looked_round(|world| {
+                let mut pad = Gamepad::default();
+                if let Some(button) = button {
+                    pad.digital_mut().press(button);
+                }
+                world.spawn(pad);
+            })
+        };
+        let step = (PAD_ZOOM * 0.1).exp();
+        let closer = pushed(Some(GamepadButton::DPadUp));
+        let farther = pushed(Some(GamepadButton::DPadDown));
+        assert!((closer.z - 1.0 / step).abs() < 1e-4, "{closer}");
+        assert!((farther.z - step).abs() < 1e-4, "{farther}");
+        assert_eq!(pushed(None), Orbit::HOME);
+        // Zooming does not turn the view.
+        assert_eq!((closer.x, closer.y), (0.0, 0.0));
+    }
+
+    #[test]
+    fn without_looking_round_the_camera_stays_where_the_chase_puts_it() {
+        let moved = orbited(OFFSET, Vec3::Y, 0.0, 0.0, 1.0);
+        assert!(moved.distance(OFFSET) < 1e-5, "{moved}");
+    }
+
+    #[test]
+    fn a_quarter_turn_puts_the_camera_beside_the_vehicle_at_the_same_height_and_distance() {
+        let moved = orbited(OFFSET, Vec3::Y, std::f32::consts::FRAC_PI_2, 0.0, 1.0);
+        assert!((moved.y - OFFSET.y).abs() < 1e-4);
+        assert!((moved.length() - OFFSET.length()).abs() < 1e-4);
+        // Behind is +z, and a positive turn takes it to the right of the vehicle, +x.
+        assert!(moved.x > 7.0 && moved.z.abs() < 1e-4, "{moved}");
+    }
+
+    #[test]
+    fn tilting_goes_over_the_top_but_stops_short_of_it_and_never_goes_far_below() {
+        let high = orbited(OFFSET, Vec3::Y, 0.0, 5.0, 1.0);
+        assert!(high.y > 0.95 * OFFSET.length() && high.y < OFFSET.length());
+        let low = orbited(OFFSET, Vec3::Y, 0.0, -5.0, 1.0);
+        assert!(low.y < 0.0 && low.y > -0.3 * OFFSET.length());
+    }
+
+    #[test]
+    fn the_wheel_changes_only_the_distance() {
+        let moved = orbited(OFFSET, Vec3::Y, 0.0, 0.0, 2.0);
+        assert!(moved.distance(OFFSET * 2.0) < 1e-4);
+    }
+
+    #[test]
+    fn looking_round_works_about_the_up_of_an_aircraft_too() {
+        // An aircraft rolled on its side: its up is horizontal.
+        let up = Vec3::X;
+        let offset = up * 4.5 + Vec3::Z * 17.0;
+        let moved = orbited(offset, up, 1.0, 0.3, 1.0);
+        assert!((moved.length() - offset.length()).abs() < 1e-3);
+    }
+
+    #[test]
+    fn on_a_slope_the_car_is_chased_along_it_and_from_above_it() {
+        let heading = Vec3::NEG_Z;
+        let (ahead, up) = tilted(heading, 0.0);
+        assert!(ahead.distance(heading) < 1e-6 && up.distance(Vec3::Y) < 1e-6);
+        let (ahead, up) = tilted(heading, 0.3);
+        assert!((ahead.length() - 1.0).abs() < 1e-5 && ahead.dot(up).abs() < 1e-5);
+        // Uphill, ahead rises and up leans back, towards the camera.
+        assert!(ahead.y > 0.29 && up.z > 0.0);
+        let behind = up * ABOVE - ahead * BEHIND;
+        // Over the slope: its height above the plane of the road is the same as on the flat.
+        assert!((behind.dot(up) - ABOVE).abs() < 1e-4);
+    }
 }
