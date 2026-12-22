@@ -13,7 +13,10 @@ use glam::DVec3;
 
 pub use endless::{Airstrip, EndlessWorld, GENERATOR_VERSION, SEA_LEVEL, Start};
 pub use plane::PlaneWorld;
-pub use tile::{LEVELS, TILE_SIDE, Tile, TileKey, grid_triangles, select_tiles};
+pub use tile::{
+    COARSE_CELLS, Coarse, LEVELS, TILE_SIDE, Tile, TileKey, grid_triangles, morph, morph_band,
+    select_tiles,
+};
 
 /// Density of air at sea level, in kg/m³.
 pub const AIR_DENSITY: f64 = 1.225;

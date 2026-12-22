@@ -111,8 +111,17 @@ is spread.
 | 3 | 1024 m | 16 m |
 | 4 | 2048 m | 32 m |
 
-A tile is split into four while the camera is closer to it than 0.9 times its side. Ground is drawn
-at least 3.5 km away, where haze hides the edge.
+A tile is split into four while the camera is closer to it than `split(level)` times its side:
+1 for the two finest levels, 2 for the others. The distance is the one **in space**: horizontal
+distance to the tile and height above the ground under the camera, combined. From 1000 m up there
+is no use in 1 m tiles under the airplane, and they are not built. Ground is drawn at least 3.5 km
+away, where haze hides the edge.
+
+Tiles **morph** instead of popping, see [decision 0011](decisions/0011-geomorphed-tiles.md). Each
+vertex also knows where the surface of the next coarser tile is, below it, and slides there as the
+camera gets far: height, normal and colour, never the position on the ground. A tile reaches the
+distance where it can border a coarser one already identical to it, so changing level is not seen.
+The distances are in `morph_band(level)`, and the first one is further out than the shadows.
 
 - Meshes are built by background tasks, nearest first, and at most two are handed to the renderer
   in one frame.
@@ -145,8 +154,15 @@ The HUD of an aircraft shows its speed and the direction it comes from. A car fe
 
 ## Sky
 
-A gradient dome, a sun or moon with shadows up to 150 m, a sheet of drifting clouds at 700 m and
-haze that takes the colour of the horizon. `--time` sets the hour and `N` moves it on by two; time
+A gradient dome, a sun or moon with shadows up to 150 m, a sheet of drifting clouds at 700 m,
+haze that takes the colour of the horizon, and cloud shadows on the ground.
+
+The shadows of the clouds are made by the sun itself: its light is given the pattern of the clouds
+as a texture (Bevy's `DirectionalLightTexture`), projected along the rays, so every place is lit
+through the cloud that is really between it and the sun, whatever the hour. It dims only the direct
+light, on ground and vehicles alike. The projection takes its axes from the sun, which turn with its
+azimuth, so the drawn sheet turns its pattern the same way (`cloud_light` in `sky.rs`, with a test
+that a shadow lies under its cloud). Not on the proving ground, which has no clouds. `--time` sets the hour and `N` moves it on by two; time
 does not pass by itself. Nights are dark until vehicles get headlights.
 
 ## Looking at it

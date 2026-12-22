@@ -13,6 +13,8 @@ small chunks of the finest grid around each vehicle. Drawing uses a quadtree of 
 with the car in multiples of 512 m; the simulation stays in world coordinates.
 
 ## Consequences
-A few hundred meshes reach beyond 3.5 km. A tile changing level can be seen to change shape in the
-distance, as there is no blending between levels. Everything drawn that stays in place must react
-to the origin moving.
+A few hundred meshes reach beyond 3.5 km. Everything drawn that stays in place must react to the
+origin moving.
+
+A tile changing level was first seen to change shape in the distance, as there was no blending
+between levels. [Decision 0011](0011-geomorphed-tiles.md) hides it.

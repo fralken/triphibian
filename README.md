@@ -30,6 +30,7 @@ cargo run --release -p triphibian-game -- --seed 7                     # another
 cargo run -p triphibian-game -- --world proving                        # ramp, slalom and obstacles
 cargo run -p triphibian-game -- --at 5000,-2000,90 --time 18           # elsewhere, at sunset
 cargo run -p triphibian-game -- --msaa 1                               # for slower graphics cards
+cargo run --release -p triphibian-game -- --no-vsync                  # as many frames as it can, to measure
 cargo run -p triphibian-game -- --demo --arrows                        # a short stunt, with forces
 cargo run -p triphibian-game -- --vehicle assets/vehicles/car.toml     # a vehicle file of your own
 cargo run -p triphibian-game -- --demo --screenshot car.png --after 4  # capture one frame and exit

@@ -15,6 +15,7 @@ Educational, production-quality simulator of vehicles on land, air and water, in
 - The simulation never draws: effects and sound live in `crates/game` and read telemetry.
 - No `unsafe` code. Library crates warn on missing documentation.
 - Run `scripts/check.sh` before calling a change done.
+- Notes, documentation and decision records carry no calendar dates: the history in git has them.
 - Record design decisions in `docs/decisions/`.
 
 ## Physics pitfalls

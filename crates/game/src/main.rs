@@ -12,6 +12,7 @@ mod scene;
 mod screenshot;
 mod sky;
 mod terrain;
+mod terrain_material;
 mod textures;
 mod view;
 mod water;
@@ -98,6 +99,9 @@ struct Options {
     /// Seconds a steering key takes to reach full lock. A gamepad stick is not affected.
     #[arg(long, default_value_t = 0.5)]
     steer_time: f64,
+    /// Do not wait for the screen to refresh: frames come as fast as they can, for measuring.
+    #[arg(long)]
+    no_vsync: bool,
     /// Save one frame to this image file and quit.
     #[arg(long)]
     screenshot: Option<PathBuf>,
@@ -126,6 +130,11 @@ fn main() -> Result<AppExit, Box<dyn std::error::Error>> {
     app.add_plugins(DefaultPlugins.set(WindowPlugin {
         primary_window: Some(Window {
             title: "triphibian".into(),
+            present_mode: if options.no_vsync {
+                bevy::window::PresentMode::AutoNoVsync
+            } else {
+                bevy::window::PresentMode::AutoVsync
+            },
             ..default()
         }),
         ..default()

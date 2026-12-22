@@ -47,8 +47,9 @@ pub use wheel::{SuspensionConfig, WheelConfig};
 pub use glam::{DQuat, DVec3};
 pub use triphibian_environment::AIR_DENSITY;
 pub use triphibian_environment::{
-    Airstrip, EndlessWorld, Environment, Fluid, GENERATOR_VERSION, PlaneWorld, SEA_LEVEL, Start,
-    Surface, SurfaceKind, Tile, TileKey, grid_triangles, select_tiles,
+    Airstrip, COARSE_CELLS, Coarse, EndlessWorld, Environment, Fluid, GENERATOR_VERSION, LEVELS,
+    PlaneWorld, SEA_LEVEL, Start, Surface, SurfaceKind, Tile, TileKey, grid_triangles, morph,
+    morph_band, select_tiles,
 };
 
 /// Duration of one physics step, in seconds.

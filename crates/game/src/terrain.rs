@@ -12,11 +12,15 @@ use bevy::{
     tasks::{AsyncComputeTaskPool, Task, block_on, poll_once},
 };
 use triphibian_sim::{
-    Airstrip, EndlessWorld, SurfaceKind, Tile, TileKey, grid_triangles, select_tiles,
+    Airstrip, COARSE_CELLS, EndlessWorld, Environment, LEVELS, SurfaceKind, Tile, TileKey,
+    grid_triangles, select_tiles,
 };
 
 use crate::camera::CameraPlaced;
 use crate::scene::{Origin, OriginMoved, Scene};
+use crate::terrain_material::{
+    MORPH_COLOUR, MORPH_HEIGHT, MORPH_NORMAL, TerrainMaterial, TerrainMaterialPlugin, TerrainMorph,
+};
 use crate::textures::{mipmapped, noise, speck};
 
 /// Ground is drawn at least this far from the camera, in metres.
@@ -27,6 +31,8 @@ const BUILDING: usize = 8;
 const PER_FRAME: usize = 2;
 /// Meshes kept for tiles that may be wanted again.
 const KEPT: usize = 400;
+/// The height of the camera above the ground is followed to this many metres.
+const HEIGHT_STEP: f64 = 1.0;
 /// The detail texture covers this many metres, then repeats. It divides the side of every tile.
 const GRAIN: f64 = 8.0;
 
@@ -34,7 +40,8 @@ pub struct TerrainPlugin;
 
 impl Plugin for TerrainPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, build)
+        app.add_plugins(TerrainMaterialPlugin)
+            .add_systems(Startup, build)
             // Where the camera is, after the origin may have moved.
             .add_systems(Update, (stream, shift).after(CameraPlaced));
     }
@@ -43,7 +50,10 @@ impl Plugin for TerrainPlugin {
 #[derive(Resource)]
 struct Ground {
     world: Arc<EndlessWorld>,
-    material: Handle<StandardMaterial>,
+    /// One for each level of tile: each has its own distances for sliding to the parent tile.
+    materials: Vec<Handle<TerrainMaterial>>,
+    /// Height of the camera above the ground that tiles were last chosen and slid by.
+    above: f64,
     shown: HashMap<TileKey, Entity>,
     /// Meshes already built, with the frame they were last wanted in.
     built: HashMap<TileKey, (Handle<Mesh>, u64)>,
@@ -58,7 +68,7 @@ fn build(
     mut commands: Commands,
     scene: Res<Scene>,
     mut images: ResMut<Assets<Image>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut materials: ResMut<Assets<TerrainMaterial>>,
 ) {
     let Scene::Endless(world) = &*scene else {
         return;
@@ -73,15 +83,24 @@ fn build(
             [shade, shade, shade, 255]
         })
         .collect();
-    let material = materials.add(StandardMaterial {
+    let base = StandardMaterial {
         base_color_texture: Some(images.add(mipmapped(SIDE, texels, true))),
         perceptual_roughness: 0.95,
         reflectance: 0.15,
         ..default()
-    });
+    };
+    let materials = (0..LEVELS)
+        .map(|level| {
+            materials.add(TerrainMaterial {
+                base: base.clone(),
+                extension: TerrainMorph::new(level),
+            })
+        })
+        .collect();
     commands.insert_resource(Ground {
         world: world.clone(),
-        material,
+        materials,
+        above: f64::NAN,
         shown: HashMap::new(),
         built: HashMap::new(),
         building: HashMap::new(),
@@ -99,6 +118,7 @@ fn stream(
     mut commands: Commands,
     ground: Option<ResMut<Ground>>,
     mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<TerrainMaterial>>,
     camera: Single<&Transform, With<Camera3d>>,
     origin: Res<Origin>,
 ) {
@@ -109,7 +129,19 @@ fn stream(
     ground.frame += 1;
     let frame = ground.frame;
     let eye = origin.0 + camera.translation.as_dvec3();
-    let wanted = select_tiles(eye.x, eye.z, REACH);
+    // Tiles are chosen, and their vertices slid to the coarser ground, by the straight distance
+    // from the eye, with the ground taken to be level beneath it (the sea counts as ground).
+    let above = (eye.y - ground.world.height(eye.x, eye.z).max(0.0)).max(0.0);
+    // The height is kept as it was until it moves by a metre: changing the materials is not free.
+    if (above - ground.above).abs() > HEIGHT_STEP || ground.above.is_nan() {
+        ground.above = above;
+        for handle in &ground.materials {
+            if let Some(mut material) = materials.get_mut(handle) {
+                material.extension = material.extension.at_height(above as f32);
+            }
+        }
+    }
+    let wanted = select_tiles(eye.x, eye.z, ground.above, REACH);
 
     let built = &mut ground.built;
     let mut taken = 0;
@@ -170,7 +202,7 @@ fn stream(
             .spawn((
                 TileAt(key),
                 Mesh3d(mesh.clone()),
-                MeshMaterial3d(ground.material.clone()),
+                MeshMaterial3d(ground.materials[usize::from(key.level)].clone()),
                 place(&origin, key),
             ))
             .id();
@@ -229,6 +261,16 @@ fn colour(kind: SurfaceKind, height: f64, x: f64, z: f64) -> [f32; 4] {
         .to_f32_array()
 }
 
+/// What the parent of a tile has at a vertex: where the vertex slides to as it nears the distance
+/// at which the tile is swapped for its parent.
+#[derive(Clone, Copy)]
+struct Parent {
+    height: f32,
+    /// An average of unit normals: the shader makes it a unit again.
+    normal: [f32; 3],
+    colour: [f32; 4],
+}
+
 /// The parts of a mesh being put together.
 #[derive(Default)]
 struct Parts {
@@ -236,16 +278,34 @@ struct Parts {
     normals: Vec<[f32; 3]>,
     uvs: Vec<[f32; 2]>,
     colours: Vec<[f32; 4]>,
+    parent_heights: Vec<f32>,
+    parent_normals: Vec<[f32; 3]>,
+    parent_colours: Vec<[f32; 4]>,
     indices: Vec<u32>,
 }
 
 impl Parts {
-    fn vertex(&mut self, position: [f32; 3], normal: [f32; 3], colour: [f32; 4]) -> u32 {
+    /// A vertex; without a `parent` it stays as it is, as the top level and the lines do.
+    fn vertex(
+        &mut self,
+        position: [f32; 3],
+        normal: [f32; 3],
+        colour: [f32; 4],
+        parent: Option<Parent>,
+    ) -> u32 {
+        let parent = parent.unwrap_or(Parent {
+            height: position[1],
+            normal,
+            colour,
+        });
         let grain = GRAIN as f32;
         self.uvs.push([position[0] / grain, position[2] / grain]);
         self.positions.push(position);
         self.normals.push(normal);
         self.colours.push(colour);
+        self.parent_heights.push(parent.height);
+        self.parent_normals.push(parent.normal);
+        self.parent_colours.push(parent.colour);
         self.positions.len() as u32 - 1
     }
 
@@ -265,7 +325,17 @@ impl Parts {
             .iter()
             .map(|&k| {
                 let [x, y, z] = self.positions[k];
-                self.vertex([x, y - depth, z], self.normals[k], self.colours[k])
+                let parent = Parent {
+                    height: self.parent_heights[k] - depth,
+                    normal: self.parent_normals[k],
+                    colour: self.parent_colours[k],
+                };
+                self.vertex(
+                    [x, y - depth, z],
+                    self.normals[k],
+                    self.colours[k],
+                    Some(parent),
+                )
             })
             .collect();
         for k in 0..edge.len() {
@@ -314,7 +384,7 @@ impl Parts {
                 .map(|(along, across)| {
                     let (x, z) = at(along, across);
                     let local = [(x - west) as f32, height, (z - north) as f32];
-                    self.vertex(local, [0.0, 1.0, 0.0], white)
+                    self.vertex(local, [0.0, 1.0, 0.0], white, None)
                 });
                 let [a, b, c, d] = corners;
                 self.indices.extend([a, b, c, c, b, d]);
@@ -330,12 +400,43 @@ fn tile_mesh(world: &EndlessWorld, key: TileKey) -> Mesh {
     let (west, north) = key.corner();
     let mut parts = Parts::default();
     let n = cells + 1;
+    // The ground of the parent over this tile, and the colours the parent gives it.
+    let parent = Tile::sample_coarse(world, key).map(|coarse| {
+        let wide = COARSE_CELLS + 1;
+        let step = key.parent().map_or(spacing, TileKey::spacing);
+        let colours: Vec<[f32; 4]> = (0..wide * wide)
+            .map(|k| {
+                let (x, z) = (
+                    west + (k % wide) as f64 * step,
+                    north + (k / wide) as f64 * step,
+                );
+                colour(coarse.kinds[k], coarse.heights[k], x, z)
+            })
+            .collect();
+        (coarse, colours)
+    });
     for (k, (&height, &kind)) in tile.heights.iter().zip(&tile.kinds).enumerate() {
         let (x, z) = ((k % n) as f64 * spacing, (k / n) as f64 * spacing);
+        // The surface of the parent at the vertex: weighed from the corners of its triangle.
+        let slides_to = parent.as_ref().map(|(coarse, colours)| {
+            let (mut height, mut normal, mut colour) = (0.0_f64, [0.0_f32; 3], [0.0_f32; 4]);
+            for (id, weight) in key.coarse_corners(k / n, k % n) {
+                height += weight * coarse.heights[id];
+                let weight = weight as f32;
+                normal = std::array::from_fn(|a| normal[a] + weight * coarse.normals[id][a]);
+                colour = std::array::from_fn(|a| colour[a] + weight * colours[id][a]);
+            }
+            Parent {
+                height: height as f32,
+                normal,
+                colour,
+            }
+        });
         parts.vertex(
             [x as f32, height as f32, z as f32],
             tile.normals[k],
             colour(kind, height, west + x, north + z),
+            slides_to,
         );
     }
     parts.indices = grid_triangles(cells).flatten().collect();
@@ -356,6 +457,9 @@ fn tile_mesh(world: &EndlessWorld, key: TileKey) -> Mesh {
     .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, parts.normals)
     .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, parts.uvs)
     .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, parts.colours)
+    .with_inserted_attribute(MORPH_HEIGHT, parts.parent_heights)
+    .with_inserted_attribute(MORPH_NORMAL, parts.parent_normals)
+    .with_inserted_attribute(MORPH_COLOUR, parts.parent_colours)
     .with_inserted_indices(Indices::U32(parts.indices))
 }
 
@@ -402,5 +506,107 @@ mod tests {
         for triangle in lines {
             assert!(facing(positions, triangle).y > 0.99);
         }
+    }
+
+    fn heights_and_targets(mesh: &Mesh) -> (Vec<[f32; 3]>, Vec<f32>) {
+        let positions = mesh
+            .attribute(Mesh::ATTRIBUTE_POSITION)
+            .and_then(|a| a.as_float3())
+            .expect("positions")
+            .to_vec();
+        let Some(bevy::mesh::VertexAttributeValues::Float32(targets)) =
+            mesh.attribute(MORPH_HEIGHT)
+        else {
+            panic!("no morph heights");
+        };
+        (positions, targets.clone())
+    }
+
+    #[test]
+    fn a_vertex_slides_to_where_the_surface_of_the_parent_is() {
+        let world = EndlessWorld::new(11);
+        for child in [
+            TileKey {
+                level: 0,
+                x: -3,
+                z: 2,
+            },
+            TileKey {
+                level: 1,
+                x: 5,
+                z: -4,
+            },
+            TileKey {
+                level: 3,
+                x: 0,
+                z: -1,
+            },
+        ] {
+            let parent = child.parent().expect("parent");
+            let (mine, theirs) = (tile_mesh(&world, child), tile_mesh(&world, parent));
+            let (positions, targets) = heights_and_targets(&mine);
+            let (above, _) = heights_and_targets(&theirs);
+            let Some(Indices::U32(indices)) = theirs.indices() else {
+                panic!("indices");
+            };
+            let ((cx, cz), (px, pz)) = (child.corner(), parent.corner());
+            let (cells, step) = (parent.cells(), parent.spacing());
+            let n = child.cells() + 1;
+            for k in 0..n * n {
+                // Where the vertex is, in the parent's coordinates.
+                let x = f64::from(positions[k][0]) + cx - px;
+                let z = f64::from(positions[k][2]) + cz - pz;
+                let cell = |v: f64| ((v / step).floor() as usize).min(cells - 1);
+                let first = 2 * (cell(z) * cells + cell(x));
+                // The surface of the parent there: whichever of the two triangles holds the point.
+                let found = (first..first + 2).find_map(|t| {
+                    let corner = |c: usize| {
+                        let p = above[indices[3 * t + c] as usize];
+                        (f64::from(p[0]), f64::from(p[2]), f64::from(p[1]))
+                    };
+                    let ((ax, az, ay), (bx, bz, by), (qx, qz, qy)) =
+                        (corner(0), corner(1), corner(2));
+                    let det = (bz - qz) * (ax - qx) + (qx - bx) * (az - qz);
+                    let a = ((bz - qz) * (x - qx) + (qx - bx) * (z - qz)) / det;
+                    let b = ((qz - az) * (x - qx) + (ax - qx) * (z - qz)) / det;
+                    let c = 1.0 - a - b;
+                    (a > -1e-9 && b > -1e-9 && c > -1e-9).then_some(a * ay + b * by + c * qy)
+                });
+                let height = found.expect("inside a triangle");
+                assert!(
+                    (height - f64::from(targets[k])).abs() < 2e-3,
+                    "{child:?} vertex {k}: {height} against {}",
+                    targets[k]
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_top_level_and_the_painted_lines_stay_as_they_are() {
+        let world = EndlessWorld::new(11);
+        let top = TileKey {
+            level: LEVELS - 1,
+            x: 0,
+            z: 0,
+        };
+        let (positions, targets) = heights_and_targets(&tile_mesh(&world, top));
+        assert!(positions.iter().zip(&targets).all(|(p, t)| p[1] == *t));
+        let home = world.home();
+        let key = TileKey {
+            level: 0,
+            x: (home.x / 128.0).floor() as i32,
+            z: (home.z / 128.0).floor() as i32,
+        };
+        let mesh = tile_mesh(&world, key);
+        let (positions, targets) = heights_and_targets(&mesh);
+        let n = 129 * 129 + 4 * 128;
+        assert!(positions.len() > n, "no lines");
+        assert!(
+            positions[n..]
+                .iter()
+                .zip(&targets[n..])
+                .all(|(p, t)| p[1] == *t)
+        );
     }
 }
