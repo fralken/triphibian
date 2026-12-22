@@ -3,6 +3,7 @@
 
 mod car;
 mod plane;
+mod shape;
 
 use bevy::prelude::*;
 use triphibian_sim::VehicleConfig;

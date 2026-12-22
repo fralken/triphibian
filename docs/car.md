@@ -151,6 +151,12 @@ or yellow when the tyre is sliding, and the velocity of the car in blue.
 The simulation knows only pedals and a gear selector. The convention that a second press of the
 brake engages reverse is in the game's input code.
 
+### How it is drawn
+
+Blocks of the size of the hull, with a cabin whose glass leans in from the sides of the body to a
+crowned roof (`view/car.rs`), four wheels, and brake and reverse lights that switch with the
+telemetry.
+
 ### Effects
 
 All effects read the telemetry and none writes to the simulation.

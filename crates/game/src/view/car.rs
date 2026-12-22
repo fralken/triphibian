@@ -3,6 +3,7 @@
 use bevy::prelude::*;
 use triphibian_sim::VehicleConfig;
 
+use super::shape;
 use super::{Hull, Wheels, paint, tyre_width};
 use crate::physics::Physics;
 
@@ -14,6 +15,16 @@ impl Plugin for CarViewPlugin {
             .add_systems(Update, switch_lights);
     }
 }
+
+/// Length of the base of the cabin, and how far the windscreen and the rear window lean back
+/// and forward over its height, in metres.
+const CABIN_LENGTH: f32 = 1.7;
+const WINDSCREEN: f32 = 0.32;
+const REAR_WINDOW: f32 = 0.22;
+/// Thickness of the roof, and how far its top edges are set in from the bottom ones at the
+/// sides, at the front and at the back, in metres.
+const ROOF: f32 = 0.07;
+const ROOF_EDGE: Vec3 = Vec3::new(0.07, 0.12, 0.09);
 
 #[derive(Resource)]
 struct Lights {
@@ -42,10 +53,10 @@ fn build(
     let car = commands
         .spawn((Hull, Transform::default(), Visibility::default()))
         .id();
-    // Boxes as (size, centre, material), in hull coordinates.
-    let mut part = |size: Vec3, centre: Vec3, material: &Handle<StandardMaterial>| {
+    // Parts as (mesh, centre, material), in hull coordinates.
+    let mut part = |mesh: Mesh, centre: Vec3, material: &Handle<StandardMaterial>| {
         commands.spawn((
-            Mesh3d(meshes.add(Cuboid::from_size(size))),
+            Mesh3d(meshes.add(mesh)),
             MeshMaterial3d(material.clone()),
             Transform::from_translation(centre),
             ChildOf(car),
@@ -53,39 +64,59 @@ fn build(
     };
     // The body hides the top of the wheels.
     part(
-        Vec3::new(width, 0.4, length),
+        Cuboid::new(width, 0.4, length).into(),
         Vec3::new(0.0, -0.06, 0.0),
         &body,
     );
     part(
-        Vec3::new(width - 0.55, 0.12, length - 0.2),
+        Cuboid::new(width - 0.55, 0.12, length - 0.2).into(),
         Vec3::new(0.0, -0.31, 0.0),
         &trim,
     );
-    part(
-        Vec3::new(width - 0.25, 0.34, 1.7),
-        Vec3::new(0.0, 0.3, 0.35),
-        &glass,
+    // The glass of the cabin is flush with the sides of the body at the bottom and with the
+    // roof at the top: the windscreen, the rear window and the side windows lean in between.
+    let (roof_width, roof_length) = (width - 0.2, CABIN_LENGTH - WINDSCREEN - REAR_WINDOW);
+    let cabin = shape::frustum(
+        Vec2::new(width, CABIN_LENGTH),
+        Vec2::new(roof_width, roof_length),
+        0.34,
+        (WINDSCREEN - REAR_WINDOW) / 2.0,
+    );
+    part(cabin, Vec3::new(0.0, 0.3, 0.35), &glass);
+    // The roof is crowned: its edges carry on the lean of the glass and round off over the
+    // top, so that it is part of the cabin and not a plate laid on it.
+    let roof = shape::frustum(
+        Vec2::new(roof_width, roof_length),
+        Vec2::new(
+            roof_width - 2.0 * ROOF_EDGE.x,
+            roof_length - ROOF_EDGE.y - ROOF_EDGE.z,
+        ),
+        ROOF,
+        (ROOF_EDGE.y - ROOF_EDGE.z) / 2.0,
     );
     part(
-        Vec3::new(width - 0.2, 0.07, 1.35),
-        Vec3::new(0.0, 0.5, 0.4),
+        roof,
+        Vec3::new(
+            0.0,
+            0.47 + ROOF / 2.0,
+            0.35 + (WINDSCREEN - REAR_WINDOW) / 2.0,
+        ),
         &body,
     );
     for side in [-1.0, 1.0] {
         let x = side * (half.x - 0.25);
         part(
-            Vec3::new(0.3, 0.1, 0.03),
+            Cuboid::new(0.3, 0.1, 0.03).into(),
             Vec3::new(x, 0.0, -half.z - 0.01),
             &headlight,
         );
         part(
-            Vec3::new(0.32, 0.1, 0.03),
+            Cuboid::new(0.32, 0.1, 0.03).into(),
             Vec3::new(x, 0.0, half.z + 0.01),
             &brake,
         );
         part(
-            Vec3::new(0.12, 0.08, 0.03),
+            Cuboid::new(0.12, 0.08, 0.03).into(),
             Vec3::new(x - side * 0.3, 0.0, half.z + 0.01),
             &reverse,
         );

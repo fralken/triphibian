@@ -178,6 +178,17 @@ part throttle. Flying into the sea puts the aircraft back at its start. `F` show
 with a legend: besides the wheels' arrows, **cyan** for the air on each strip, **magenta** for a
 strip that has stalled, **white** for thrust.
 
+### How it is drawn
+
+The fuselage is lofted through a few cross sections, and wings, tail and fin are drawn from the
+same strips the simulation uses (`view/plane.rs`, `view/shape.rs`). Each strip has a profile of the
+classic four digit family: the wing 12 % thick with the camber that gives its angle of zero lift
+(-2 degrees, about 2 %), tail and fin 9 % thick and symmetric, as their angle of zero lift is 0. A
+control surface is the back 30 % of the same profile and turns about the hinge on its mean line.
+Strips of one wing that meet have no face between them, and the wing and the tailplane go on
+across the fuselage with a piece of the same profile, which is drawn only. The two propeller blades are narrow
+wings at 20 degrees to the disc; above 15 revolutions a second they blur into a disc.
+
 ### Camera
 
 It follows the nose, farther behind and higher than for the car, slowly enough that a turn is seen

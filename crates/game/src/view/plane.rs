@@ -2,22 +2,39 @@
 //! lifting strips the simulation uses, control surfaces that move as the pilot asks, a propeller
 //! and landing gear on struts.
 
-use std::f32::consts::{FRAC_PI_2, TAU};
+use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
-use bevy::{asset::RenderAssetUsages, mesh::PrimitiveTopology, prelude::*};
-use triphibian_sim::{FoilControl, PlaneConfig, VehicleConfig};
+use bevy::prelude::*;
+use triphibian_sim::{DVec3, FoilControl, FoilSpec, PlaneConfig, VehicleConfig};
 
+use super::shape::{self, Profile, Section};
 use super::{Hull, Wheels, paint, tyre_width};
 use crate::physics::Physics;
 
 /// Share of the chord of a control surface that moves.
 const HINGED: f32 = 0.3;
+/// Thickness of the profiles, as a share of the chord: a cambered one (a wing) and a symmetric
+/// one (tail and fin), as on light aircraft.
+const WING_THICKNESS: f32 = 0.12;
+const TAIL_THICKNESS: f32 = 0.09;
+/// Strips whose ends are closer than this, in metres, are one surface: no face between them.
+const JOINED: f64 = 0.05;
+/// The widest gap across the fuselage, in metres, that is filled between mirrored surfaces.
+const WIDEST_MIDDLE: f64 = 2.0;
 /// Corners per cross section of the fuselage.
 const SIDES: usize = 20;
 /// Squareness of the cross sections: 1 is an ellipse, smaller values have corners.
 const ROUNDNESS: f32 = 0.65;
 /// Radius of the propeller, in metres.
 const BLADE: f32 = 0.95;
+/// Where the blades start, their chord, and their angle to the disc.
+const HUB: f32 = 0.12;
+const BLADE_CHORD: f32 = 0.14;
+const PITCH: f32 = 0.35;
+const BLADE_PROFILE: Profile = Profile {
+    thickness: 0.12,
+    camber: 0.04,
+};
 /// Revolutions per second above which the blades blur into a disc.
 const BLUR: f32 = 15.0;
 
@@ -51,66 +68,9 @@ struct Blades;
 #[derive(Component)]
 struct Disc(Handle<StandardMaterial>);
 
-/// A cross section of the fuselage.
-struct Section {
-    z: f32,
-    half_width: f32,
-    half_height: f32,
-    y: f32,
-}
-
-impl Section {
-    fn new(z: f32, half_width: f32, half_height: f32, y: f32) -> Self {
-        Self {
-            z,
-            half_width,
-            half_height,
-            y,
-        }
-    }
-}
-
-/// A closed shape through the sections, from the first to the last along z.
+/// The fuselage is lofted through its sections, with this many corners each.
 fn loft(sections: &[Section]) -> Mesh {
-    let rings: Vec<Vec<Vec3>> = sections
-        .iter()
-        .map(|s| {
-            (0..SIDES)
-                .map(|corner| {
-                    let (sin, cos) = (TAU * corner as f32 / SIDES as f32).sin_cos();
-                    let round = |v: f32| v.signum() * v.abs().powf(ROUNDNESS);
-                    Vec3::new(
-                        round(cos) * s.half_width,
-                        s.y + round(sin) * s.half_height,
-                        s.z,
-                    )
-                })
-                .collect()
-        })
-        .collect();
-    let mut corners = Vec::new();
-    for pair in rings.windows(2) {
-        let (a, b) = (&pair[0], &pair[1]);
-        for j in 0..SIDES {
-            let k = (j + 1) % SIDES;
-            corners.extend([a[j], a[k], b[j], b[j], a[k], b[k]]);
-        }
-    }
-    let middle = |ring: &[Vec3]| ring.iter().sum::<Vec3>() / SIDES as f32;
-    let (first, last) = (&rings[0], &rings[rings.len() - 1]);
-    for j in 0..SIDES {
-        let k = (j + 1) % SIDES;
-        corners.extend([middle(first), first[k], first[j]]);
-        corners.extend([middle(last), last[j], last[k]]);
-    }
-    let positions: Vec<[f32; 3]> = corners.iter().map(|c| c.to_array()).collect();
-    let mut mesh = Mesh::new(
-        PrimitiveTopology::TriangleList,
-        RenderAssetUsages::default(),
-    )
-    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions);
-    mesh.compute_flat_normals();
-    mesh
+    shape::loft(sections, ROUNDNESS, SIDES)
 }
 
 fn build(
@@ -267,9 +227,23 @@ fn surfaces(
         .iter()
         .map(|s| s.position.x.abs() + s.span / 2.0)
         .fold(0.0, f64::max);
-    for strip in config.strips() {
+    let strips = with_middles(config.strips());
+    for (index, strip) in strips.iter().enumerate() {
         let (span, chord) = (strip.span as f32, strip.chord as f32);
-        let thickness = 0.07 * chord;
+        // The camber of the profile is the one that gives the angle of zero lift the simulation
+        // uses.
+        let zero_lift = strip.section.zero_lift as f32;
+        let thickness = if zero_lift < 0.0 {
+            WING_THICKNESS
+        } else {
+            TAIL_THICKNESS
+        };
+        let profile = Profile::for_zero_lift(zero_lift, thickness);
+        let open = ends(strip).map(|end| {
+            !strips.iter().enumerate().any(|(other, s)| {
+                other != index && ends(s).iter().any(|e| e.distance(end) < JOINED)
+            })
+        });
         let basis = Mat3::from_cols(strip.across().as_vec3(), strip.normal.as_vec3(), Vec3::Z);
         // The strip turns about its quarter chord line, where the simulation puts the force.
         let root = commands
@@ -284,16 +258,17 @@ fn surfaces(
                 ChildOf(hull),
             ))
             .id();
-        let fixed = if strip.control.is_some() {
-            chord * (1.0 - HINGED)
+        // What is hinged takes the back of the profile, so that the two meet without a step.
+        let share = if strip.control.is_some() {
+            1.0 - HINGED
         } else {
-            chord
+            1.0
         };
         let leading = -chord / 4.0;
         commands.spawn((
-            Mesh3d(meshes.add(Cuboid::new(span, thickness, fixed))),
+            Mesh3d(meshes.add(shape::wing(span, chord, profile, 0.0, share, open))),
             MeshMaterial3d(white.clone()),
-            Transform::from_xyz(0.0, 0.0, leading + fixed / 2.0),
+            Transform::from_xyz(0.0, 0.0, leading),
             ChildOf(root),
         ));
         if let Some((control, angle)) = strip.control {
@@ -308,16 +283,28 @@ fn surfaces(
                         control,
                         throw: angle.signum() as f32 * travel.to_radians() as f32,
                     },
-                    Transform::from_xyz(0.0, 0.0, leading + fixed),
+                    // On the mean line of the profile, where the moving part turns.
+                    Transform::from_xyz(
+                        0.0,
+                        profile.mean_line(share) * chord,
+                        leading + share * chord,
+                    ),
                     Visibility::default(),
                     ChildOf(root),
                 ))
                 .id();
-            let moving = chord - fixed;
+            // A little narrower than the strip, so that the gap at its ends shows.
             commands.spawn((
-                Mesh3d(meshes.add(Cuboid::new(span - 0.04, thickness * 0.8, moving))),
+                Mesh3d(meshes.add(shape::wing(
+                    span - 0.04,
+                    chord,
+                    profile,
+                    share,
+                    1.0,
+                    [true; 2],
+                ))),
                 MeshMaterial3d(red.clone()),
-                Transform::from_xyz(0.0, 0.0, moving / 2.0),
+                Transform::default(),
                 ChildOf(hinge),
             ));
         }
@@ -336,6 +323,55 @@ fn surfaces(
             ));
         }
     }
+}
+
+/// The two ends of a strip, across its span.
+fn ends(strip: &FoilSpec) -> [DVec3; 2] {
+    let half = strip.across() * strip.span / 2.0;
+    [strip.position - half, strip.position + half]
+}
+
+/// The strips, and a piece joining each mirrored pair of surfaces across the fuselage where
+/// their inner ends stop short of it, as the wing of a real aircraft goes on over the cabin.
+/// It has the profile, chord and incidence of the strips it joins, and their control if they
+/// move the same way. It is only drawn: the simulation has no strip there.
+fn with_middles(mut strips: Vec<FoilSpec>) -> Vec<FoilSpec> {
+    let mut middles = Vec::new();
+    for (index, strip) in strips.iter().enumerate() {
+        if strip.position.x <= 0.0 || strip.normal.y < 0.5 {
+            continue;
+        }
+        let mirror = strip.position * DVec3::new(-1.0, 1.0, 1.0);
+        let Some(other) = strips.iter().find(|s| s.position.distance(mirror) < 1e-6) else {
+            continue;
+        };
+        let inner = |s: &FoilSpec| {
+            let [a, b] = ends(s);
+            if a.x.abs() < b.x.abs() { a } else { b }
+        };
+        let (right, left) = (inner(strip), inner(other));
+        let joined = strips
+            .iter()
+            .enumerate()
+            .any(|(i, s)| i != index && ends(s).iter().any(|e| e.distance(right) < JOINED));
+        let gap = right.x - left.x;
+        if joined || gap <= 0.0 || gap > WIDEST_MIDDLE {
+            continue;
+        }
+        let control = match (strip.control, other.control) {
+            (Some((control, a)), Some((_, b))) if a.signum() == b.signum() => Some((control, a)),
+            _ => None,
+        };
+        middles.push(FoilSpec {
+            position: (right + left) / 2.0,
+            normal: DVec3::Y,
+            span: gap,
+            control,
+            ..*strip
+        });
+    }
+    strips.extend(middles);
+    strips
 }
 
 fn propeller(
@@ -363,13 +399,30 @@ fn propeller(
             ChildOf(hull),
         ))
         .id();
-    let blade = meshes.add(Cuboid::new(0.1, 2.0 * BLADE, 0.025));
-    commands.spawn((
-        Mesh3d(blade),
-        MeshMaterial3d(grey.clone()),
-        Transform::default(),
-        ChildOf(spinning),
+    // Two blades, each a narrow wing from the hub to the tip, set at an angle to the disc as a
+    // fixed pitch propeller is.
+    let length = BLADE - HUB;
+    let blade = meshes.add(shape::wing(
+        length,
+        BLADE_CHORD,
+        BLADE_PROFILE,
+        0.0,
+        1.0,
+        [true; 2],
     ));
+    for turn in [0.0, PI] {
+        let along = Quat::from_rotation_z(turn + FRAC_PI_2);
+        commands.spawn((
+            Mesh3d(blade.clone()),
+            MeshMaterial3d(grey.clone()),
+            Transform::from_translation(
+                Quat::from_rotation_z(turn) * Vec3::Y * (HUB + length / 2.0),
+            )
+            .with_rotation(along * Quat::from_rotation_x(FRAC_PI_2 - PITCH))
+                * Transform::from_xyz(0.0, 0.0, -BLADE_CHORD / 3.0),
+            ChildOf(spinning),
+        ));
+    }
     // At speed the blades are a blur: a disc that grows more visible with the revs.
     let blur = materials.add(StandardMaterial {
         base_color: Color::srgba(0.8, 0.8, 0.85, 0.0),
@@ -449,5 +502,34 @@ fn spin_propeller(
                 material.base_color = Color::srgba(0.8, 0.8, 0.85, alpha as f32 / 100.0);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_wing_and_the_tailplane_go_on_across_the_fuselage() {
+        let config = PlaneConfig::standard();
+        let strips = config.strips();
+        let all = with_middles(strips.clone());
+        let middles = &all[strips.len()..];
+        // One for the wing and one for the tailplane; the fin is not mirrored.
+        assert_eq!(middles.len(), 2);
+        for middle in middles {
+            assert!(middle.position.x.abs() < 1e-9);
+            // Each end meets the inner end of a strip.
+            for end in ends(middle) {
+                assert!(
+                    strips
+                        .iter()
+                        .any(|s| ends(s).iter().any(|e| e.distance(end) < 0.01))
+                );
+            }
+        }
+        // The middle of the tailplane moves with the elevator, that of the wing does not move.
+        assert!(middles.iter().any(|m| m.control.is_some()));
+        assert!(middles.iter().any(|m| m.control.is_none()));
     }
 }
