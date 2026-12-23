@@ -176,6 +176,13 @@ Blocks of the size of the hull, with a cabin whose glass leans in from the sides
 crowned roof (`view/car.rs`), four wheels, and brake and reverse lights that switch with the
 telemetry.
 
+Nothing of the cabin is drawn above the hull box the physics collides with: the top of the roof is
+the top of that box, and the glass fills the space between the body and the roof. So a car on its
+roof rests on what is drawn as its roof, and, when the car floats, the water line will agree with
+the windows. The price is a low cabin, about 0.17 m of glass and a 0.05 m roof over the body, and
+the box is still 0.21 m taller than the body over the bonnet and the boot, where nothing is drawn.
+A test keeps the roof at the top of the box.
+
 ### Effects
 
 All effects read the telemetry and none writes to the simulation.

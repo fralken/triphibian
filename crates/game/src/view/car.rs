@@ -23,8 +23,22 @@ const WINDSCREEN: f32 = 0.32;
 const REAR_WINDOW: f32 = 0.22;
 /// Thickness of the roof, and how far its top edges are set in from the bottom ones at the
 /// sides, at the front and at the back, in metres.
-const ROOF: f32 = 0.07;
-const ROOF_EDGE: Vec3 = Vec3::new(0.07, 0.12, 0.09);
+const ROOF: f32 = 0.05;
+const ROOF_EDGE: Vec3 = Vec3::new(0.05, 0.08, 0.06);
+/// Height of the bottom of the glass of the cabin, a little inside the body, whose top is at
+/// 0.14 m.
+const GLASS_BASE: f32 = 0.13;
+/// Position along the car of the centre of the base of the glass.
+const CABIN_Z: f32 = 0.35;
+
+/// Heights of the cabin for a hull box `hull_top` high above its centre: the height and the
+/// centre of the glass, and the centre of the roof. The top of the roof is the top of the hull
+/// box, so that nothing is drawn above what the physics collides with: a car on its roof rests
+/// on the roof.
+fn cabin_heights(hull_top: f32) -> (f32, f32, f32) {
+    let glass = hull_top - ROOF - GLASS_BASE;
+    (glass, GLASS_BASE + glass / 2.0, hull_top - ROOF / 2.0)
+}
 
 #[derive(Resource)]
 struct Lights {
@@ -75,14 +89,15 @@ fn build(
     );
     // The glass of the cabin is flush with the sides of the body at the bottom and with the
     // roof at the top: the windscreen, the rear window and the side windows lean in between.
+    let (glass_height, glass_y, roof_y) = cabin_heights(half.y);
     let (roof_width, roof_length) = (width - 0.2, CABIN_LENGTH - WINDSCREEN - REAR_WINDOW);
     let cabin = shape::frustum(
         Vec2::new(width, CABIN_LENGTH),
         Vec2::new(roof_width, roof_length),
-        0.34,
+        glass_height,
         (WINDSCREEN - REAR_WINDOW) / 2.0,
     );
-    part(cabin, Vec3::new(0.0, 0.3, 0.35), &glass);
+    part(cabin, Vec3::new(0.0, glass_y, CABIN_Z), &glass);
     // The roof is crowned: its edges carry on the lean of the glass and round off over the
     // top, so that it is part of the cabin and not a plate laid on it.
     let roof = shape::frustum(
@@ -96,11 +111,7 @@ fn build(
     );
     part(
         roof,
-        Vec3::new(
-            0.0,
-            0.47 + ROOF / 2.0,
-            0.35 + (WINDSCREEN - REAR_WINDOW) / 2.0,
-        ),
+        Vec3::new(0.0, roof_y, CABIN_Z + (WINDSCREEN - REAR_WINDOW) / 2.0),
         &body,
     );
     for side in [-1.0, 1.0] {
@@ -165,5 +176,33 @@ fn switch_lights(
         } else {
             LinearRgba::BLACK
         };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use triphibian_sim::CarConfig;
+
+    use super::*;
+
+    /// A car on its roof rests on the hull box the physics collides with, so the roof must be
+    /// flush with the top of that box, and the glass must stand between the body and the roof.
+    #[test]
+    fn nothing_of_the_cabin_is_drawn_above_the_hull_box() {
+        let hull_top = CarConfig::standard().body.half_extents[1] as f32;
+        let (glass, glass_y, roof_y) = cabin_heights(hull_top);
+        assert!(
+            (roof_y + ROOF / 2.0 - hull_top).abs() < 1e-6,
+            "the roof ends at the top of the hull box"
+        );
+        assert!(
+            (glass_y + glass / 2.0 - (roof_y - ROOF / 2.0)).abs() < 1e-6,
+            "the roof starts where the glass ends"
+        );
+        assert!(
+            (glass_y - glass / 2.0 - GLASS_BASE).abs() < 1e-6,
+            "the glass starts at its base"
+        );
+        assert!(glass > 0.1, "there is room left for glass: {glass} m");
     }
 }
