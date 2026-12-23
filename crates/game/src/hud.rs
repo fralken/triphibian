@@ -298,7 +298,9 @@ fn toggle(
         arrows.0 = !arrows.0;
     }
     if keys.just_pressed(KeyCode::KeyH) {
-        help.toggle_visible_hidden();
+        // Not `toggle_visible_hidden`, which does nothing to a node that is `Inherited`, as
+        // every node is by default.
+        help.toggle_inherited_hidden();
     }
 }
 
@@ -353,4 +355,62 @@ fn arrows(show: Res<ShowArrows>, physics: Res<Physics>, origin: Res<Origin>, mut
         from + state.velocity.as_vec3() * METRES_PER_SPEED,
         VELOCITY,
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An app with the help and the legend, the arrows on, and no window.
+    fn app() -> App {
+        let mut app = App::new();
+        app.init_resource::<ButtonInput<KeyCode>>()
+            .insert_resource(ShowArrows(true))
+            .add_systems(Update, (toggle, legend));
+        // Nodes start as `Inherited`, which is the default of every node.
+        app.world_mut().spawn((Help, Visibility::Inherited));
+        app.world_mut().spawn((Legend, Visibility::Inherited));
+        app.update();
+        app
+    }
+
+    /// Presses and releases a key, with an update in between.
+    fn tap(app: &mut App, key: KeyCode) {
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(key);
+        app.update();
+        let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+        keys.release(key);
+        keys.clear();
+        app.update();
+    }
+
+    fn shown<T: Component>(app: &mut App) -> bool {
+        let mut query = app.world_mut().query_filtered::<&Visibility, With<T>>();
+        *query.single(app.world()).unwrap() != Visibility::Hidden
+    }
+
+    #[test]
+    fn h_hides_and_shows_the_help_and_nothing_else() {
+        let mut app = app();
+        assert!(shown::<Help>(&mut app) && shown::<Legend>(&mut app));
+        tap(&mut app, KeyCode::KeyH);
+        assert!(!shown::<Help>(&mut app), "the help is hidden");
+        assert!(shown::<Legend>(&mut app), "the legend of the arrows stays");
+        tap(&mut app, KeyCode::KeyH);
+        assert!(shown::<Help>(&mut app), "the help is back");
+    }
+
+    #[test]
+    fn f_hides_and_shows_the_arrows_with_their_legend_and_not_the_help() {
+        let mut app = app();
+        tap(&mut app, KeyCode::KeyF);
+        assert!(!shown::<Legend>(&mut app), "no arrows, no legend");
+        assert!(shown::<Help>(&mut app), "the help stays");
+        tap(&mut app, KeyCode::KeyH);
+        tap(&mut app, KeyCode::KeyF);
+        assert!(shown::<Legend>(&mut app), "the legend goes with the arrows");
+        assert!(!shown::<Help>(&mut app), "and not with the help");
+    }
 }
