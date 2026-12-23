@@ -152,10 +152,19 @@ fn wheels_stand_on_the_ground_the_world_describes() {
     assert!(widest < 0.03, "{widest}");
 }
 
-/// Ten kilometres at 200 km/h, high above the ground so that only the loading of the terrain under
-/// the hull is measured. A frame has 16 ms; the limit leaves room for a busy machine.
-#[test]
-fn ten_kilometres_of_terrain_load_without_stutters() {
+/// What a traverse of ten kilometres at 200 km/h costs, high above the ground so that only the
+/// loading of the terrain under the hull is measured.
+struct Traverse {
+    steps: u32,
+    /// Slowest step, in milliseconds.
+    worst: f64,
+    /// Average step, in milliseconds.
+    average: f64,
+    /// Most chunks loaded at any time.
+    most: usize,
+}
+
+fn traverse() -> Traverse {
     let world = EndlessWorld::new(42);
     let mut sim = Simulation::new(world);
     sim.set_gravity(DVec3::ZERO);
@@ -174,10 +183,35 @@ fn ten_kilometres_of_terrain_load_without_stutters() {
         steps += 1;
         most = most.max(sim.terrain_chunks());
     }
-    println!(
-        "10 km: {steps} steps, {:.3} ms on average, {worst:.2} ms at worst, at most {most} chunks",
-        total / f64::from(steps)
-    );
-    assert!(most <= 16, "old terrain is kept: {most}");
-    assert!(worst < 25.0, "a step took {worst} ms");
+    Traverse {
+        steps,
+        worst,
+        average: total / f64::from(steps),
+        most,
+    }
+}
+
+/// A frame has 16 ms; the limit leaves room for a busy machine.
+///
+/// The slowest of 43 000 steps is a poor thing to time: on a quiet machine it is 5 to 6 ms, but when
+/// another program takes the core during a step it reaches 15 to 30 ms whatever the code does. A
+/// slowdown of the code is there every time, a scheduling accident is not, so the traverse is
+/// repeated, up to three times, and the test fails only if none of them stays under the limit.
+#[test]
+fn ten_kilometres_of_terrain_load_without_stutters() {
+    const LIMIT: f64 = 25.0;
+    let mut worst = Vec::new();
+    for attempt in 1..=3 {
+        let run = traverse();
+        println!(
+            "10 km, attempt {attempt}: {} steps, {:.3} ms on average, {:.2} ms at worst, at most {} chunks",
+            run.steps, run.average, run.worst, run.most
+        );
+        assert!(run.most <= 16, "old terrain is kept: {}", run.most);
+        if run.worst < LIMIT {
+            return;
+        }
+        worst.push(run.worst);
+    }
+    panic!("the slowest step took more than {LIMIT} ms in every traverse: {worst:?}");
 }

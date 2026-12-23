@@ -121,6 +121,18 @@ impl Scenario {
         }
     }
 
+    /// How long the reference result of the scenario lasts, in seconds: long enough to show the
+    /// whole manoeuvre, and a whole number of quarters of a second.
+    pub fn reference_seconds(self) -> f64 {
+        match self {
+            Self::FreeFall => 8.0,
+            Self::Slope | Self::Ramp => 4.0,
+            Self::Tumble | Self::CarBrake | Self::CarSkid | Self::CarJump => 6.0,
+            Self::CarAccelerate | Self::CarTurn => 10.0,
+            Self::PlaneTakeoff | Self::PlaneGlide => 20.0,
+        }
+    }
+
     pub fn is_car(self) -> bool {
         matches!(
             self,

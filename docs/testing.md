@@ -1,0 +1,107 @@
+# Tests and reference results
+
+`scripts/check.sh` runs everything a change must pass: formatting, clippy with warnings as errors,
+and `cargo test --workspace`. This page says what the tests are for, and how to change them when
+the physics changes on purpose.
+
+## Where the tests are
+
+| Kind | Where | What it protects |
+|---|---|---|
+| Unit tests | next to the code, in `mod tests` | one function or model at a time |
+| Scenario tests | `crates/sim/tests/` | a vehicle on a world: a car climbs a ramp, a plane stalls near the speed the formula gives |
+| Comparison with Rapier | `crates/miniphysics/tests/` | our small core against Rapier, on boxes |
+| Reference results | `crates/lab/tests/reference.rs` | the whole behaviour of every `lab` scenario, so that nothing moves by accident |
+| Timing tests | `a_car_step_is_cheap`, `a_plane_step_is_cheap`, `ten_kilometres_of_terrain_load_without_stutters` | the budgets below that the frame depends on |
+| Benchmarks | `crates/*/benches/`, run by `cargo bench` | what the budgets are measured with |
+
+## Reference results
+
+The `lab` has a scenario for every situation the vehicles have been tuned on (free fall, slope,
+tumble, ramp, four of the car, take-off and glide of the plane). `crates/lab/reference/` keeps one
+CSV for each scenario and engine that can run it, 14 in all, recorded with the standard car and
+plane.
+
+`cargo test -p triphibian-lab --test reference` runs every scenario again and compares it with its
+file, column by column. A value may differ by `1e-6` plus `1e-6` of the reference value. That is
+far below what a change to a tuning constant causes (a friction coefficient changed by 0.01 moves a
+box by millimetres within a second), and above the last digits that another compiler or processor
+might change. The failure names the scenario, the time, the column and both values.
+
+Each file lasts as long as its manoeuvre does (`Scenario::reference_seconds`) and keeps one sample
+in 60, which is a quarter of a second. Values are written in full, so a run on the same binary and
+machine gives the same bits: a test checks this on three scenarios.
+
+### When the result changes on purpose
+
+A change to a tyre, a wing, the suspension or the solver will fail this test, and that is its job.
+Decide whether the new behaviour is the one meant, then:
+
+```sh
+TRIPHIBIAN_UPDATE_REFERENCE=1 cargo test -p triphibian-lab --test reference
+git diff crates/lab/reference
+```
+
+Read the difference before committing it: the files are the record of what the vehicles did. A new
+scenario or engine gets its file the same way, and a file with no scenario fails a test.
+
+The files are in `.gitignore`'s exception list because CSV output of the `lab` is otherwise
+ignored.
+
+### Limits
+
+The references were made on one machine. The physics has not been run on another platform, so
+whether the tolerance is enough there is not known; if it is not, regenerate the files there and
+look at how far they move before widening it.
+
+## Benchmarks and budgets
+
+`cargo bench -p triphibian-sim` and `cargo bench -p triphibian-environment` measure, with
+`criterion`, what the game spends its time on. `scripts/check.sh` also runs each benchmark once in
+test mode (`cargo test --workspace --benches`), so that they keep compiling and running; that
+measures nothing.
+
+Measured on an Intel i9-8950HK laptop, release profile, seed 42, with the machine doing other
+things. The spread of one run is wide (the interval of the finest tile below was 30 to 38 ms), so a
+difference under about a third is noise on this machine.
+
+| What | Measured | Budget | Guard |
+|---|---|---|---|
+| One physics step, car, terrain colliders included | 45 µs | 1 ms | `a_car_step_is_cheap` fails above the budget |
+| One physics step, plane, the same | 63 µs | 1 ms | `a_plane_step_is_cheap` |
+| Slowest step while crossing new ground (10 km at 200 km/h) | 5 to 6 ms on a quiet machine | 25 ms | `ten_kilometres_of_terrain_load_without_stutters` |
+| Height of the world at one point | 1.9 µs | 4 µs | by hand |
+| One finest tile (129 by 129 points: heights, normals, materials) | 34 ms | 70 ms | by hand |
+| One coarse tile (65 by 65 points) | 8 ms | 16 ms | by hand |
+
+**Where the budgets come from.** The physics runs four steps of 1/240 s in each frame of a 60 Hz
+game, so one step must stay well under 1 ms to leave most of the frame to drawing: that is the
+1 ms of the plan, and the measure is about twenty times below it. A single step in the loading of
+terrain must not take a frame, hence the 25 ms of the stutter test, which allows for a busy
+machine. Tiles are built on background threads and never take frame time, so their budgets are not
+derived from the frame: they are twice the measure, a guard against a slowdown of the noise or of
+the generator and nothing more. Redo the measure, and say so here, when the machine or the
+generator changes.
+
+The benchmarks give the time of a second of simulation (240 steps), so divide by 240 for a step.
+They start from rest on the home airstrip, with the first terrain loaded; the car has full
+throttle and the plane flies at 45 m/s, 300 m up. Only the mean is measured. The slowest step is
+what a player feels, and the stutter test is what watches it.
+
+To see what a change does, on one machine:
+
+```sh
+cargo bench -p triphibian-sim -- --save-baseline before
+# change the code
+cargo bench -p triphibian-sim -- --baseline before
+```
+
+### Timing tests and noise
+
+A timing test fails when the machine is busy, not only when the code is slow. The two step tests
+average over 2400 steps with a limit twenty times above the measure, which noise cannot reach. The
+stutter test looks at the slowest of 43 000 steps, which a program taking the core for a moment can
+make ten times worse than usual, so it repeats the traverse up to three times and fails only if none
+stays under the limit: a slowdown of the code shows every time, an accident of scheduling does not.
+When adding a timing test, average over many steps, or repeat it in the same way.
+

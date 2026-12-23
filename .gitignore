@@ -1,2 +1,4 @@
 /target
 *.csv
+# Reference results of the lab scenarios are kept: see docs/testing.md.
+!/crates/lab/reference/*.csv
