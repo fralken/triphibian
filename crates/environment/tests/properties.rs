@@ -4,9 +4,11 @@
 //! everywhere. A failing input is shrunk and kept in `proptest-regressions/` or next to this file:
 //! keep it with the fix. See `docs/testing.md`.
 
+use glam::DVec3;
 use proptest::prelude::*;
 use triphibian_environment::{
-    COARSE_CELLS, EndlessWorld, Environment, LEVELS, SEA_LEVEL, Tile, TileKey,
+    AIR_DENSITY, COARSE_CELLS, EndlessWorld, Environment, LEVELS, Medium, SEA_LEVEL, Tile, TileKey,
+    WATER_DENSITY,
 };
 
 /// Positions near the origin, where the signs of the coordinates change, and far from it.
@@ -58,6 +60,29 @@ proptest! {
         prop_assert_eq!(wet.is_some(), world.height(x, z) < SEA_LEVEL);
         if let Some(level) = wet {
             prop_assert_eq!(level, SEA_LEVEL);
+        }
+    }
+
+    /// A point is in water exactly when it is under the level of the sea over a place with water,
+    /// in air above it, and in air over the land at any height: under the ground there is nothing
+    /// to ask about, and the answer for it is air.
+    #[test]
+    fn a_point_is_in_water_exactly_under_the_sea_over_water(
+        seed in any::<u64>(),
+        x in place(),
+        z in place(),
+        y in -60.0..60.0_f64,
+    ) {
+        let world = EndlessWorld::new(seed);
+        let fluid = world.fluid(DVec3::new(x, y, z), 0.0);
+        let in_water = y < SEA_LEVEL && world.height(x, z) < SEA_LEVEL;
+        if in_water {
+            prop_assert_eq!(fluid.medium, Medium::Water);
+            prop_assert_eq!(fluid.density, WATER_DENSITY);
+            prop_assert_eq!(fluid.flow, DVec3::ZERO);
+        } else {
+            prop_assert_eq!(fluid.medium, Medium::Air);
+            prop_assert_eq!(fluid.density, AIR_DENSITY);
         }
     }
 }

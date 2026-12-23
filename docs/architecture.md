@@ -40,7 +40,7 @@ pub trait Environment {
     fn height(&self, x: f64, z: f64) -> f64;
     fn surface(&self, x: f64, z: f64) -> Surface; // friction, kind
     fn water_level(&self, x: f64, z: f64, time: f64) -> Option<f64>;
-    fn fluid(&self, point: DVec3, time: f64) -> Fluid; // density, flow (wind, current)
+    fn fluid(&self, point: DVec3, time: f64) -> Fluid; // medium, density, flow (wind, current)
 }
 
 // triphibian-sim: what a vehicle can touch, and what it can push.
@@ -56,8 +56,32 @@ pub trait Body {
     // Points that move over the hull, such as the contact patch of a wheel.
     fn velocity_at(&self, point: DVec3) -> DVec3;
     fn apply_force_at(&mut self, point: DVec3, force: DVec3);
+    // How the hull answers a push: 1/m plus the arm's share, along a unit direction.
+    fn response(&self, point: DVec3, direction: DVec3) -> f64;
 }
 ```
+
+**Water.** `water_level(x, z, t)` is the height of the surface of the water over (x, z), or `None`
+where there is none. Near a shore the level may be below the ground there: the depth of a point is
+the level minus its height, and a point is in water only if that is positive and the ground is
+below it. `fluid` returns water (`Medium::Water`, the density of sea water, no current yet) for a
+point in water and air, with the wind, for any other, and a point above the sea is answered without
+looking at the ground. Models made for air (`Drag`, the air `Propeller`) do nothing in water; the
+drag of a hull in water and a water propeller are for the water models. A `Foil` works in either:
+over the surface it takes the density of air and under it that of water, and where the surface cuts
+the strip, the mean of the two weighted by the share of the span that is wet, so the force does not
+jump by a factor of a thousand as a strip goes through.
+
+**Stiff forces.** Water is about 800 times denser than air, and a lifting strip then pushes back
+harder than a 240 Hz step can follow: the velocity at its mount would swing past zero by more each
+step, until it blew up (a wing tip in water reached the angular speed limit of Rapier within a
+fraction of a second). `Body::response` gives the inverse effective mass at the mount, and a
+strip limits its force to a fifth of what would stop the motion at its mount in one step. That
+share is small so that all nine strips of the plane can reach it at once without overshooting
+together. In air no strip comes near the limit, and the limit changes nothing there; the reference
+results are unchanged. Asking where the water is at the two ends of each strip costs about 16 µs a
+step for the plane over the generated world (45 to 61 µs, in one run on a loaded machine). A model with a force of the same kind and more mounts should use the same
+rule or a smaller share.
 
 `GroundHit` holds the distance, point, normal, surface, velocity of the surface and, if the thing
 hit is a vehicle, its identifier, so that the opposite force can be applied to it. `Ground` is answered by

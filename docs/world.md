@@ -73,9 +73,11 @@ ground within 120 m is shaped to meet it.
 ## Sea
 
 The sea is at height 0 everywhere, and coasts and seabed are part of the world from the start, so
-that worlds will not change when boats arrive. Until then the water is a flat sheet: a car that
-goes into it is put back on land, turned round, where it was a couple of seconds before, and an
-aircraft that goes into it starts again from where it began. A car put
+that worlds will not change when boats arrive. `water_level` is the level over a place where the
+ground is below it, and `fluid` is water at a point under that level over such a place and air
+anywhere else (see [architecture.md](architecture.md#the-three-interfaces)). Nothing floats yet: a
+car that goes into the water is put back on land, turned round, where it was a couple of seconds
+before, and an aircraft that goes into it starts again from where it began. A car put
 back on its wheels (or, should it ever happen, one that has fallen through the ground) is tilted to
 follow the ground under its four wheels.
 
@@ -192,7 +194,7 @@ On slower graphics cards `--msaa 1` helps; shadows and anti-aliasing are what co
 
 - No erosion, rivers or lakes: the land is a sum of noises.
 - No roads, vegetation or buildings.
-- The sea has no waves and nothing floats.
+- The sea has no waves and nothing floats. Under the surface the water has no current.
 - The wind is a breeze with gusts, off by default; it has no thermals, turbulence behind hills or
   shear.
 - A collider chunk has one friction value for contacts of the hull. Wheels ask for the material

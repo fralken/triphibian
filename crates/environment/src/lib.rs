@@ -21,6 +21,9 @@ pub use tile::{
 /// Density of air at sea level, in kg/m³.
 pub const AIR_DENSITY: f64 = 1.225;
 
+/// Density of sea water, in kg/m³.
+pub const WATER_DENSITY: f64 = 1025.0;
+
 /// The world seen by the simulation and by the terrain drawing.
 ///
 /// Coordinates are in metres, with Y up. Every method must be a pure function of its arguments,
@@ -89,9 +92,21 @@ pub enum SurfaceKind {
     Metal,
 }
 
+/// What a point is in: models that are made for air or for water ask this, and the others use
+/// the density.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Medium {
+    /// Air, above the water and over the land.
+    Air,
+    /// Water, below its surface.
+    Water,
+}
+
 /// The fluid around a point.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Fluid {
+    /// Air or water.
+    pub medium: Medium,
     /// Density in kg/m³.
     pub density: f64,
     /// Velocity of the fluid (wind or current) in m/s.
@@ -100,8 +115,26 @@ pub struct Fluid {
 
 impl Fluid {
     /// Air at sea level with no wind.
-    pub const STILL_AIR: Self = Self {
-        density: AIR_DENSITY,
-        flow: DVec3::ZERO,
-    };
+    pub const STILL_AIR: Self = Self::air(DVec3::ZERO);
+
+    /// Water with no current.
+    pub const STILL_WATER: Self = Self::water(DVec3::ZERO);
+
+    /// Air at sea level moving at `flow`.
+    pub const fn air(flow: DVec3) -> Self {
+        Self {
+            medium: Medium::Air,
+            density: AIR_DENSITY,
+            flow,
+        }
+    }
+
+    /// Water moving at `flow`.
+    pub const fn water(flow: DVec3) -> Self {
+        Self {
+            medium: Medium::Water,
+            density: WATER_DENSITY,
+            flow,
+        }
+    }
 }

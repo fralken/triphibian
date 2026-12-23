@@ -1,7 +1,7 @@
 //! How force models measure and push the hull that carries them.
 
 use glam::{DQuat, DVec3};
-use rapier3d_f64::prelude::RigidBody;
+use rapier3d_f64::prelude::{AngularInertia, RigidBody};
 
 /// A point of a hull where a force model measures and pushes. Created by [`Body::attach`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,6 +34,13 @@ pub trait Body {
 
     /// Adds a force at a world point that moves relative to the hull, such as a contact patch.
     fn apply_force_at(&mut self, point: DVec3, force: DVec3);
+
+    /// How much the velocity of the hull material at a world point changes along the unit vector
+    /// `direction`, in m/s, for each newton second pushed there along it: the inverse of the mass
+    /// the hull seems to have to that push, with its spin included, in 1/kg. A force that grows
+    /// with the velocity it acts on (drag, lift) is stable under explicit integration only while
+    /// its stiffness times the step times this stays below 2.
+    fn response(&self, point: DVec3, direction: DVec3) -> f64;
 }
 
 /// [`Body`] for a rigid hull.
@@ -49,6 +56,8 @@ pub(crate) struct RigidMounts {
     centre_of_mass: DVec3,
     linear_velocity: DVec3,
     angular_velocity: DVec3,
+    inverse_mass: DVec3,
+    inverse_inertia: AngularInertia,
     force: DVec3,
     torque: DVec3,
 }
@@ -61,6 +70,9 @@ impl RigidMounts {
         self.centre_of_mass = body.center_of_mass();
         self.linear_velocity = body.linvel();
         self.angular_velocity = body.angvel();
+        let properties = body.mass_properties();
+        self.inverse_mass = properties.effective_inv_mass;
+        self.inverse_inertia = properties.effective_world_inv_inertia;
         self.force = DVec3::ZERO;
         self.torque = DVec3::ZERO;
     }
@@ -105,5 +117,10 @@ impl Body for RigidMounts {
     fn apply_force_at(&mut self, point: DVec3, force: DVec3) {
         self.force += force;
         self.torque += (point - self.centre_of_mass).cross(force);
+    }
+
+    fn response(&self, point: DVec3, direction: DVec3) -> f64 {
+        let arm = (point - self.centre_of_mass).cross(direction);
+        (direction * direction).dot(self.inverse_mass) + (self.inverse_inertia * arm).dot(arm)
     }
 }

@@ -104,15 +104,25 @@ impl Environment for Medium {
     }
 
     fn fluid(&self, _point: DVec3, _time: f64) -> Fluid {
+        // Dense or not, it is a fluid to be crossed in the air: there is no water level here.
         Fluid {
+            medium: triphibian_sim::Medium::Air,
             density: self.density,
             flow: self.flow,
         }
     }
 }
 
-/// The force of one strip, as the first step of a hull moving at `velocity` sees it.
-fn push(section: Section, incidence: f64, density: f64, flow: DVec3, velocity: DVec3) -> DVec3 {
+/// The force of one strip on a hull of `mass` kg, as the first step of a hull moving at
+/// `velocity` sees it.
+fn push_on(
+    mass: f64,
+    section: Section,
+    incidence: f64,
+    density: f64,
+    flow: DVec3,
+    velocity: DVec3,
+) -> DVec3 {
     let mut sim = Simulation::new(Medium { density, flow });
     let strip = FoilSpec {
         position: DVec3::ZERO,
@@ -123,12 +133,17 @@ fn push(section: Section, incidence: f64, density: f64, flow: DVec3, velocity: D
         section,
         control: None,
     };
-    let mut spec = VehicleSpec::cuboid(DVec3::splat(0.5), 100.0);
+    let mut spec = VehicleSpec::cuboid(DVec3::splat(0.5), mass);
     spec.velocity = velocity;
     spec.models = vec![Box::new(Foil::new(strip))];
     let body = sim.spawn(spec);
     sim.step();
     sim.telemetry(body).foils[0].force
+}
+
+/// The same on a hull so heavy that the strip is never held back: the aerodynamic law itself.
+fn push(section: Section, incidence: f64, density: f64, flow: DVec3, velocity: DVec3) -> DVec3 {
+    push_on(1.0e7, section, incidence, density, flow, velocity)
 }
 
 /// Whether two forces are the same to a part in a million of their size.
@@ -156,6 +171,23 @@ proptest! {
         let faster = push(section, incidence, density, DVec3::ZERO, heading(2.0 * speed, tilt));
         prop_assert!(same(denser, base * 2.0), "{denser} against {}", base * 2.0);
         prop_assert!(same(faster, base * 4.0), "{faster} against {}", base * 4.0);
+    }
+
+    /// On a light hull in dense water the strip is held back: in one step its force changes the
+    /// velocity of the hull by much less than the speed of the flow, so that it cannot push the
+    /// hull past standstill, whatever the density.
+    #[test]
+    fn a_strip_in_a_dense_fluid_cannot_overshoot_in_one_step(
+        section in section(),
+        incidence in -0.1..0.1_f64,
+        density in 1.0..5000.0_f64,
+        mass in 20.0..2000.0_f64,
+        speed in 3.0..100.0_f64,
+        tilt in -0.5..0.5_f64,
+    ) {
+        let force = push_on(mass, section, incidence, density, DVec3::ZERO, heading(speed, tilt));
+        let change = force.length() * STEP / mass;
+        prop_assert!(change <= 0.5 * speed, "{change} m/s of {speed} m/s in one step");
     }
 
     #[test]

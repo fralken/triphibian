@@ -6,7 +6,7 @@ use glam::DVec3;
 use serde::Deserialize;
 use triphibian_environment::AIR_DENSITY;
 
-use crate::{Body, EngineTelemetry, ForceModel, MountId, Step};
+use crate::{Body, EngineTelemetry, ForceModel, Medium, MountId, Step};
 
 /// How fast the engine speed changes, in revolutions per minute per second.
 const SPOOL: f64 = 2500.0;
@@ -84,7 +84,12 @@ impl ForceModel for Propeller {
             * ahead
             * ahead.abs()
             * (1.0 - throttle).clamp(0.0, 1.0).powi(2);
-        let thrust = c.thrust(throttle, ahead) * thickness - windmill;
+        // A propeller made for air does nothing in water; the engine goes on turning.
+        let thrust = if fluid.medium == Medium::Air {
+            c.thrust(throttle, ahead) * thickness - windmill
+        } else {
+            0.0
+        };
         step.body.apply_force(mount, nose * thrust);
 
         // The revs follow the throttle, and the air turns the propeller a little.

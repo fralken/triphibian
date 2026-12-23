@@ -9,7 +9,7 @@ use std::f64::consts::PI;
 use glam::DVec3;
 use serde::Deserialize;
 
-use crate::{Body, Controls, FoilTelemetry, ForceModel, MountId, Step};
+use crate::{Body, Controls, Fluid, FoilTelemetry, ForceModel, Medium, MountId, Step};
 
 /// Which pilot input moves part of a strip.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -117,6 +117,16 @@ impl FoilSpec {
     }
 }
 
+/// The share of the velocity that would stop a mount, in a step, that one strip may take away.
+///
+/// A strip in a dense fluid pushes back in proportion to the velocity of the water on it, and
+/// with the stiffness of water that is more than the step can follow: the velocity at the strip
+/// would swing past zero by more each step. A strip is therefore held to this share of what stops
+/// the motion in one step. The share is small so that all the strips of a vehicle, nine on the
+/// plane, can saturate at once and still not overshoot together. In air no strip comes near it,
+/// so the limit changes nothing there.
+const STOPPING_SHARE: f64 = 0.2;
+
 /// A strip as a [`ForceModel`]. It works in whatever fluid surrounds it.
 pub struct Foil {
     spec: FoilSpec,
@@ -141,6 +151,83 @@ impl Foil {
     }
 }
 
+/// The share of a strip, from 0 to 1, that is under the water, given how deep its two ends are
+/// (positive under the surface, negative above it, minus infinity where there is no water): the
+/// surface is taken to be flat between them.
+fn wet_share(depth_a: f64, depth_b: f64) -> f64 {
+    if depth_a >= 0.0 && depth_b >= 0.0 {
+        1.0
+    } else if depth_a <= 0.0 && depth_b <= 0.0 {
+        0.0
+    } else {
+        // One end under and one over: the surface cuts the strip where the depth is zero.
+        let under = depth_a.max(depth_b);
+        let over = depth_a.min(depth_b);
+        under / (under - over)
+    }
+}
+
+impl Foil {
+    /// The fluid the strip works in: where it crosses the surface of the water, air and water in
+    /// the shares in which the strip is under and over, so that the density does not jump by a
+    /// factor of a thousand when the strip goes through.
+    fn fluid(&self, step: &Step<'_>, centre: DVec3, tips: [DVec3; 2]) -> Fluid {
+        let here = step.environment.fluid(centre, step.time);
+        let depth = |tip: DVec3| {
+            step.environment
+                .water_level(tip.x, tip.z, step.time)
+                .map_or(f64::NEG_INFINITY, |level| level - tip.y)
+        };
+        let wet = wet_share(depth(tips[0]), depth(tips[1]));
+        if wet == 0.0 && here.medium == Medium::Air {
+            return here;
+        }
+        // The air part has the wind of the air where the strip is, if it is in air.
+        let dry = if here.medium == Medium::Air {
+            here
+        } else {
+            Fluid::STILL_AIR
+        };
+        if wet == 0.0 {
+            return dry;
+        }
+        // The water part is what the world has just under the surface below the strip.
+        let water = match step.environment.water_level(centre.x, centre.z, step.time) {
+            Some(level) => step
+                .environment
+                .fluid(DVec3::new(centre.x, level - 0.01, centre.z), step.time),
+            None => Fluid::STILL_WATER,
+        };
+        Fluid {
+            medium: if wet >= 0.5 {
+                Medium::Water
+            } else {
+                Medium::Air
+            },
+            density: dry.density + wet * (water.density - dry.density),
+            flow: dry.flow + wet * (water.flow - dry.flow),
+        }
+    }
+
+    /// The factor, 1 or less, that keeps the force from overshooting: with the stiffness of the
+    /// strip (how much force each m/s of flow across it adds, at most) and the response of the
+    /// hull at the strip, the force may remove at most [`STOPPING_SHARE`] of the velocity that
+    /// would stop the mount within a step.
+    fn limit(&self, step: &Step<'_>, point: DVec3, force: DVec3, density: f64, speed: f64) -> f64 {
+        let size = force.length();
+        if size == 0.0 {
+            return 1.0;
+        }
+        // The lift grows by half the density, the area, the speed and the slope of the lift
+        // curve for each m/s across the flow; a plate across the flow, by twice the same without
+        // the slope.
+        let stiffness =
+            density * self.spec.area() * speed * (self.spec.section.lift_slope() / 2.0).max(2.0);
+        let overshoot = stiffness * step.dt * step.body.response(point, force / size);
+        (STOPPING_SHARE / overshoot).min(1.0)
+    }
+}
+
 impl ForceModel for Foil {
     fn attach(&mut self, body: &mut dyn Body) {
         self.mount = Some(body.attach(self.spec.position));
@@ -149,14 +236,15 @@ impl ForceModel for Foil {
     fn apply(&mut self, step: &mut Step<'_>) {
         let mount = self.mount.expect("attached at spawn");
         let state = step.body.mount(mount);
-        let fluid = step.environment.fluid(state.position, step.time);
+        let half = state.rotation * (self.across * (self.spec.span / 2.0));
+        let tips = [state.position - half, state.position + half];
+        let fluid = self.fluid(step, state.position, tips);
         // The flow as the strip meets it, without what runs along its span.
         let flow = state.rotation.inverse() * (state.velocity - fluid.flow);
         let flow = flow - self.across * flow.dot(self.across);
         let speed_squared = flow.length_squared();
-        let half = state.rotation * (self.across * (self.spec.span / 2.0));
         let mut telemetry = FoilTelemetry {
-            tips: [state.position - half, state.position + half],
+            tips,
             force: DVec3::ZERO,
             lift: 0.0,
             angle_of_attack: 0.0,
@@ -174,10 +262,18 @@ impl ForceModel for Foil {
             // Lift is at right angles to the flow, drag along it.
             let local = self.across.cross(direction) * lift - direction * drag;
             let force = state.rotation * (local * pressure);
+            let scale = self.limit(
+                step,
+                state.position,
+                force,
+                fluid.density,
+                speed_squared.sqrt(),
+            );
+            let force = force * scale;
             step.body.apply_force(mount, force);
 
             telemetry.force = force;
-            telemetry.lift = lift * pressure;
+            telemetry.lift = lift * pressure * scale;
             telemetry.angle_of_attack = alpha;
             telemetry.stalled = self.spec.section.stalled(alpha);
         }
@@ -218,6 +314,34 @@ mod tests {
         for k in -1800..1800 {
             let (a, b) = (f64::from(k) / 10.0, f64::from(k + 1) / 10.0);
             assert!((lift(b) - lift(a)).abs() < 0.05, "a step at {a} degrees");
+        }
+    }
+
+    #[test]
+    fn the_wet_share_of_a_strip_follows_how_deep_its_ends_are() {
+        let inf = f64::INFINITY;
+        assert_eq!(wet_share(0.3, 0.1), 1.0, "both ends under");
+        assert_eq!(wet_share(-0.3, -0.1), 0.0, "both ends over");
+        assert_eq!(wet_share(-inf, -inf), 0.0, "no water at all");
+        assert!(
+            (wet_share(0.25, -0.25) - 0.5).abs() < 1e-12,
+            "cut in the middle"
+        );
+        assert!(
+            (wet_share(-0.1, 0.3) - 0.75).abs() < 1e-12,
+            "a quarter is over"
+        );
+        assert!(wet_share(0.2, -inf) < 1e-9, "over land at the other end");
+        // It grows without a jump as a strip goes down through the surface.
+        let share = |height: f64| wet_share(0.3 - height, -0.3 - height);
+        let mut last = share(1.0);
+        for k in 0..200 {
+            let now = share(1.0 - f64::from(k) * 0.01);
+            assert!(
+                (0.0..=1.0).contains(&now) && now >= last && now - last < 0.1,
+                "{now} {last}"
+            );
+            last = now;
         }
     }
 

@@ -5,8 +5,9 @@
 use std::time::Instant;
 
 use triphibian_sim::{
-    AIR_DENSITY, Controls, DQuat, DVec3, Environment, Fluid, Foil, FoilSpec, GRAVITY, PlaneConfig,
-    PlaneWorld, STEP, Section, Simulation, Surface, SurfaceKind, VehicleId, VehicleSpec,
+    AIR_DENSITY, Controls, DQuat, DVec3, Drag, Environment, Fluid, Foil, FoilSpec, GRAVITY, Medium,
+    PlaneConfig, PlaneWorld, STEP, Section, Simulation, Surface, SurfaceKind, VehicleId,
+    VehicleSpec,
 };
 
 fn asphalt() -> Surface {
@@ -376,6 +377,15 @@ fn each_control_turns_the_plane_its_own_way() {
     );
 }
 
+/// Water for a density of 100 kg/m³ or more, air for less.
+fn medium_of(density: f64) -> Medium {
+    if density >= 100.0 {
+        Medium::Water
+    } else {
+        Medium::Air
+    }
+}
+
 /// A world that is nothing but still water.
 struct Sea(f64);
 
@@ -394,6 +404,7 @@ impl Environment for Sea {
 
     fn fluid(&self, _point: DVec3, _time: f64) -> Fluid {
         Fluid {
+            medium: medium_of(self.0),
             density: self.0,
             flow: DVec3::ZERO,
         }
@@ -427,6 +438,158 @@ fn a_strip_pushes_as_much_harder_as_its_fluid_is_denser() {
     };
     let ratio = push(1000.0) / push(AIR_DENSITY);
     assert!((ratio - 1000.0 / AIR_DENSITY).abs() < 1.0, "{ratio}");
+}
+
+/// Water below the level 0 and air above it, as the world will be once vehicles can enter the
+/// water. There is no ground to hit.
+struct Pond;
+
+impl Environment for Pond {
+    fn height(&self, _x: f64, _z: f64) -> f64 {
+        -10_000.0
+    }
+
+    fn surface(&self, _x: f64, _z: f64) -> Surface {
+        asphalt()
+    }
+
+    fn water_level(&self, _x: f64, _z: f64, _time: f64) -> Option<f64> {
+        Some(0.0)
+    }
+
+    fn fluid(&self, point: DVec3, _time: f64) -> Fluid {
+        let density = if point.y < 0.0 { 1000.0 } else { AIR_DENSITY };
+        Fluid {
+            medium: medium_of(density),
+            density,
+            flow: DVec3::ZERO,
+        }
+    }
+}
+
+/// The force of one strip of 1 m by 0.5 m on a very heavy hull in `world`, with its centre at
+/// `height` above the level 0 and rolled by `roll` radians about the direction it moves in, so
+/// that its two ends are `0.5 sin(roll)` above and below the centre. The hull is heavy so that no
+/// limit holds the strip back.
+fn push_at(world: impl Environment + 'static, height: f64, roll: f64) -> f64 {
+    let mut sim = Simulation::new(world);
+    let strip = FoilSpec {
+        position: DVec3::ZERO,
+        normal: DVec3::Y,
+        span: 1.0,
+        chord: 0.5,
+        incidence: 0.1,
+        section: Section {
+            zero_lift: 0.0,
+            stall: 0.3,
+            drag: 0.01,
+            aspect: 4.0,
+        },
+        control: None,
+    };
+    let mut spec = VehicleSpec::cuboid(DVec3::splat(0.5), 1.0e7);
+    spec.position = DVec3::new(0.0, height, 0.0);
+    spec.rotation = DQuat::from_rotation_z(roll);
+    spec.velocity = DVec3::new(0.0, 0.0, -3.0);
+    spec.models = vec![Box::new(Foil::new(strip))];
+    let body = sim.spawn(spec);
+    sim.step();
+    sim.telemetry(body).foils[0].force.length()
+}
+
+#[test]
+fn a_strip_half_under_the_water_pushes_with_the_mean_of_air_and_water() {
+    let air = push_at(Sea(AIR_DENSITY), 0.0, 0.0);
+    let water = push_at(Sea(1000.0), 0.0, 0.0);
+    // The ends 0.25 m above and 0.25 m below the surface: half of the strip is wet.
+    let half = push_at(Pond, 0.0, 30.0_f64.to_radians());
+    let wanted = (air + water) / 2.0;
+    println!("air {air:.2} N, water {water:.1} N, half wet {half:.1} N, mean {wanted:.1} N");
+    assert!(
+        (half - wanted).abs() < 1e-3 * wanted,
+        "{half} against {wanted}"
+    );
+    // A quarter wet: the lower end 0.15 m under and the other 0.45 m over, with the centre 0.15 m
+    // above the surface.
+    let quarter = push_at(Pond, 0.15, 0.6_f64.asin());
+    let wanted = air + 0.25 * (water - air);
+    assert!(
+        (quarter - wanted).abs() < 1e-3 * wanted,
+        "{quarter} against {wanted}"
+    );
+    // Wholly over the water it is air, wholly under it water.
+    let over = push_at(Pond, 1.0, 0.0);
+    assert!((over - air).abs() < 1e-3 * air, "{over} against {air}");
+    let under = push_at(Pond, -1.0, 0.0);
+    assert!(
+        (under - water).abs() < 1e-3 * water,
+        "{under} against {water}"
+    );
+}
+
+/// The plane flying towards -z at `speed`, rolled by `bank` degrees with the right wing low, with
+/// its centre `height` metres above the water, and the controls left alone; the largest turning
+/// rate seen over `seconds`, in rad/s, and whether everything stayed finite.
+fn dip_a_wing(speed: f64, bank: f64, height: f64, seconds: f64) -> (f64, bool) {
+    let mut sim = Simulation::new(Pond);
+    let rolled = DQuat::from_rotation_z(-bank.to_radians());
+    let mut spec = PlaneConfig::standard().vehicle(DVec3::new(0.0, height, 0.0), rolled);
+    spec.position.y = height;
+    spec.velocity = DVec3::new(0.0, 0.0, -speed);
+    let plane = sim.spawn(spec);
+    let mut worst: f64 = 0.0;
+    for _ in 0..(seconds / STEP).round() as usize {
+        sim.step();
+        let state = sim.state(plane);
+        let rate = state.angular_velocity.length();
+        if !rate.is_finite() || !state.velocity.is_finite() || !state.position.is_finite() {
+            return (f64::INFINITY, false);
+        }
+        worst = worst.max(rate);
+    }
+    (worst, true)
+}
+
+#[test]
+fn a_wing_tip_in_water_keeps_the_turning_rate_finite() {
+    // Rolled 20 degrees with the centre 1 m up, the right tip is about 0.9 m under the water and
+    // the middle strip of that wing just in it.
+    let (worst, finite) = dip_a_wing(40.0, 20.0, 1.0, 2.0);
+    println!(
+        "wing tip 0.9 m under water at 40 m/s: largest turning rate {worst:.2} rad/s, finite {finite}"
+    );
+    assert!(finite, "the state stopped being a number");
+    assert!(worst < 10.0, "the turning rate reached {worst} rad/s");
+}
+
+#[test]
+fn the_propeller_and_the_drag_of_the_hull_act_only_in_air() {
+    // The thrust of the propeller at full throttle, in a world that is all `density`.
+    let thrust = |density: f64| {
+        let mut sim = Simulation::new(Sea(density));
+        let plane = sim.spawn(PlaneConfig::standard().vehicle(DVec3::ZERO, DQuat::IDENTITY));
+        let full = Controls {
+            throttle: 1.0,
+            ..Controls::default()
+        };
+        drive(&mut sim, plane, full, 0.05);
+        sim.telemetry(plane).engines[0].thrust
+    };
+    let in_air = thrust(AIR_DENSITY);
+    assert!(in_air > 500.0, "the propeller pushes in air: {in_air} N");
+    assert_eq!(thrust(1025.0), 0.0, "and not in water");
+    // The drag of a hull, in the direction it moves in.
+    let slowed = |density: f64| {
+        let mut sim = Simulation::new(Sea(density));
+        let mut spec = VehicleSpec::cuboid(DVec3::splat(0.5), 10.0);
+        spec.velocity = DVec3::new(0.0, 0.0, -30.0);
+        spec.models = vec![Box::new(Drag::new(1.0, DVec3::ZERO))];
+        let body = sim.spawn(spec);
+        sim.step();
+        30.0 + sim.state(body).velocity.z
+    };
+    assert!(slowed(AIR_DENSITY) > 0.1, "air slows the hull");
+    assert_eq!(slowed(1025.0), 0.0, "water, for these models, does not");
 }
 
 #[test]

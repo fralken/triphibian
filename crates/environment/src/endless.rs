@@ -5,7 +5,7 @@ use glam::DVec3;
 
 use crate::noise::{fbm, gradient, hash, mix, ridged, unit};
 use crate::wind::Wind;
-use crate::{AIR_DENSITY, Environment, Fluid, Surface, SurfaceKind};
+use crate::{Environment, Fluid, Surface, SurfaceKind};
 
 /// Raised whenever a change to the generator changes the world a seed gives.
 pub const GENERATOR_VERSION: u32 = 1;
@@ -385,10 +385,13 @@ impl Environment for EndlessWorld {
     }
 
     fn fluid(&self, point: DVec3, time: f64) -> Fluid {
-        Fluid {
-            density: AIR_DENSITY,
-            flow: self.wind.at(point, time),
+        // Only a point under the level of the sea can be in water, so a query made in the air
+        // never reaches the ground.
+        if point.y < SEA_LEVEL && self.height(point.x, point.z) < SEA_LEVEL {
+            // There are no currents yet.
+            return Fluid::STILL_WATER;
         }
+        Fluid::air(self.wind.at(point, time))
     }
 }
 

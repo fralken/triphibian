@@ -120,6 +120,74 @@ impl ForceModel for Probe {
     }
 }
 
+/// Asks the hull how it answers a push at a mount along a direction, and keeps the answer.
+struct Asker {
+    local: DVec3,
+    direction: DVec3,
+    mount: Option<MountId>,
+    answer: Arc<Mutex<Option<f64>>>,
+}
+
+impl ForceModel for Asker {
+    fn attach(&mut self, body: &mut dyn Body) {
+        self.mount = Some(body.attach(self.local));
+    }
+
+    fn apply(&mut self, step: &mut Step<'_>) {
+        let point = step.body.mount(self.mount.expect("attached")).position;
+        *self.answer.lock().unwrap() = Some(step.body.response(point, self.direction));
+    }
+}
+
+/// The response of a box of 100 kg, 2 m by 0.4 m by 0.4 m, turned by `rotation`, to a push along
+/// `direction` at the hull point `local`.
+fn response(rotation: DQuat, local: DVec3, direction: DVec3) -> f64 {
+    let mut sim = space();
+    let answer = Arc::new(Mutex::new(None));
+    let mut spec = VehicleSpec::cuboid(DVec3::new(1.0, 0.2, 0.2), 100.0);
+    spec.position = DVec3::new(0.0, 1000.0, 0.0);
+    spec.rotation = rotation;
+    spec.models = vec![Box::new(Asker {
+        local,
+        direction,
+        mount: None,
+        answer: answer.clone(),
+    })];
+    sim.spawn(spec);
+    sim.step();
+    let found = *answer.lock().unwrap();
+    found.expect("the model ran")
+}
+
+#[test]
+fn the_response_of_a_hull_is_one_over_its_mass_plus_what_the_arm_adds() {
+    // About the long axis the box turns easily, about the others it does not.
+    let (m, easy, hard) = (100.0, 100.0 * 0.08 / 3.0, 100.0 * 1.04 / 3.0);
+    // Through the centre of mass the hull answers as its mass says.
+    let centre = response(DQuat::IDENTITY, DVec3::ZERO, DVec3::Y);
+    assert!((centre - 1.0 / m).abs() < 1e-12, "{centre}");
+    // A push along the arm makes no torque.
+    let along = response(DQuat::IDENTITY, DVec3::new(0.5, 0.0, 0.0), DVec3::X);
+    assert!((along - 1.0 / m).abs() < 1e-12, "{along}");
+    // A push at 0.2 m above the axis, along the hull, turns it about the long axis.
+    let arm = DVec3::new(0.0, 0.2, 0.0);
+    let easy_turn = response(DQuat::IDENTITY, arm, DVec3::Z);
+    let wanted = 1.0 / m + 0.04 / easy;
+    assert!(
+        (easy_turn - wanted).abs() < 1e-9,
+        "{easy_turn} against {wanted}"
+    );
+    // With the hull turned a quarter about Y, the same push in the world turns it about a hard
+    // axis: the inertia is the one in world coordinates.
+    let quarter = DQuat::from_rotation_y(std::f64::consts::FRAC_PI_2);
+    let hard_turn = response(quarter, arm, DVec3::Z);
+    let wanted = 1.0 / m + 0.04 / hard;
+    assert!(
+        (hard_turn - wanted).abs() < 1e-9,
+        "{hard_turn} against {wanted}"
+    );
+}
+
 #[test]
 fn simulation_can_be_shared_between_threads() {
     fn check<T: Send + Sync>() {}

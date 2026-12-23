@@ -30,7 +30,8 @@ That is where stability comes from, without any special rule:
 - A fin behind the centre of mass turns the aircraft into the wind like a weathervane.
 
 Each strip takes the part of the air along its chord and across its normal, as an angle of attack
-`α` and a dynamic pressure `q = ½ ρ v²`, with the density `ρ` of the fluid where the strip is. The
+`α` and a dynamic pressure `q = ½ ρ v²`, with the density `ρ` of the fluid where the strip is (a
+strip across the surface of the water gets a mix, see [architecture.md](architecture.md)). The
 air along the span does not count. Lift is at right angles to the flow and drag along it:
 
 ```text
