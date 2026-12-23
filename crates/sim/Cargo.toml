@@ -17,6 +17,7 @@ triphibian-environment.workspace = true
 
 [dev-dependencies]
 criterion.workspace = true
+proptest.workspace = true
 
 [[bench]]
 name = "step"

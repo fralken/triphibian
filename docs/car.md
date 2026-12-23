@@ -151,6 +151,13 @@ or yellow when the tyre is sliding, and the velocity of the car in blue.
 The simulation knows only pedals and a gear selector. The convention that a second press of the
 brake engages reverse is in the game's input code.
 
+### Instruments
+
+One line at the bottom left: speed in km/h along the nose of the car (it does not show a sign: in
+reverse the gear says `R`), the gear, engine speed in rpm, the height above the sea in metres, the
+seed of the world and `PAUSED` when time is stopped. In the proving ground there is no height and
+no seed. For three seconds after the car has gone into the sea a second line says so.
+
 ### Camera
 
 The chase camera sits behind and above the car, along the heading of the car (smoothed, so that it

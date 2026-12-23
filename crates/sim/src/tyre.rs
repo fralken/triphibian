@@ -217,6 +217,7 @@ impl Solver {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use proptest::prelude::*;
 
     #[test]
     fn the_curve_peaks_at_one_and_then_falls() {
@@ -227,6 +228,136 @@ mod tests {
             assert_eq!(grip_curve(-0.7, shape), -grip_curve(0.7, shape));
             let tail = (shape * std::f64::consts::FRAC_PI_2).sin();
             assert!((grip_curve(1e9, shape) - tail).abs() < 1e-6);
+        }
+    }
+
+    /// Tyres over the range a vehicle file may reasonably ask for.
+    fn tyre() -> impl Strategy<Value = TyreConfig> {
+        (
+            0.5..2.0_f64,
+            0.05..0.2_f64,
+            4.0..12.0_f64,
+            1.1..1.9_f64,
+            1.1..1.9_f64,
+            0.1..1.0_f64,
+            0.1..1.0_f64,
+            0.0..0.3_f64,
+            2000.0..8000.0_f64,
+            0.0..0.03_f64,
+        )
+            .prop_map(
+                |(grip, ratio, angle, long, lat, rl, rt, sens, load, roll)| TyreConfig {
+                    grip,
+                    peak_slip_ratio: ratio,
+                    peak_slip_angle: angle,
+                    shape_long: long,
+                    shape_lat: lat,
+                    relaxation_long: rl,
+                    relaxation_lat: rt,
+                    load_sensitivity: sens,
+                    reference_load: load,
+                    rolling_resistance: roll,
+                },
+            )
+    }
+
+    /// Any contact patch, from a parked wheel to one at 200 km/h, light or heavily loaded.
+    fn patch() -> impl Strategy<Value = Patch> {
+        (
+            -60.0..60.0_f64,
+            -60.0..60.0_f64,
+            50.0..25_000.0_f64,
+            0.05..1.6_f64,
+        )
+            .prop_map(|(speed_long, speed_lat, load, friction)| Patch {
+                speed_long,
+                speed_lat,
+                load,
+                friction,
+            })
+    }
+
+    /// A deflection anywhere in the range the tyre allows, given as shares of the largest.
+    fn deflection(tyre: &TyreConfig, long: f64, lat: f64) -> Deflection {
+        Deflection {
+            long: long * MAX_SLIP * tyre.relaxation_long * tyre.peak_slip_ratio,
+            lat: lat * MAX_SLIP * tyre.relaxation_lat * tyre.peak_tan(),
+        }
+    }
+
+    proptest! {
+        #[test]
+        fn grip_is_odd_bounded_and_rises_up_to_the_peak(
+            shape in 1.05..1.95_f64,
+            slip in 0.0..50.0_f64,
+            lower in 0.0..1.0_f64,
+            higher in 0.0..1.0_f64,
+        ) {
+            prop_assert!(grip_curve(slip, shape).abs() <= 1.0 + 1e-12);
+            prop_assert_eq!(grip_curve(-slip, shape), -grip_curve(slip, shape));
+            let (a, b) = (lower.min(higher), lower.max(higher));
+            prop_assert!(grip_curve(a, shape) <= grip_curve(b, shape) + 1e-12);
+        }
+
+        /// The one law a tyre cannot break: the push along and across together is at most the load
+        /// times the friction, whatever it has been through.
+        #[test]
+        fn the_force_never_leaves_the_friction_circle(
+            tyre in tyre(),
+            patch in patch(),
+            shares in (-1.0..1.0_f64, -1.0..1.0_f64),
+            slip_speed in -60.0..60.0_f64,
+            dt in (1.0 / 480.0)..(1.0 / 60.0),
+        ) {
+            let mut state = deflection(&tyre, shares.0, shares.1);
+            let solver = tyre.solver(state, patch, dt);
+            let grip = tyre.finish(&solver, &mut state, slip_speed, dt);
+            let limit = tyre.friction(patch.friction, patch.load) * patch.load;
+            prop_assert!(grip.long.is_finite() && grip.lat.is_finite());
+            prop_assert!(grip.long.hypot(grip.lat) <= limit * (1.0 + 1e-9));
+        }
+
+        #[test]
+        fn the_deflection_stays_within_what_the_tyre_can_hold(
+            tyre in tyre(),
+            patch in patch(),
+            shares in (-1.0..1.0_f64, -1.0..1.0_f64),
+            slip_speed in -60.0..60.0_f64,
+            dt in (1.0 / 480.0)..(1.0 / 60.0),
+        ) {
+            let mut state = deflection(&tyre, shares.0, shares.1);
+            let solver = tyre.solver(state, patch, dt);
+            tyre.finish(&solver, &mut state, slip_speed, dt);
+            prop_assert!(state.long.abs() <= MAX_SLIP * tyre.relaxation_long * tyre.peak_slip_ratio * (1.0 + 1e-12));
+            prop_assert!(state.lat.abs() <= MAX_SLIP * tyre.relaxation_lat * tyre.peak_tan() * (1.0 + 1e-12));
+        }
+
+        /// A tyre that starts untouched and is dragged sideways pushes back, never along.
+        #[test]
+        fn a_sideways_drag_is_resisted(
+            tyre in tyre(),
+            patch in patch(),
+            slip_speed in -60.0..60.0_f64,
+            dt in (1.0 / 480.0)..(1.0 / 60.0),
+        ) {
+            let mut state = Deflection::default();
+            let solver = tyre.solver(state, patch, dt);
+            let grip = tyre.finish(&solver, &mut state, slip_speed, dt);
+            prop_assert!(grip.lat * patch.speed_lat <= 1e-9, "{} against {}", grip.lat, patch.speed_lat);
+        }
+
+        #[test]
+        fn a_tyre_that_does_not_move_does_not_push(
+            tyre in tyre(),
+            load in 50.0..25_000.0_f64,
+            friction in 0.05..1.6_f64,
+            dt in (1.0 / 480.0)..(1.0 / 60.0),
+        ) {
+            let patch = Patch { speed_long: 0.0, speed_lat: 0.0, load, friction };
+            let mut state = Deflection::default();
+            let solver = tyre.solver(state, patch, dt);
+            let grip = tyre.finish(&solver, &mut state, 0.0, dt);
+            prop_assert!(grip.long == 0.0 && grip.lat == 0.0);
         }
     }
 }

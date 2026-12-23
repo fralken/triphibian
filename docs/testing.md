@@ -11,6 +11,7 @@ the physics changes on purpose.
 | Unit tests | next to the code, in `mod tests` | one function or model at a time |
 | Scenario tests | `crates/sim/tests/` | a vehicle on a world: a car climbs a ramp, a plane stalls near the speed the formula gives |
 | Comparison with Rapier | `crates/miniphysics/tests/` | our small core against Rapier, on boxes |
+| Property tests | `crates/sim/src/tyre.rs`, `crates/sim/tests/properties.rs`, `crates/environment/tests/properties.rs` | laws that hold for any input, tried on random ones |
 | Reference results | `crates/lab/tests/reference.rs` | the whole behaviour of every `lab` scenario, so that nothing moves by accident |
 | Timing tests | `a_car_step_is_cheap`, `a_plane_step_is_cheap`, `ten_kilometres_of_terrain_load_without_stutters` | the budgets below that the frame depends on |
 | Benchmarks | `crates/*/benches/`, run by `cargo bench` | what the budgets are measured with |
@@ -104,4 +105,33 @@ stutter test looks at the slowest of 43 000 steps, which a program taking the co
 make ten times worse than usual, so it repeats the traverse up to three times and fails only if none
 stays under the limit: a slowdown of the code shows every time, an accident of scheduling does not.
 When adding a timing test, average over many steps, or repeat it in the same way.
+
+## Property tests
+
+An example test pins one case. A property test says what must hold for every case and lets
+`proptest` look for a counter-example: it draws random inputs (256 by default), and when one fails
+it shrinks it to a small one. They are for the laws a model cannot break whatever its tuning.
+
+| Where | Law |
+|---|---|
+| Tyre (`tyre.rs`) | the push along and across together never exceeds load times friction; the deflection stays within what the tyre holds; a tyre dragged sideways pushes back; a tyre that does not move does not push; the grip curve is odd, at most 1, and rises up to its peak |
+| Lifting strip (`tests/properties.rs`) | lift and drag are finite, drag is never below its base, lift stays inside the curve; a symmetric strip gives opposite lift and equal drag for opposite angles; lift rises with the angle while the flow is attached; the force grows with the density and with the square of the speed; a wind is the same as moving through still air |
+| Free box | momentum is kept exactly; angular momentum and energy within 2 % |
+| World (`environment/tests/properties.rs`) | a seed gives the same ground every time; heights are finite and in a sane range, out to a million metres; no jumps anywhere, in particular where a coordinate changes sign; there is water exactly where the ground is below the sea; a tile holds the heights the world gives, bit for bit; its normals are unit vectors pointing up; the grid a tile borrows from its parent is the parent's own |
+
+Where a bound comes from a measurement and not from the law, the test says so beside it, with what
+was measured: 2 % for the box is a little over twice the largest drift in 4000 random boxes for
+two seconds (0.9 % of the angular momentum, 0.4 % of the energy), because Rapier does not keep
+those two exactly while a box tumbles. The bounds on the height of the ground and on a step of a
+millimetre are likewise far outside the 800 000 places over 40 seeds that were measured. They are
+there to catch a value that goes wrong, not to describe the terrain.
+
+**A property fails.** The inputs are random on every run, so a failure on a change that seems
+unrelated is a counter-example the last run did not draw, not a flaky test. `proptest` writes it to
+a `.proptest-regressions` file (`proptest-regressions/<module>.txt` beside `src` for a test inside
+a crate, `tests/<name>.proptest-regressions` for a test in `tests/`) and tries it first on every
+later run. Fix the code, and commit that file with the fix. `PROPTEST_CASES=5000 cargo test` looks
+harder.
+
+The tile tests run 24 cases, not 256, because sampling a tile takes some milliseconds.
 
