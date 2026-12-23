@@ -74,7 +74,7 @@ straight with A and D, and pull the stick back (Down) at about 115 km/h.
 
 Like steering keys, the stick keys move gradually. `--altitude 300` starts in the air at 45 m/s,
 `--wind 8` blows a breeze of 8 m/s, from a direction that follows from the seed. Below about
-25 m/s (90 km/h) the wing stalls and the nose drops; `STALL` lights up a little before. Pushing the
+25 m/s (90 km/h) the wing stalls and the nose drops; a red `STALL` appears in the bottom right corner a little before. Pushing the
 nose down gets the flow back.
 
 ## Camera

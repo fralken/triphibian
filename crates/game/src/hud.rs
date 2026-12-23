@@ -182,23 +182,20 @@ fn build(mut commands: Commands, mut gizmos: ResMut<GizmoConfigStore>, physics: 
                 legend.spawn((Text::new(line), text(14.0, colour)));
             }
         });
-    // In the middle of the top of the screen, where a pilot looks.
-    commands
-        .spawn(Node {
+    // In the bottom right corner, on the line of the instruments but at the other end, in their
+    // size and in red.
+    commands.spawn((
+        StallWarning,
+        Text::new("STALL"),
+        text(30.0, Color::srgb(1.0, 0.15, 0.1)),
+        Node {
             position_type: PositionType::Absolute,
-            width: Val::Percent(100.0),
-            top: Val::Percent(14.0),
-            justify_content: JustifyContent::Center,
+            right: Val::Px(16.0),
+            bottom: Val::Px(12.0),
             ..default()
-        })
-        .with_children(|row| {
-            row.spawn((
-                StallWarning,
-                Text::new("STALL"),
-                text(64.0, Color::srgb(1.0, 0.15, 0.1)),
-                Visibility::Hidden,
-            ));
-        });
+        },
+        Visibility::Hidden,
+    ));
 }
 
 fn warning(physics: Res<Physics>, mut text: Single<&mut Visibility, With<StallWarning>>) {

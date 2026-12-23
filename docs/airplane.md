@@ -173,8 +173,9 @@ of them are easy to misread. The **airspeed** is against the air, so with `--win
 speed over the ground, which is not shown. The **climb rate** is the vertical part of the velocity
 over the ground. The angle of attack reads 0 below 10 m/s, where the direction of the flow means
 nothing. A third line shows the wind when there is one, the seed and `PAUSED`; for three seconds after
-the aircraft has gone into the sea a notice appears on a line of its own. `STALL` lights up when the angle of attack of the wing, smoothed over 0.3 s, is within 3° of its stall
-angle. In level flight that is about 7 % above the stall speed (26.5 against 24.8 m/s in the test).
+the aircraft has gone into the sea a notice appears on a line of its own. `STALL` appears in red in
+the bottom right corner, on the line of the instruments but at the other end and in their size, when
+the angle of attack of the wing, smoothed over 0.3 s, is within 3° of its stall angle. In level flight that is about 7 % above the stall speed (26.5 against 24.8 m/s in the test).
 The smoothing is there because a key pulls the stick right back in half a second: the angle swings
 to the stall angle and back at every take-off, and the aircraft flies on. The warning ignores a
 swing like that and sounds when the wing is held at the edge. Starting in the air gives 45 m/s and
