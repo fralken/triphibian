@@ -194,8 +194,10 @@ fn read_flight(
         stick.throttle = None;
     }
     let held = |wanted: [KeyCode; 1]| f64::from(u8::from(keys.any_pressed(wanted)));
-    // The lever starts at idle on the ground and part way up in the air.
-    let mut lever = stick.throttle.unwrap_or(if physics.flight().airborne {
+    // The lever starts at idle on the ground and part way up in the air. Where the aircraft starts
+    // is what was asked for, not what its instruments say: they know nothing before the first
+    // step and still describe the old place after a restart.
+    let mut lever = stick.throttle.unwrap_or(if physics.starts_in_the_air() {
         CRUISE
     } else {
         0.0

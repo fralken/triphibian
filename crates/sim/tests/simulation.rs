@@ -5,8 +5,8 @@
 use std::sync::{Arc, Mutex};
 
 use triphibian_sim::{
-    Body, Controls, DQuat, DVec3, ForceModel, GRAVITY, Ground, MountId, MountState, Obstacle,
-    PlaneWorld, STEP, Simulation, Step, Surface, SurfaceKind, VehicleId, VehicleSpec,
+    Body, CarConfig, Controls, DQuat, DVec3, ForceModel, GRAVITY, Ground, MountId, MountState,
+    Obstacle, PlaneWorld, STEP, Simulation, Step, Surface, SurfaceKind, VehicleId, VehicleSpec,
     WheelTelemetry,
 };
 
@@ -551,4 +551,21 @@ fn a_ray_along_a_seam_of_the_terrain_still_hits() {
             assert!(hit.is_some(), "slipped through at x = {x:e}, lean {lean:e}");
         }
     }
+}
+
+/// What a vehicle recorded is about the place it was in: after it is moved the readings must not
+/// go on describing the old place until the next step comes. A game that read the wheels of a
+/// plane moved from the air to the runway saw it still flying.
+#[test]
+fn moving_a_vehicle_clears_what_it_recorded() {
+    let mut sim = flat_world();
+    let car = sim.spawn(CarConfig::standard().vehicle(DVec3::ZERO, DQuat::IDENTITY));
+    for _ in 0..10 {
+        sim.step();
+    }
+    assert!(!sim.telemetry(car).wheels.is_empty());
+    sim.place(car, DVec3::new(0.0, 50.0, 0.0), DQuat::IDENTITY);
+    assert!(sim.telemetry(car).wheels.is_empty());
+    sim.step();
+    assert!(!sim.telemetry(car).wheels.is_empty());
 }

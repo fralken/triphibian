@@ -269,7 +269,8 @@ impl Simulation {
         self.vehicles[vehicle.0].controls = controls.clamped();
     }
 
-    /// Moves a vehicle and stops it, as after a crash. Its controls stay as they are.
+    /// Moves a vehicle and stops it, as after a crash. Its controls stay as they are, and its
+    /// telemetry is cleared: what it recorded was about the place it left.
     pub fn place(&mut self, vehicle: VehicleId, position: DVec3, rotation: DQuat) {
         let body = &mut self.world.bodies[self.hulls[vehicle.0]];
         body.set_position(Pose::from_parts(position, rotation), true);
@@ -278,6 +279,7 @@ impl Simulation {
         for model in &mut self.vehicles[vehicle.0].models {
             model.reset();
         }
+        self.vehicles[vehicle.0].telemetry.clear();
         self.stale_queries = true;
         self.prepare(true);
     }

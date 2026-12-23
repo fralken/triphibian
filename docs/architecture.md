@@ -83,10 +83,12 @@ pictures and sound:
 | wheel | contact point and normal, surface, load, slip, spin | skid marks, tyre smoke, dust, squeal |
 | foil | tip positions, force, lift, angle of attack, stall | wing-tip trails, mist over the wing, buffeting, stall warning |
 | engine, propeller | speed, thrust | engine sound, propeller disc |
-| impacts | point, normal, impulse, surfaces | sparks, debris, sound |
+| impacts (later) | point, normal, impulse, surfaces | sparks, debris, sound |
 | hull in water (later) | wetted points, speed, slamming force | wake, spray, foam |
 
-Impacts are events: they are collected over all the steps of a frame, so none is lost. Effects
+Impacts will be events collected over all the steps of a frame, so that none is lost. That is not
+built: telemetry is cleared at every step and the game reads the latest, so a short event could be
+missed; it comes with the first effect that needs it (slamming on water, sparks). Effects
 never feed back: a test checks that reading telemetry leaves the trajectory bit-identical.
 
 See [decision 0005](decisions/0005-telemetry-and-effects.md).

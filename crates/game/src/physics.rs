@@ -188,6 +188,12 @@ impl Physics {
         matches!(self.config, VehicleConfig::Plane(_))
     }
 
+    /// Whether the vehicle was asked to start, and to start again, in the air: what decides where
+    /// the throttle lever of an aircraft begins.
+    pub fn starts_in_the_air(&self) -> bool {
+        self.altitude.is_some()
+    }
+
     /// The instruments of an aircraft.
     pub fn flight(&self) -> Flight {
         let state = self.state();
@@ -198,7 +204,7 @@ impl Physics {
         let local = state.rotation.inverse() * relative;
         let airspeed = relative.length();
         let telemetry = self.telemetry();
-        let airborne = telemetry.wheels.iter().all(|w| w.contact.is_none());
+        let airborne = in_the_air(telemetry);
         // Slower than this, the angle of the flow means nothing.
         let flying = airspeed > 10.0;
         let (mut stalled, mut lift) = (false, 0.0);
@@ -232,8 +238,7 @@ impl Physics {
     /// below it when the aircraft is not flying.
     fn wing_margin_now(&self) -> f64 {
         let telemetry = self.telemetry();
-        let flying = self.state().velocity.length() > 10.0
-            && telemetry.wheels.iter().all(|w| w.contact.is_none());
+        let flying = self.state().velocity.length() > 10.0 && in_the_air(telemetry);
         if !flying {
             return -FAR;
         }
@@ -393,6 +398,12 @@ impl Physics {
 fn heading(rotation: DQuat) -> f64 {
     let nose = rotation * DVec3::NEG_Z;
     (-nose.x).atan2(-nose.z)
+}
+
+/// Whether a vehicle that stands on wheels has left the ground. With no wheel to ask, as before
+/// the first step or when the telemetry has just been cleared, nothing says it has.
+fn in_the_air(telemetry: &Telemetry) -> bool {
+    !telemetry.wheels.is_empty() && telemetry.wheels.iter().all(|w| w.contact.is_none())
 }
 
 fn pose(state: &VehicleState) -> Pose {
@@ -696,6 +707,44 @@ mod tests {
         drive(&mut physics, 0.0, 1.0, |_| {});
         assert!(physics.rescued.is_none());
         assert_eq!(physics.start.x, world.start().x);
+    }
+
+    /// The plane on its runway, with nothing yet simulated, must not read as flying: the throttle
+    /// lever of the game starts from this, and a plane that is thought airborne starts at cruise
+    /// power and rolls off on its own.
+    #[test]
+    fn a_plane_on_its_runway_does_not_read_as_airborne_before_its_first_step() {
+        let world = Arc::new(EndlessWorld::new(42));
+        let plane = VehicleConfig::Plane(PlaneConfig::standard());
+        let physics = Physics::new(plane, &Scene::Endless(world), None, None);
+        assert!(!physics.flight().airborne);
+        assert!(!physics.starts_in_the_air());
+    }
+
+    #[test]
+    fn a_plane_put_back_on_the_runway_after_flying_does_not_read_as_airborne() {
+        let world = Arc::new(EndlessWorld::new(42));
+        let plane = VehicleConfig::Plane(PlaneConfig::standard());
+        let mut physics = Physics::new(plane, &Scene::Endless(world), None, None);
+        // Up in the air for a moment, as after a take-off.
+        let at = physics.state().position + DVec3::Y * 300.0;
+        let heading = DQuat::from_rotation_y(physics.start.yaw);
+        physics.sim.place(physics.id, at, heading);
+        drive(&mut physics, 0.6, 0.5, |_| {});
+        assert!(physics.flight().airborne);
+        physics.restart();
+        assert!(!physics.flight().airborne, "{:?}", physics.flight());
+        assert!(!physics.starts_in_the_air());
+    }
+
+    #[test]
+    fn a_plane_asked_to_start_in_the_air_starts_in_the_air_on_every_restart() {
+        let world = Arc::new(EndlessWorld::new(42));
+        let plane = VehicleConfig::Plane(PlaneConfig::standard());
+        let mut physics = Physics::new(plane, &Scene::Endless(world), None, Some(300.0));
+        assert!(physics.starts_in_the_air());
+        physics.restart();
+        assert!(physics.starts_in_the_air());
     }
 
     #[test]

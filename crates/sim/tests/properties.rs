@@ -202,10 +202,11 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(64))]
 
     /// In empty space a box keeps its momentum, and its spin keeps its angular momentum and its
-    /// energy while the box tumbles. The momentum is kept exactly. Rapier does not keep the other
-    /// two exactly while a box tumbles: over 4000 random boxes for two seconds the drift reached
-    /// 0.9 % of the angular momentum and 0.4 % of the energy, so the bound is 2 % for both. It
-    /// catches an integrator that gains or loses spin, not the last digits.
+    /// energy while the box tumbles. The momentum came out exact in every box tried, and its bound
+    /// is a part in a billion. Rapier does not keep the other two exactly while a box tumbles: over
+    /// 4000 random boxes for two seconds the drift reached 0.9 % of the angular momentum and 0.4 %
+    /// of the energy, so the bound is 2 % for both. It catches an integrator that gains or loses
+    /// spin, not the last digits.
     #[test]
     fn a_free_box_keeps_its_momentum_and_nearly_its_spin_and_energy(
         half in (0.2..2.0_f64, 0.2..2.0_f64, 0.2..2.0_f64),

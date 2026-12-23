@@ -85,7 +85,7 @@ a frame keeps the proofs below valid, because they use only the triangle inequal
   starts morphing at `(k_L + sqrt 2) * S_L` or later; and fully morphed where a coarser tile can
   border it, so it ends by `2 * k_(L+1) * S_L`. Level 0 has no finer level: only the end bound.
   Margins used: start `(k_L + 1.45) * S_L`, end `1.95 * k_(L+1) * S_L`; level 0 morphs from 0.6 to
-  0.95 times `k_1 * 256` m, about 154 to 243 m.
+  0.95 times `k_1 * 256` m, about 154 to 243 m (as built, 179 to 243 m: see below).
 
 With these, the edge vertices between two levels coincide exactly, a tile that splits has children
 that start fully morphed (so the split is invisible), and a finer tile kept on screen after it is
@@ -102,8 +102,8 @@ texture stay the standard ones; only the vertex stage is replaced (it is a copy 
 function plus the mixing) and three vertex attributes at locations 8, 9, 10 are added. One
 material per level, each with the morph band and the eye in a uniform at binding 100, updated
 every frame from the eye used for selection. No prepass or shadow vertex shader is replaced: only
-level 0 casts shadows, its morph starts at about 154 m and the shadow distance is 150 m (a test
-pins this).
+level 0 casts shadows, its morph starts at 179 m as built (154 m as first proposed) and the shadow
+distance is 150 m (a test pins this).
 
 Rejected: coarse values fetched from a texture in the shader (one texture per tile, breaks
 batching); Bevy's atmosphere module for depth cues (needs HDR, compute shaders and physical light

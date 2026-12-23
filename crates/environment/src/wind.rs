@@ -55,7 +55,8 @@ impl Wind {
         if speed == 0.0 {
             return DVec3::ZERO;
         }
-        // The ground slows the wind: it is full from some hundred metres up.
+        // The ground slows the wind: it is full from some hundred metres above the sea. The height
+        // is that above sea level, not above the ground under the point.
         let height = 0.5 + 0.5 * smoothstep(0.0, 120.0, point.y);
         // Gusts drift with the wind, so their pattern is looked up where the air came from.
         let x = (point.x - self.velocity.x * time) / GUST;

@@ -146,7 +146,9 @@ The simulation is not touched.
 part of `Environment::fluid`, the velocity of the air at a point and time, so every wing and
 propeller feels it without a special case:
 
-- It is half as strong at the ground as from 120 m up, as the ground slows the air.
+- It is weaker low down, as the ground slows the air: half as strong at sea level, and full from
+  120 m above the sea. The height is measured from the sea, not from the ground, so on the home
+  airstrip of seed 42, 40 m up, it is about 63 % of its speed, and on a mountain it is full.
 - **Gusts** of up to 35 % of the speed come from a noise pattern about 180 m across that drifts
   with the wind, and the air above 40 m also rises and sinks a little in them.
 
