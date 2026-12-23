@@ -230,6 +230,44 @@ with the clouds forced to a uniform red. Fixed with a `depth_bias` that puts the
 (`water.rs`); the propeller disc, also blended, still draws over the clouds. Whatever is blended
 and lies on a plane under the camera has the same problem, boats' wakes and foam included.
 
+**Found after use, again: that `depth_bias` hid the sea over all shallow water.** In Bevy a
+material's `depth_bias` is used twice: to order blended surfaces, and as the hardware's own bias on
+the depth of every pixel the pipeline draws, in units of the finest step of the depth buffer for
+the primitive. The sea is one sheet 16 km wide that reaches under the camera, where those steps are
+coarsest, so a bias of -100 000 pushed it behind the sea floor wherever the floor was within a few
+per cent of the distance below it: from the air, a wide band of water along every coast showed the
+floor instead. The red-cloud check could not see it, because it only looks at the order. The sea now
+has a material extension (`SeaOrder`) that clears the hardware bias in `specialize` and leaves the
+number where the sorting reads it. Checked on screen against a render with no bias at all (the
+two agree), and against one with no ordering (the sea comes back over the clouds in a level view,
+as it did).
+
+An opaque sea would need none of this, since opaque surfaces are drawn before anything blended, and
+the clouds then land over it in any view. It was tried and judged not to look like water, so the sea
+stays blended; the shallows showing the sea floor are part of the look.
+
+The sea was also tried in Bevy's transmissive phase: an opaque `StandardMaterial` with
+`specular_transmission`, `ior` 1.33 and no thickness, and `ScreenSpaceTransmission` on the camera.
+That phase runs after everything opaque and before everything blended, so the order is right in any
+view without a `depth_bias`, and the clouds again went over the sea in the red-cloud check. But the
+look was worse. The sea floor is seen through the water tinted by the material's base colour times
+the transmission, the same colour that gives the body of the water, so no setting (transmission
+from 0.25 to 0.85, lighter or darker base colour) kept the pale band of shallow water along a coast:
+the sea came out flat, duller, with a hard edge at the sand. Depth-dependent clarity needs the
+depth of the water at each pixel, which is a custom shader. The sea waits for the water shader of
+the boat milestone to move off the blended phase.
+
+A limit of the blended sea: it writes no depth and is drawn first, so anything blended that lies
+below sea level (underwater particles, a wake ribbon a few centimetres down, a transparent part of
+a hull) would be drawn over the water, untinted. The same holds for any other blended thing placed
+under the sheet. The fix also depends on Bevy packing `depth_bias` into the material key as the
+pipeline's bias; `water.rs` has a test for its own function, but not for a change in Bevy, so a
+Bevy upgrade needs a look at the coast from the air.
+
+Rule for the rest of the project: never give a large `depth_bias` to a big or ground-level surface
+without taking it out of the pipeline, and check a change to depth or ordering for what it hides,
+not only for what it fixes.
+
 ## 3. Out of scope for now
 
 Fixed-position flaps, airbrakes (judged not coherent with this airplane), the cosmetic changes to

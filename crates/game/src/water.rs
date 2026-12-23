@@ -1,6 +1,14 @@
 //! The sea, for now a flat sheet at sea level. Waves and buoyancy come later.
 
-use bevy::{light::NotShadowCaster, prelude::*};
+use bevy::{
+    light::NotShadowCaster,
+    mesh::MeshVertexBufferLayoutRef,
+    pbr::{ExtendedMaterial, MaterialExtension, MaterialExtensionKey, MaterialExtensionPipeline},
+    prelude::*,
+    render::render_resource::{
+        AsBindGroup, RenderPipelineDescriptor, SpecializedMeshPipelineError,
+    },
+};
 use triphibian_sim::{DVec3, SEA_LEVEL};
 
 use crate::camera::CameraPlaced;
@@ -13,7 +21,8 @@ pub struct WaterPlugin;
 
 impl Plugin for WaterPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, build)
+        app.add_plugins(MaterialPlugin::<SeaMaterial>::default())
+            .add_systems(Startup, build)
             .add_systems(Update, follow.after(CameraPlaced));
     }
 }
@@ -25,7 +34,7 @@ fn build(
     mut commands: Commands,
     scene: Res<Scene>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut materials: ResMut<Assets<SeaMaterial>>,
 ) {
     if matches!(*scene, Scene::Proving) {
         return;
@@ -33,13 +42,48 @@ fn build(
     commands.spawn((
         Sea,
         Mesh3d(meshes.add(Plane3d::default().mesh().size(SIDE, SIDE))),
-        MeshMaterial3d(materials.add(sea_material())),
+        MeshMaterial3d(materials.add(SeaMaterial {
+            base: sea_material(),
+            extension: SeaOrder {},
+        })),
         NotShadowCaster,
     ));
 }
 
 /// How far behind everything else the sea is put in the order of drawing, in metres.
 const SORT_BEHIND: f32 = -1.0e5;
+
+/// The material of the sea: the standard one, extended only to keep its `depth_bias` out of the
+/// depth test (see [`SeaOrder`]).
+type SeaMaterial = ExtendedMaterial<StandardMaterial, SeaOrder>;
+
+/// Nothing is added to the material. Bevy uses `depth_bias` twice: to order blended surfaces, which
+/// is what the sea needs, and as the hardware's own bias on the depth of every pixel it draws, in
+/// units of the finest step the depth buffer can tell apart. The sea is one sheet that reaches
+/// under the camera, where the steps are coarsest, so a bias large enough for the first purpose
+/// pushed the sea behind the sea floor over all shallow water. The pipeline is set up again here
+/// without the second use.
+#[derive(Asset, AsBindGroup, Reflect, Debug, Clone, Default)]
+struct SeaOrder {}
+
+impl MaterialExtension for SeaOrder {
+    fn specialize(
+        _pipeline: &MaterialExtensionPipeline,
+        descriptor: &mut RenderPipelineDescriptor,
+        _layout: &MeshVertexBufferLayoutRef,
+        _key: MaterialExtensionKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        without_depth_bias(descriptor);
+        Ok(())
+    }
+}
+
+/// Takes the hardware's bias off the depth of what the pipeline draws.
+fn without_depth_bias(descriptor: &mut RenderPipelineDescriptor) {
+    if let Some(depth_stencil) = descriptor.depth_stencil.as_mut() {
+        depth_stencil.bias.constant = 0;
+    }
+}
 
 fn sea_material() -> StandardMaterial {
     StandardMaterial {
@@ -71,6 +115,35 @@ fn follow(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_hardware_depth_bias_is_taken_off_the_pipeline_but_the_sort_bias_stays() {
+        use bevy::render::render_resource::{
+            CompareFunction, DepthBiasState, DepthStencilState, StencilState, TextureFormat,
+        };
+        // What the standard material makes of its `depth_bias`: the same number, as the bias of
+        // the depth test.
+        let material = sea_material();
+        let mut descriptor = RenderPipelineDescriptor {
+            depth_stencil: Some(DepthStencilState {
+                format: TextureFormat::Depth32Float,
+                depth_write_enabled: Some(false),
+                depth_compare: Some(CompareFunction::Greater),
+                stencil: StencilState::default(),
+                bias: DepthBiasState {
+                    constant: material.depth_bias as i32,
+                    slope_scale: 0.0,
+                    clamp: 0.0,
+                },
+            }),
+            ..default()
+        };
+        assert_ne!(descriptor.depth_stencil.as_ref().unwrap().bias.constant, 0);
+        without_depth_bias(&mut descriptor);
+        assert_eq!(descriptor.depth_stencil.unwrap().bias.constant, 0);
+        // The order of drawing, which reads the material and not the pipeline, is not touched.
+        assert!(material.depth_bias <= -2.0 * SIDE);
+    }
 
     #[test]
     fn the_sea_is_drawn_before_anything_that_is_blended_over_it() {
