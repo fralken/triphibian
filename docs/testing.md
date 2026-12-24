@@ -20,9 +20,8 @@ the physics changes on purpose.
 
 The `lab` has a scenario for every situation the vehicles have been tuned on (free fall, slope,
 tumble, ramp, four of the car, take-off and glide of the plane, a box floating on a calm sea and on
-waves). `crates/lab/reference/` keeps one
-CSV for each scenario and engine that can run it, 16 in all, recorded with the standard car and
-plane.
+waves, a run, a turn and a run over waves of the boat). `crates/lab/reference/` keeps one CSV for
+each scenario and engine that can run it, 19 in all, recorded with the standard vehicles.
 
 `cargo test -p triphibian-lab --test reference` runs every scenario again and compares it with its
 file, column by column. A value may differ by `1e-6` plus `1e-6` of the reference value. That is
@@ -71,7 +70,8 @@ difference under about a third is noise on this machine.
 |---|---|---|---|
 | One physics step, car, terrain colliders included | 45 µs | 1 ms | `a_car_step_is_cheap` fails above the budget |
 | One physics step, plane, the same | 63 µs | 1 ms | `a_plane_step_is_cheap` |
-| One physics step, car afloat on waves | 104 µs | 1 ms | by hand |
+| One physics step, car afloat on waves | 114 µs | 1 ms | by hand |
+| One physics step, boat at full throttle on waves | 145 µs | 1 ms | by hand |
 | Slowest step while crossing new ground (10 km at 200 km/h) | 5 to 6 ms on a quiet machine | 25 ms | `ten_kilometres_of_terrain_load_without_stutters` |
 | Height of the world at one point | 1.9 µs | 4 µs | by hand |
 | One finest tile (129 by 129 points: heights, normals, materials) | 34 ms | 70 ms | by hand |

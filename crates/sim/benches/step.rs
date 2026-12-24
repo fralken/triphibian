@@ -1,5 +1,5 @@
 //! How long physics takes: a second of simulated time, which is 240 steps, for the car, the car
-//! afloat and the plane on the generated world, terrain colliders included.
+//! afloat, the boat and the plane on the generated world, terrain colliders included.
 //!
 //! `cargo bench -p triphibian-sim`. The result is time per second of simulation: divide by 240 for
 //! one step. The budgets are in `docs/testing.md`.
@@ -8,8 +8,8 @@ use std::time::Duration;
 
 use criterion::{BatchSize, Criterion, Throughput, criterion_group, criterion_main};
 use triphibian_sim::{
-    CarConfig, Controls, DQuat, DVec3, EndlessWorld, Environment, PlaneConfig, Simulation,
-    VehicleId,
+    BoatConfig, CarConfig, Controls, DQuat, DVec3, EndlessWorld, Environment, PlaneConfig,
+    Simulation, VehicleId,
 };
 
 const SEED: u64 = 42;
@@ -79,6 +79,31 @@ fn steps(c: &mut Criterion) {
                 let (x, z) = open_sea(&world);
                 let mut sim = Simulation::new(world);
                 sim.spawn(CarConfig::standard().vehicle(DVec3::new(x, -0.7, z), DQuat::IDENTITY));
+                for _ in 0..SETTLE {
+                    sim.step();
+                }
+                sim
+            },
+            |mut sim| run(&mut sim),
+            BatchSize::PerIteration,
+        );
+    });
+
+    group.bench_function("boat, full throttle on waves", |b| {
+        b.iter_batched(
+            || {
+                let world = EndlessWorld::new(SEED).with_waves(0.5);
+                let (x, z) = open_sea(&world);
+                let mut sim = Simulation::new(world);
+                let at = DVec3::new(x, 0.0, z);
+                let id = sim.spawn(BoatConfig::standard().vehicle(at, DQuat::IDENTITY));
+                sim.set_controls(
+                    id,
+                    Controls {
+                        throttle: 1.0,
+                        ..Controls::default()
+                    },
+                );
                 for _ in 0..SETTLE {
                     sim.step();
                 }

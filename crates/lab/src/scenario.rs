@@ -2,21 +2,22 @@
 
 use clap::ValueEnum;
 
+use crate::boating;
 use crate::driving::{self, CarSample};
 use crate::flying::{self, PlaneSample};
 use triphibian_miniphysics::{Plane, RigidBody, World};
 use triphibian_sim::{
-    BuoyancyConfig, CarConfig, DQuat, DVec3, Floating, ForceModel, GRAVITY, Obstacle, PlaneConfig,
-    PlaneWorld, STEP, SeaWorld, Simulation, Surface, SurfaceKind, VehicleConfig, VehicleSpec,
-    Waves,
+    BoatConfig, BuoyancyConfig, CarConfig, DQuat, DVec3, Floating, ForceModel, GRAVITY, Obstacle,
+    PlaneConfig, PlaneWorld, STEP, SeaWorld, Simulation, Surface, SurfaceKind, VehicleConfig,
+    VehicleSpec, Waves,
 };
 
 const HALF: DVec3 = DVec3::new(0.9, 0.35, 2.0);
 const MASS: f64 = 1000.0;
 const FRICTION: f64 = 0.5;
 /// The waves of the water scenarios.
-const WAVE_SEED: u64 = 42;
-const WAVE_HEIGHT: f64 = 0.5;
+pub(crate) const WAVE_SEED: u64 = 42;
+pub(crate) const WAVE_HEIGHT: f64 = 0.5;
 /// The box of the water scenarios is sealed: it floats on a seventh of its height or so.
 const FLOATING: BuoyancyConfig = BuoyancyConfig {
     share: 1.0,
@@ -56,6 +57,12 @@ pub enum Scenario {
     FloatCalm,
     /// A box floating on waves of half a metre.
     FloatWaves,
+    /// A motorboat starting at full throttle. Boats run in the simulator only.
+    BoatRun,
+    /// A motorboat putting the helm hard over at full speed.
+    BoatTurn,
+    /// A motorboat at full throttle with waves of half a metre on the beam.
+    BoatWaves,
 }
 
 /// Which physics computes the motion.
@@ -143,7 +150,10 @@ impl Scenario {
             | Self::CarSkid
             | Self::CarJump
             | Self::PlaneTakeoff
-            | Self::PlaneGlide => level,
+            | Self::PlaneGlide
+            | Self::BoatRun
+            | Self::BoatTurn
+            | Self::BoatWaves => level,
         }
     }
 
@@ -155,7 +165,12 @@ impl Scenario {
             Self::Slope | Self::Ramp => 4.0,
             Self::Tumble | Self::CarBrake | Self::CarSkid | Self::CarJump => 6.0,
             Self::CarAccelerate | Self::CarTurn | Self::FloatCalm => 10.0,
-            Self::PlaneTakeoff | Self::PlaneGlide | Self::FloatWaves => 20.0,
+            Self::PlaneTakeoff
+            | Self::PlaneGlide
+            | Self::FloatWaves
+            | Self::BoatRun
+            | Self::BoatTurn
+            | Self::BoatWaves => 20.0,
         }
     }
 
@@ -168,6 +183,10 @@ impl Scenario {
 
     pub fn is_plane(self) -> bool {
         matches!(self, Self::PlaneTakeoff | Self::PlaneGlide)
+    }
+
+    pub fn is_boat(self) -> bool {
+        matches!(self, Self::BoatRun | Self::BoatTurn | Self::BoatWaves)
     }
 
     pub fn is_water(self) -> bool {
@@ -184,7 +203,7 @@ impl Scenario {
 }
 
 /// Runs a scenario and returns one sample per step, including the initial state. `vehicle`
-/// replaces the standard car or plane in their scenarios.
+/// replaces the standard car, plane or boat in their scenarios.
 pub fn run(
     scenario: Scenario,
     engine: Engine,
@@ -197,8 +216,7 @@ pub fn run(
     let fits = match vehicle {
         Some(VehicleConfig::Car(_)) => scenario.is_car(),
         Some(VehicleConfig::Plane(_)) => scenario.is_plane(),
-        // No scenario takes a boat from a file yet.
-        Some(VehicleConfig::Boat(_)) => false,
+        Some(VehicleConfig::Boat(_)) => scenario.is_boat(),
         None => true,
     };
     if !fits {
@@ -208,7 +226,8 @@ pub fn run(
     let simulator_only = scenario == Scenario::Ramp
         || scenario.is_car()
         || scenario.is_plane()
-        || scenario.is_water();
+        || scenario.is_water()
+        || scenario.is_boat();
     match engine {
         Engine::Mini if simulator_only => {
             Err("our core only knows boxes on planes: run this with --engine rapier".into())
@@ -226,6 +245,13 @@ pub fn run(
                 _ => PlaneConfig::standard(),
             };
             Ok(flying::run(scenario, &plane, steps))
+        }
+        Engine::Rapier if scenario.is_boat() => {
+            let boat = match vehicle {
+                Some(VehicleConfig::Boat(boat)) => boat.clone(),
+                _ => BoatConfig::standard(),
+            };
+            Ok(boating::run(scenario, &boat, steps))
         }
         Engine::Rapier => Ok(run_rapier(scenario, steps)),
         Engine::Mini => Ok(run_mini(scenario, steps)),
@@ -347,6 +373,7 @@ mod tests {
                                 || scenario.is_car()
                                 || scenario.is_plane()
                                 || scenario.is_water()
+                                || scenario.is_boat()
                         );
                     }
                 }
@@ -387,5 +414,9 @@ mod tests {
         assert!(run(Scenario::Slope, Engine::Rapier, 1.0, Some(&car)).is_err());
         assert!(run(Scenario::PlaneGlide, Engine::Rapier, 1.0, Some(&car)).is_err());
         assert!(run(Scenario::CarTurn, Engine::Rapier, 1.0, Some(&plane)).is_err());
+        let boat = VehicleConfig::Boat(BoatConfig::standard());
+        assert!(run(Scenario::BoatRun, Engine::Rapier, 1.0, Some(&boat)).is_ok());
+        assert!(run(Scenario::BoatRun, Engine::Rapier, 1.0, Some(&car)).is_err());
+        assert!(run(Scenario::CarTurn, Engine::Rapier, 1.0, Some(&boat)).is_err());
     }
 }
