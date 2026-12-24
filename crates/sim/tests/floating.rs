@@ -410,3 +410,74 @@ fn a_vehicle_file_without_buoyancy_still_loads() {
         assert!(VehicleConfig::from_toml(&without).is_ok());
     }
 }
+
+/// A box thrown onto a calm sea, so that the water meets its faces hard and then gently.
+fn thrown() -> (Simulation, VehicleId) {
+    let mut simulation = sea(20.0, Waves::CALM);
+    let start = DVec3::new(0.0, floating() + 2.0, 0.0);
+    let heel = DQuat::from_rotation_z(0.3);
+    let hull = drop_box(&mut simulation, FLAT, MASS, start, heel);
+    simulation.set_velocity(hull, DVec3::new(6.0, -2.0, 1.0));
+    (simulation, hull)
+}
+
+#[test]
+fn no_push_of_the_water_is_lost_between_two_takings() {
+    let (mut simulation, hull) = thrown();
+    let (mut pushed, mut strongest) = (DVec3::ZERO, 0.0_f64);
+    let mut taken = Vec::new();
+    for step in 0..960 {
+        simulation.step();
+        for water in &simulation.telemetry(hull).water {
+            pushed += water.push * STEP;
+            strongest = strongest.max(water.push.length());
+        }
+        // As a game does, now and then.
+        if step % 7 == 0 {
+            taken.extend(simulation.take_splashes(hull));
+        }
+    }
+    taken.extend(simulation.take_splashes(hull));
+    let impulse: DVec3 = taken.iter().map(|s| s.impulse).sum();
+    assert!(pushed.length() > 100.0, "{pushed}");
+    assert!(
+        (impulse - pushed).length() < 1e-6 * pushed.length(),
+        "{impulse} {pushed}"
+    );
+    let peak = taken.iter().map(|s| s.peak).fold(0.0, f64::max);
+    assert_eq!(peak, strongest);
+    assert!(simulation.take_splashes(hull).is_empty());
+}
+
+#[test]
+fn taking_the_splashes_does_not_change_the_motion() {
+    let (mut read, a) = thrown();
+    let (mut unread, b) = thrown();
+    for _ in 0..960 {
+        read.step();
+        read.take_splashes(a);
+        unread.step();
+    }
+    assert_eq!(read.state(a), unread.state(b));
+}
+
+#[test]
+fn splashes_nobody_takes_stay_one_to_a_cell() {
+    let (mut simulation, hull) = thrown();
+    run(&mut simulation, 10_000.0 * STEP);
+    let splashes = simulation.take_splashes(hull);
+    let [across, up, along] = CONFIG.cells;
+    assert!(!splashes.is_empty() && splashes.len() <= across * up * along);
+    let mut cells: Vec<_> = splashes.iter().map(|s| s.cell).collect();
+    cells.sort_unstable();
+    cells.dedup();
+    assert_eq!(cells.len(), splashes.len());
+}
+
+#[test]
+fn a_moved_hull_forgets_its_splashes() {
+    let (mut simulation, hull) = thrown();
+    run(&mut simulation, 4.0);
+    simulation.place(hull, DVec3::new(0.0, 5.0, 0.0), DQuat::IDENTITY);
+    assert!(simulation.take_splashes(hull).is_empty());
+}

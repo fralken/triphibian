@@ -46,7 +46,7 @@ pub use plane::{PlaneBodyConfig, PlaneConfig, SurfaceConfig, TravelConfig};
 pub use propeller::{Propeller, PropellerConfig};
 pub use simulation::{HullPart, Obstacle, Simulation, VehicleId, VehicleSpec, VehicleState};
 pub use telemetry::{
-    Contact, EngineTelemetry, FoilTelemetry, Telemetry, WaterTelemetry, WheelTelemetry,
+    Contact, EngineTelemetry, FoilTelemetry, Splash, Telemetry, WaterTelemetry, WheelTelemetry,
 };
 pub use tyre::{TyreConfig, grip_curve};
 pub use vehicle::VehicleConfig;

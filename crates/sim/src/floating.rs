@@ -283,7 +283,7 @@ impl ForceModel for Floating {
         // An upper bound of how much of the velocity the face forces would take away in one step.
         let mut trace = 0.0;
         self.loads.clear();
-        for cell in &self.cells {
+        for (index, cell) in self.cells.iter().enumerate() {
             let Some(mount) = cell.mount else { continue };
             let state = step.body.mount(mount);
             let at = state.position;
@@ -347,9 +347,13 @@ impl ForceModel for Floating {
                 self.loads.push((entry, point, push));
             }
             if wet > 0.0 || self.loads.len() > before {
-                step.telemetry
-                    .water
-                    .push(WaterTelemetry { point, wet, force });
+                step.telemetry.water.push(WaterTelemetry {
+                    cell: index,
+                    point,
+                    wet,
+                    force,
+                    push: DVec3::ZERO,
+                });
             }
         }
         // The trace bounds the largest rate at which any motion is damped, so that scaled like
@@ -359,6 +363,7 @@ impl ForceModel for Floating {
             let push = push * scale;
             step.body.apply_force_at(point, push);
             step.telemetry.water[entry].force += push;
+            step.telemetry.water[entry].push += push;
         }
     }
 }

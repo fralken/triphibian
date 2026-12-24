@@ -9,7 +9,7 @@ use triphibian_environment::{Environment, Surface, SurfaceKind};
 use crate::body::{Body, RigidMounts};
 use crate::ground::RapierGround;
 use crate::terrain::Terrain;
-use crate::{Controls, ForceModel, GRAVITY, Ground, STEP, Step, Telemetry};
+use crate::{Controls, ForceModel, GRAVITY, Ground, STEP, Splash, Step, Telemetry};
 
 /// Identifies a vehicle of a [`Simulation`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -139,6 +139,37 @@ struct Vehicle {
     models: Vec<Box<dyn ForceModel>>,
     controls: Controls,
     telemetry: Telemetry,
+    /// Not yet taken; at most one for each cell of the hull.
+    splashes: Vec<Splash>,
+}
+
+impl Vehicle {
+    /// Adds what the water did to the faces of the hull in this step to the splashes. It only
+    /// reads the telemetry: what is gathered, or taken, does not change the motion.
+    fn gather_splashes(&mut self, dt: f64) {
+        for water in &self.telemetry.water {
+            let size = water.push.length();
+            if size == 0.0 {
+                continue;
+            }
+            let impulse = water.push * dt;
+            match self.splashes.iter_mut().find(|s| s.cell == water.cell) {
+                Some(splash) => {
+                    splash.impulse += impulse;
+                    if size > splash.peak {
+                        splash.peak = size;
+                        splash.point = water.point;
+                    }
+                }
+                None => self.splashes.push(Splash {
+                    cell: water.cell,
+                    point: water.point,
+                    impulse,
+                    peak: size,
+                }),
+            }
+        }
+    }
 }
 
 /// The world and its vehicles.
@@ -245,6 +276,7 @@ impl Simulation {
             models,
             controls: Controls::default(),
             telemetry: Telemetry::default(),
+            splashes: Vec::new(),
         });
         self.hulls.push(hull);
         self.stale_queries = true;
@@ -290,6 +322,7 @@ impl Simulation {
             model.reset();
         }
         self.vehicles[vehicle.0].telemetry.clear();
+        self.vehicles[vehicle.0].splashes.clear();
         self.stale_queries = true;
         self.prepare(true);
     }
@@ -326,6 +359,10 @@ impl Simulation {
             }
         }
 
+        for vehicle in &mut self.vehicles {
+            vehicle.gather_splashes(self.dt);
+        }
+
         for reaction in reactions {
             self.vehicles[reaction.vehicle.0]
                 .mounts
@@ -352,6 +389,11 @@ impl Simulation {
             velocity: body.linvel(),
             angular_velocity: body.angvel(),
         }
+    }
+
+    /// What the water did to the hull of a vehicle since this was last asked, and forgets it.
+    pub fn take_splashes(&mut self, vehicle: VehicleId) -> Vec<Splash> {
+        std::mem::take(&mut self.vehicles[vehicle.0].splashes)
     }
 
     /// What the models of a vehicle reported during the last step.

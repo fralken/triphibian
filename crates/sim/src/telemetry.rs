@@ -116,10 +116,30 @@ pub struct EngineTelemetry {
 /// State of a buoyancy cell that is in the water.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WaterTelemetry {
+    /// Which cell of the hull, counted from 0.
+    pub cell: usize,
     /// Centre of the part under water, in world coordinates.
     pub point: DVec3,
     /// Share of the cell under water, from 0 to 1.
     pub wet: f64,
     /// Force of the water on the cell, in newtons and world coordinates.
     pub force: DVec3,
+    /// The part of `force` that comes from the water meeting the faces of the cell, without
+    /// buoyancy and damping: what throws spray.
+    pub push: DVec3,
+}
+
+/// The water meeting one cell of a hull over all the steps since the splashes were last taken.
+/// The telemetry is cleared at every step and a game reads about one step in four, so a slam that
+/// lasts a step or two would be missed; these are kept until taken.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Splash {
+    /// Which cell of the hull, as [`WaterTelemetry::cell`].
+    pub cell: usize,
+    /// Where the water was under the cell when the push was strongest, in world coordinates.
+    pub point: DVec3,
+    /// Sum of the push times the step, in newton seconds.
+    pub impulse: DVec3,
+    /// The strongest push of a single step, in newtons.
+    pub peak: f64,
 }

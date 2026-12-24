@@ -1,12 +1,14 @@
 //! What the telemetry looks like: skid marks, tyre smoke and dust, and for an aircraft the trails
-//! behind the wing tips and the mist over the wing. Effects read the simulation and never write
+//! behind the wing tips, the mist over the wing, and the wake and spray of a hull. Effects read the simulation and never write
 //! to it.
 
 mod particles;
 mod ribbon;
 mod skid;
+mod spray;
 mod trails;
 mod vapour;
+mod wake;
 
 use bevy::prelude::*;
 use triphibian_sim::SurfaceKind;
@@ -20,6 +22,8 @@ impl Plugin for EffectsPlugin {
             particles::ParticlesPlugin,
             trails::TrailsPlugin,
             vapour::VapourPlugin,
+            wake::WakePlugin,
+            spray::SprayPlugin,
         ));
     }
 }

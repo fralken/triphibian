@@ -2,7 +2,7 @@
 
 use bevy::prelude::*;
 use triphibian_sim::{
-    DQuat, DVec3, FoilSpec, GRAVITY, Ground, SEA_LEVEL, STEP, Simulation, Start, Telemetry,
+    DQuat, DVec3, FoilSpec, GRAVITY, Ground, SEA_LEVEL, STEP, Simulation, Splash, Start, Telemetry,
     VehicleConfig, VehicleId, VehicleState, dry_land, open_water,
 };
 
@@ -40,8 +40,17 @@ impl Plugin for PhysicsPlugin {
                 self.at,
                 self.altitude,
             ))
-            .add_systems(FixedUpdate, step);
+            .add_systems(FixedUpdate, step)
+            // After the steps of the frame, for the effects that read what they did.
+            .add_systems(Update, gather_splashes);
     }
+}
+
+/// Takes what the water did to the hull since the last frame, once for all who want it.
+pub fn gather_splashes(mut physics: ResMut<Physics>) {
+    let physics = &mut *physics;
+    physics.splashed_for = f64::from(std::mem::take(&mut physics.steps)) * STEP;
+    physics.splashes = physics.sim.take_splashes(physics.id);
 }
 
 fn step(mut physics: ResMut<Physics>) {
@@ -88,6 +97,11 @@ pub struct Physics {
     /// How far the angle of attack of the wing is above its stall angle (below, if negative),
     /// smoothed over a short time: what the stall warning goes by.
     wing_margin: f64,
+    /// What the water did to the hull in the last frame, and the time the frame covered.
+    pub splashes: Vec<Splash>,
+    pub splashed_for: f64,
+    /// Steps taken since the splashes were gathered.
+    steps: u32,
 }
 
 impl Physics {
@@ -157,6 +171,9 @@ impl Physics {
             current: pose,
             start,
             wing_margin: -FAR,
+            splashes: Vec::new(),
+            splashed_for: 0.0,
+            steps: 0,
         };
         physics.launch();
         physics
@@ -256,6 +273,7 @@ impl Physics {
     fn step(&mut self) {
         self.previous = self.current;
         self.sim.step();
+        self.steps += 1;
         if self.is_plane() {
             let ease = 1.0 - (-STEP / WARNING_DELAY).exp();
             self.wing_margin += (self.wing_margin_now() - self.wing_margin) * ease;

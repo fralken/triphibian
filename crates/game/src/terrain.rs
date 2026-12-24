@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use bevy::{
     asset::RenderAssetUsages,
-    light::NotShadowCaster,
+    light::{NotShadowCaster, NotShadowReceiver},
     mesh::{Indices, PrimitiveTopology},
     prelude::*,
     tasks::{AsyncComputeTaskPool, Task, block_on, poll_once},
@@ -31,6 +31,8 @@ const BUILDING: usize = 8;
 const PER_FRAME: usize = 2;
 /// Meshes kept for tiles that may be wanted again.
 const KEPT: usize = 400;
+/// A tile that lies wholly this far under the sea, in metres, takes no shadows.
+const SUNK: f32 = 3.0;
 /// The height of the camera above the ground is followed to this many metres.
 const HEIGHT_STEP: f64 = 1.0;
 /// The detail texture covers this many metres, then repeats. It divides the side of every tile.
@@ -209,6 +211,11 @@ fn stream(
         // Only the nearest ground throws shadows: further off they cost more than they show.
         if key.level > 0 {
             commands.entity(entity).insert(NotShadowCaster);
+        }
+        // The colour of deep water is light scattered inside it, which the shadow of a hull hardly
+        // changes. Bevy chooses this for a whole mesh, so a tile that reaches the shore keeps them.
+        if meshes.get(&*mesh).is_some_and(sunk) {
+            commands.entity(entity).insert(NotShadowReceiver);
         }
         ground.shown.insert(key, entity);
     }
@@ -487,9 +494,34 @@ fn tile_mesh(world: &EndlessWorld, key: TileKey) -> Mesh {
     .with_inserted_indices(Indices::U32(parts.indices))
 }
 
+/// Whether the whole of a tile lies deep under the sea. Heights in a tile are heights in the world.
+fn sunk(mesh: &Mesh) -> bool {
+    mesh.attribute(Mesh::ATTRIBUTE_POSITION)
+        .and_then(|positions| positions.as_float3())
+        .is_some_and(|positions| positions.iter().all(|p| p[1] < -SUNK))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_tile_wholly_under_deep_water_is_sunk() {
+        let tile = |heights: [f32; 3]| {
+            Mesh::new(
+                PrimitiveTopology::TriangleList,
+                RenderAssetUsages::default(),
+            )
+            .with_inserted_attribute(
+                Mesh::ATTRIBUTE_POSITION,
+                heights.map(|y| [0.0, y, 0.0]).to_vec(),
+            )
+        };
+        assert!(sunk(&tile([-4.0, -20.0, -9.0])));
+        // One corner in the shallows, or on land, and the tile keeps its shadows.
+        assert!(!sunk(&tile([-20.0, -20.0, -2.0])));
+        assert!(!sunk(&tile([-20.0, -20.0, 5.0])));
+    }
 
     #[test]
     fn the_sea_floor_turns_to_deep_water_with_depth() {
