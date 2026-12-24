@@ -8,14 +8,15 @@ documented and tested.
 
 A car can be driven, and a light aeroplane flown, across a world without edges, made from a seed:
 coasts, hills, mountains and airstrips, under a sky with a time of day, and with a wind if asked.
+A motorboat can be taken out on the sea, and a car or a plane that reaches the water floats.
 Skid marks, smoke, dust, wing-tip trails, mist over the wing and sound follow from the physics.
 Suspension, tyres, drivetrain, wings and terrain are our own: [how the car works](docs/car.md),
-[how the airplane flies](docs/airplane.md), [how the world is made](docs/world.md),
+[how the airplane flies](docs/airplane.md), [the boat](docs/boat.md), [how the world is made](docs/world.md),
 [the physics underneath](docs/physics.md), [water and floating](docs/water.md),
 [how it is tested](docs/testing.md).
 
-Planned, in order: ~~physics basics~~, ~~car~~, ~~infinite world~~, ~~airplane~~, consolidation,
-water and boat, deformable body. Each vehicle comes with its visual effects, driven by the physics: skid marks,
+Planned, in order: ~~physics basics~~, ~~car~~, ~~infinite world~~, ~~airplane~~, ~~consolidation~~,
+water and boat (waves to be drawn, wake and spray), deformable body. Each vehicle comes with its visual effects, driven by the physics: skid marks,
 dust, wing-tip trails, spray.
 
 ## Running
@@ -27,6 +28,7 @@ several gigabytes of disk space. On Linux the ALSA and udev development files ar
 cargo run -p triphibian-game                                           # drive
 cargo run --release -p triphibian-game -- --vehicle plane              # fly, from the runway
 cargo run --release -p triphibian-game -- --vehicle plane --altitude 300 --wind 8   # in the air
+cargo run --release -p triphibian-game -- --vehicle boat               # on the sea
 cargo run --release -p triphibian-game -- --seed 7                     # another world, optimised
 cargo run -p triphibian-game -- --world proving                        # ramp, slalom and obstacles
 cargo run -p triphibian-game -- --at 5000,-2000,90 --time 18           # elsewhere, at sunset
@@ -78,10 +80,25 @@ Like steering keys, the stick keys move gradually. `--altitude 300` starts in th
 25 m/s (90 km/h) the wing stalls and the nose drops; a red `STALL` appears in the bottom right corner a little before. Pushing the
 nose down gets the flow back.
 
+## Boating
+
+`--vehicle boat` puts a motorboat on the open water nearest to the start, which on some seeds is
+nearly 2 km from the airstrip. More in [docs/boat.md](docs/boat.md).
+
+| Action | Keyboard | Gamepad |
+|---|---|---|
+| throttle | W / Up | right trigger |
+| take it off; again when stopped to go astern | S / Down | left trigger |
+| helm | A, D / Left, Right | left stick |
+| back to the start | R | Select |
+| upright; if aground, out to open water | T | Y |
+| force arrows, sound, help, pause | F, M, H, P | Start for pause |
+
 ## Camera
 
 The camera chases the vehicle: the car's follows the slope it is on, so on a hill you still look
-down on the roof, and the aeroplane's follows the nose with the horizon level. To see the vehicle
+down on the roof, the aeroplane's follows the nose with the horizon level, and the boat's stays
+level and further back. To see the vehicle
 from another side, look round it and then go back to the chase view.
 
 | Action | Keyboard and mouse | Gamepad |

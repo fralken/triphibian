@@ -179,8 +179,8 @@ the angle of attack of the wing, smoothed over 0.3 s, is within 3° of its stall
 The smoothing is there because a key pulls the stick right back in half a second: the angle swings
 to the stall angle and back at every take-off, and the aircraft flies on. The warning ignores a
 swing like that and sounds when the wing is held at the edge. Starting in the air gives 45 m/s and
-part throttle. An aircraft that flies into the sea stays there; `T` takes it to the
-nearest dry land, with the throttle at idle. `F` shows the forces,
+part throttle. An aircraft that flies into the sea stays there, afloat on its fuselage ([water.md](water.md)); `T`
+takes it to the nearest dry land, with the throttle at idle. `F` shows the forces,
 with a legend: besides the wheels' arrows, **cyan** for the air on each strip, **magenta** for a
 strip that has stalled, **white** for thrust.
 

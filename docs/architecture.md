@@ -1,16 +1,17 @@
 # Architecture
 
 This describes the intended design. So far the three interfaces, the simulation loop, rigid hulls,
-the generated world with its wind, the car, the airplane, the lab and the game exist: see
-[physics.md](physics.md), [car.md](car.md), [airplane.md](airplane.md) and [world.md](world.md).
-Water and boat come next, soft bodies after them.
+the generated world with its wind and waves, the car, the airplane, the boat, the lab and the game
+exist: see [physics.md](physics.md), [car.md](car.md), [airplane.md](airplane.md),
+[boat.md](boat.md), [water.md](water.md) and [world.md](world.md). The drawing of the waves comes
+next, soft bodies after it.
 
 ## Crates
 
 | Crate | Depends on Bevy | Role |
 |---|---|---|
 | `triphibian-sim` | no | simulation loop, vehicle force models, bridge to Rapier |
-| `triphibian-environment` | no | seeded world: terrain, sea level and wind; later waves |
+| `triphibian-environment` | no | seeded world: terrain, sea, waves and wind; the search for land and open water |
 | `triphibian-miniphysics` | no | learning exercise, not used by the game |
 | `triphibian-lab` | no | runs scenarios and writes CSV |
 | `triphibian-game` | yes | input, camera, terrain drawing, instruments |
@@ -67,8 +68,8 @@ where there is none; there is water exactly where the ground is below that surfa
 water if it is below the level over such a place. `fluid` returns water (`Medium::Water`, the
 density of sea water, the motion of the waves) for a point in water and air, with the wind, for any
 other. `highest_water` is the height no surface passes: anything above it asks nothing more, so a
-vehicle in the air pays nothing for the sea. Models made for air (`Drag`, the air `Propeller`) do nothing in water; the
-drag of a hull in water and a water propeller are for the water models. A `Foil` works in either:
+vehicle in the air pays nothing for the sea. Models made for air (`Drag`, the air `Propeller`) do nothing in water; the drag of a hull in water is that of its faces (`Floating`), and a
+propeller under water is the `Outboard`. A `Foil` works in either:
 over the surface it takes the density of air and under it that of water, and where the surface cuts
 the strip, the mean of the two weighted by the share of the span that is wet, so the force does not
 jump by a factor of a thousand as a strip goes through.
@@ -81,7 +82,8 @@ strip limits its force to a fifth of what would stop the motion at its mount in 
 share is small so that all nine strips of the plane can reach it at once without overshooting
 together. In air no strip comes near the limit, and the limit changes nothing there; the reference
 results are unchanged. A model with a force of the same kind and more mounts should use the same
-rule or a smaller share.
+rule or a smaller share. The faces of a hull are many and are limited together instead, by the
+sum of their stiffness ([decision 0013](decisions/0013-forces-on-hull-faces.md)).
 
 `GroundHit` holds the distance, point, normal, surface, velocity of the surface and, if the thing
 hit is a vehicle, its identifier, so that the opposite force can be applied to it. `Ground` is answered by

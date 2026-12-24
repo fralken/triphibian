@@ -1,7 +1,7 @@
 # Water: waves and floating
 
-The libraries know a sea that moves, and hulls float on it. The game does not show it yet: its sea
-is calm and flat. A vehicle that reaches the water stays there; `T` takes a car or a plane to the
+The libraries know a sea that moves, and hulls float on it. The game does not show the waves yet: its
+sea is calm and flat. A vehicle that reaches the water stays there; `T` takes a car or a plane to the
 nearest dry land (see [world.md](world.md#places-to-go)).
 
 ## Waves
@@ -45,7 +45,19 @@ feels only the friction: there is no suction.
 
 Forces that grow with the speed are unstable under explicit integration when they are stiff. The face
 forces of a hull are therefore scaled down, all together, whenever they could reverse a motion within
-one step. This matters for a very light hull arriving fast, hardly ever otherwise.
+one step. This matters for a very light hull arriving fast, hardly ever otherwise (see
+[decision 0013](decisions/0013-forces-on-hull-faces.md)).
+
+What follows from the two terms, with no rule of its own:
+
+- **Planing.** At speed the bottom meets the water at a small angle and the push on it lifts the
+  hull, which then wets less and resists less.
+- **Turning.** A hull moving a little sideways is resisted by its sides, which bends its path; with
+  a V bottom the same push leans it into the turn.
+- **Stopping.** A car driven into the sea, or a plane that ditches, loses its speed to its front
+  and bottom faces.
+
+The boat built on this is in [boat.md](boat.md).
 
 A vehicle file has a table for it:
 
@@ -78,4 +90,6 @@ On a calm sea the car floats about 0.52 m deep out of 0.70 m, and the fuselage o
 
 - No suction, no added mass, no wake.
 - Vehicles do not disturb the water.
-- Only the hull box is in the water: wings, wheels and tail meet no drag and displace nothing.
+- Only the hull box floats and meets the water through faces: wheels and tail displace nothing and
+  meet no drag there. Lifting strips do work in water (the leg and skeg of the boat, and a wing that
+  dips in).
