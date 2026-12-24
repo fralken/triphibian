@@ -274,6 +274,23 @@ Rule for the rest of the project: never give a large `depth_bias` to a big or gr
 without taking it out of the pipeline, and check a change to depth or ordering for what it hides,
 not only for what it fixes.
 
+### As built: a lit sheet
+
+`clouds.wesl` colours the sheet from where the sun is, on the same flat plane (`CloudLight` in
+`sky.rs`, an extension of the standard material).
+
+- The pattern is read a second time 100 m towards the sun: where the cloud thins out that way it is
+  in the sun, where more of it is in the way it is in shade.
+- Seen from below, thick cloud is darker; looking towards the sun, thin cloud gets a bright rim.
+- In the sun the cloud takes the colour of the low sun; out of it, a dimmed tint mixed with the
+  blue overhead.
+- All of the colour is read from a blurred level of the pattern (a texel of 60 m), only the
+  transparency from the fine one: light and shade that followed the grain looked gritty.
+
+The transparency is as before, so the shadows on the ground still match. No GPU cost could be told
+from the noise of the measure. Not done: a relief from the sheet's thickness, the second sample that
+would break the 4 km repeat, and crossing the layer.
+
 ## 3. Out of scope for now
 
 Fixed-position flaps, airbrakes (judged not coherent with this airplane), the cosmetic changes to

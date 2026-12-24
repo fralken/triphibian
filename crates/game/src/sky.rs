@@ -3,16 +3,17 @@
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use bevy::{
-    asset::RenderAssetUsages,
+    asset::{RenderAssetUsages, embedded_asset, embedded_path},
     light::{
         CascadeShadowConfigBuilder, DirectionalLightTexture, GlobalAmbientLight, NotShadowCaster,
         NotShadowReceiver,
     },
     math::{Affine2, DVec2},
     mesh::{Indices, PrimitiveTopology},
-    pbr::DistanceFog,
+    pbr::{DistanceFog, ExtendedMaterial, MaterialExtension},
     prelude::*,
-    render::render_resource::TextureFormat,
+    render::render_resource::{AsBindGroup, ShaderType, TextureFormat},
+    shader::ShaderRef,
 };
 
 use crate::camera::CameraPlaced;
@@ -49,7 +50,9 @@ pub struct TimeOfDay(pub f32);
 
 impl Plugin for SkyPlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(TimeOfDay(self.hour.rem_euclid(24.0)))
+        embedded_asset!(app, "clouds.wesl");
+        app.add_plugins(MaterialPlugin::<CloudMaterial>::default())
+            .insert_resource(TimeOfDay(self.hour.rem_euclid(24.0)))
             .add_systems(Startup, build)
             .add_systems(
                 Update,
@@ -75,6 +78,8 @@ struct Look {
     horizon: Vec3,
     /// Tint of the clouds.
     cloud: Vec3,
+    /// How red the low sun paints things, from 0 to 1.
+    dusk: f32,
 }
 
 fn smooth(from: f32, to: f32, value: f32) -> f32 {
@@ -121,6 +126,61 @@ fn look(hour: f32) -> Look {
         cloud: Vec3::new(0.12, 0.14, 0.2)
             .lerp(Vec3::ONE, day)
             .lerp(Vec3::new(1.0, 0.7, 0.55), dusk),
+        dusk,
+    }
+}
+
+/// The colour of cloud in the sun and out of it, in linear light.
+fn cloud_colours(look: &Look) -> (LinearRgba, LinearRgba) {
+    let linear = |c: Vec3| Color::srgb(c.x, c.y, c.z).to_linear();
+    let lit = look.cloud.lerp(Vec3::new(1.0, 0.66, 0.42), look.dusk);
+    // What the sun does not reach is lit by the rest of the sky.
+    let shade = (look.cloud * 0.62).lerp(look.zenith, 0.3);
+    (linear(lit), linear(shade))
+}
+
+/// The material of the sheet of clouds: the standard one, coloured by [`CloudLight`].
+type CloudMaterial = ExtendedMaterial<StandardMaterial, CloudLight>;
+
+/// What `clouds.wesl` needs to light the sheet.
+#[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
+struct CloudLight {
+    #[uniform(100)]
+    sky: CloudUniform,
+    #[texture(101)]
+    #[sampler(102)]
+    cover: Handle<Image>,
+}
+
+/// As `Sky` in `clouds.wesl`.
+#[derive(ShaderType, Reflect, Debug, Clone, Default)]
+struct CloudUniform {
+    turn: Vec4,
+    shift: Vec4,
+    sun: Vec4,
+    lit: Vec4,
+    shade: Vec4,
+}
+
+impl CloudUniform {
+    fn new(look: &Look, sheet: Affine2) -> Self {
+        let (lit, shade) = cloud_colours(look);
+        let (x, y) = (sheet.matrix2.x_axis, sheet.matrix2.y_axis);
+        // The moon does little of what the sun does.
+        let strength = if look.sun_up { 1.0 } else { 0.25 };
+        Self {
+            turn: Vec4::new(x.x, x.y, y.x, y.y),
+            shift: Vec4::new(sheet.translation.x, sheet.translation.y, 0.0, 0.0),
+            sun: look.towards.extend(strength),
+            lit: lit.to_vec4(),
+            shade: shade.to_vec4(),
+        }
+    }
+}
+
+impl MaterialExtension for CloudLight {
+    fn fragment_shader() -> ShaderRef {
+        ShaderRef::Path(format!("embedded://{}", embedded_path!("clouds.wesl").display()).into())
     }
 }
 
@@ -252,6 +312,7 @@ fn build(
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut cloud_materials: ResMut<Assets<CloudMaterial>>,
 ) {
     let sun = commands
         .spawn((
@@ -329,14 +390,19 @@ fn build(
     commands.spawn((
         Clouds,
         Mesh3d(meshes.add(sheet)),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            base_color_texture: Some(images.add(cloud_texture(&cover))),
-            unlit: true,
-            alpha_mode: AlphaMode::Blend,
-            cull_mode: None,
-            // The haze would wipe them out: they are far above it.
-            fog_enabled: false,
-            ..default()
+        MeshMaterial3d(cloud_materials.add(CloudMaterial {
+            base: StandardMaterial {
+                unlit: true,
+                alpha_mode: AlphaMode::Blend,
+                cull_mode: None,
+                // The haze would wipe them out: they are far above it.
+                fog_enabled: false,
+                ..default()
+            },
+            extension: CloudLight {
+                sky: CloudUniform::default(),
+                cover: images.add(cloud_texture(&cover)),
+            },
         })),
         NotShadowCaster,
         NotShadowReceiver,
@@ -357,11 +423,9 @@ fn light(
     mut ambient: ResMut<GlobalAmbientLight>,
     mut clear: ResMut<ClearColor>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
     mut sun: Single<(&mut DirectionalLight, &mut Transform), With<Sun>>,
     mut fog: Single<&mut DistanceFog>,
     dome: Single<&Mesh3d, With<Dome>>,
-    clouds: Query<&MeshMaterial3d<StandardMaterial>, With<Clouds>>,
 ) {
     if !time.is_changed() {
         return;
@@ -377,11 +441,6 @@ fn light(
     fog.color = horizon;
     if let Some(mut mesh) = meshes.get_mut(&dome.0) {
         mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, dome_colours(&look));
-    }
-    for handle in &clouds {
-        if let Some(mut material) = materials.get_mut(&handle.0) {
-            material.base_color = Color::srgb(look.cloud.x, look.cloud.y, look.cloud.z);
-        }
     }
 }
 
@@ -425,9 +484,9 @@ fn shade(
     time: Res<TimeOfDay>,
     clock: Res<Time>,
     origin: Res<Origin>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut materials: ResMut<Assets<CloudMaterial>>,
     camera: Single<&Transform, With<Camera3d>>,
-    clouds: Option<Single<&MeshMaterial3d<StandardMaterial>, With<Clouds>>>,
+    clouds: Option<Single<&MeshMaterial3d<CloudMaterial>, With<Clouds>>>,
     sun: Option<Single<&mut Transform, (With<Sun>, Without<Camera3d>)>>,
 ) {
     let (Some(clouds), Some(mut sun)) = (clouds, sun) else {
@@ -435,15 +494,11 @@ fn shade(
     };
     let eye = Vec2::new(camera.translation.x, camera.translation.z);
     let eye_in_world = DVec2::new(origin.0.x + f64::from(eye.x), origin.0.z + f64::from(eye.y));
-    let (light, sheet) = cloud_light(
-        look(time.0).towards,
-        eye,
-        eye_in_world,
-        clock.elapsed_secs_f64(),
-    );
+    let look = look(time.0);
+    let (light, sheet) = cloud_light(look.towards, eye, eye_in_world, clock.elapsed_secs_f64());
     **sun = light;
     if let Some(mut material) = materials.get_mut(&clouds.0) {
-        material.uv_transform = sheet;
+        material.extension.sky = CloudUniform::new(&look, sheet);
     }
 }
 
@@ -524,6 +579,18 @@ fn cloud_light(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clouds_are_brighter_in_the_sun_and_warm_when_it_is_low() {
+        for hour in [0.0, 6.5, 12.0, 17.5] {
+            let (lit, shade) = cloud_colours(&look(hour));
+            assert!(lit.luminance() > shade.luminance(), "at {hour} h");
+        }
+        let (noon, _) = cloud_colours(&look(12.0));
+        let (evening, _) = cloud_colours(&look(17.5));
+        assert!((noon.red - noon.blue).abs() < 0.05);
+        assert!(evening.red > 2.0 * evening.blue);
+    }
 
     #[test]
     fn a_low_sun_does_not_draw_the_clouds_into_streaks() {
