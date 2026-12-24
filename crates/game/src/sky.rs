@@ -124,6 +124,14 @@ fn look(hour: f32) -> Look {
     }
 }
 
+/// The colours of the sky at the horizon and overhead at an hour, in linear light, for the sea to
+/// mirror.
+pub(crate) fn sky_colours(hour: f32) -> (LinearRgba, LinearRgba) {
+    let look = look(hour);
+    let linear = |c: Vec3| Color::srgb(c.x, c.y, c.z).to_linear();
+    (linear(look.horizon), linear(look.zenith))
+}
+
 /// Latitudes and longitudes of the dome.
 const ROUND: usize = 32;
 const UP: usize = 16;

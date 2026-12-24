@@ -1,7 +1,7 @@
 //! The vehicle as drawn: a hull, and wheels that steer, spin and follow the suspension. Each
 //! kind of vehicle adds its own shapes to the hull.
 
-mod boat;
+pub(crate) mod boat;
 mod car;
 mod plane;
 mod shape;

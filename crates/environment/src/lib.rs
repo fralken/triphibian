@@ -22,7 +22,7 @@ pub use tile::{
     COARSE_CELLS, Coarse, LEVELS, TILE_SIDE, Tile, TileKey, grid_triangles, morph, morph_band,
     select_tiles,
 };
-pub use waves::Waves;
+pub use waves::{COUNT as WAVE_COUNT, WaveComponent, Waves};
 
 /// Density of air at sea level, in kg/m³.
 pub const AIR_DENSITY: f64 = 1.225;

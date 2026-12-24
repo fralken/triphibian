@@ -242,7 +242,11 @@ struct Watched<'w> {
 /// Keeps the camera above the ground, however steep it is behind the vehicle.
 fn above_ground(camera: &mut Transform, physics: &Physics, origin: &Origin) {
     let eye = origin.0 + camera.translation.as_dvec3();
-    let ground = physics.sim.environment().height(eye.x, eye.z).max(0.0);
+    let world = physics.sim.environment();
+    let ground = world.height(eye.x, eye.z);
+    // Over water the floor is the surface of the waves.
+    let level = world.water_level(eye.x, eye.z, physics.sim.time());
+    let ground = level.map_or(ground, |level| ground.max(level));
     let floor = origin.drawn(DVec3::new(eye.x, ground + 0.8, eye.z)).y;
     camera.translation.y = camera.translation.y.max(floor);
 }

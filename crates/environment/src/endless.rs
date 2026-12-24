@@ -189,6 +189,11 @@ impl EndlessWorld {
         self
     }
 
+    /// The waves of the sea, calm unless [`EndlessWorld::with_waves`] set them.
+    pub fn waves(&self) -> &Waves {
+        &self.waves
+    }
+
     /// The steady wind, without gusts, in m/s.
     pub fn wind(&self) -> DVec3 {
         self.wind.steady()

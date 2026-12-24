@@ -12,8 +12,8 @@ use bevy::{
     tasks::{AsyncComputeTaskPool, Task, block_on, poll_once},
 };
 use triphibian_sim::{
-    Airstrip, COARSE_CELLS, EndlessWorld, Environment, LEVELS, SurfaceKind, Tile, TileKey,
-    grid_triangles, select_tiles,
+    Airstrip, COARSE_CELLS, EndlessWorld, Environment, LEVELS, SEA_LEVEL, SurfaceKind, Tile,
+    TileKey, grid_triangles, select_tiles,
 };
 
 use crate::camera::CameraPlaced;
@@ -256,9 +256,33 @@ fn colour(kind: SurfaceKind, height: f64, x: f64, z: f64) -> [f32; 4] {
         let mixed: f32 = one[c] + (other[c] - one[c]) * broad;
         (mixed * fine).min(1.0)
     };
-    Color::srgb(channel(0), channel(1), channel(2))
+    let dry = Color::srgb(channel(0), channel(1), channel(2))
         .to_linear()
-        .to_f32_array()
+        .to_f32_array();
+    under_water(dry, height - SEA_LEVEL)
+}
+
+/// Depth in metres over which the sea floor fades towards [`DEEP`].
+const CLEAR: f64 = 6.0;
+/// How much faster than that each colour fades: red first, as in real water.
+const FADE: [f64; 3] = [1.8, 0.8, 0.7];
+/// What is left of the sea floor where it is very deep, in linear light.
+const DEEP: [f32; 3] = [0.004, 0.04, 0.09];
+
+/// The colour of the ground seen through the water above it, `height` metres from the level of the
+/// sea. The sea itself has one opacity everywhere: the floor is tinted instead, so that the shallows
+/// stay clear and the deep water turns blue without the sea having to know how deep it is.
+fn under_water(colour: [f32; 4], height: f64) -> [f32; 4] {
+    if height >= 0.0 {
+        return colour;
+    }
+    std::array::from_fn(|c| match DEEP.get(c) {
+        Some(&deep) => {
+            let left = (height * FADE[c] / CLEAR).exp() as f32;
+            deep + (colour[c] - deep) * left
+        }
+        None => colour[c],
+    })
 }
 
 /// What the parent of a tile has at a vertex: where the vertex slides to as it nears the distance
@@ -466,6 +490,34 @@ fn tile_mesh(world: &EndlessWorld, key: TileKey) -> Mesh {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_sea_floor_turns_to_deep_water_with_depth() {
+        use SurfaceKind::*;
+        for kind in [Asphalt, Grass, Gravel, Sand, Rock, Ice, Snow] {
+            let at = |height| colour(kind, height, 12.0, -34.0);
+            // Dry ground keeps its own colour, and there is no jump at the water's edge.
+            let dry = under_water([0.5, 0.4, 0.3, 1.0], 0.0);
+            assert_eq!(dry, [0.5, 0.4, 0.3, 1.0]);
+            for c in 0..3 {
+                assert!((at(-1.0e-6)[c] - at(0.0)[c]).abs() < 1.0e-5, "{kind:?}");
+            }
+            // Deeper is always closer to the colour of deep water, whether that means darker
+            // or, for a colour darker than it, bluer.
+            let mut above = at(0.0);
+            for step in 1..=200 {
+                let below = at(-0.25 * f64::from(step));
+                for c in 0..3 {
+                    let (now, before) = (below[c] - DEEP[c], above[c] - DEEP[c]);
+                    // The sand under water is of another, darker, colour than the beach, so
+                    // only the distance counts, not the side it comes from.
+                    assert!(now.abs() <= before.abs() + 1.0e-6, "{kind:?} {step} {c}");
+                }
+                assert_eq!(below[3], 1.0);
+                above = below;
+            }
+        }
+    }
 
     /// The normal of the face of a triangle, by the order of its corners.
     fn facing(positions: &[[f32; 3]], triangle: &[u32]) -> Vec3 {

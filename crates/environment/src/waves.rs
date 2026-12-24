@@ -14,7 +14,7 @@ use crate::noise::{mix, unit};
 /// Acceleration of gravity, which sets how fast a wave of a given length runs, in m/s².
 const GRAVITY: f64 = 9.81;
 /// How many sine waves make the sea.
-const COUNT: usize = 6;
+pub const COUNT: usize = 6;
 /// Length of each wave, as a share of the length of the main one.
 const LENGTHS: [f64; COUNT] = [1.6, 1.2, 1.0, 0.7, 0.45, 0.28];
 /// Length of the main wave for each metre of significant height, and the limits of that length.
@@ -54,6 +54,22 @@ impl Wave {
     fn angle(&self, x: f64, z: f64, time: f64) -> f64 {
         self.number * (self.x * x + self.z * z) - self.frequency * time + self.phase
     }
+}
+
+/// One of the sine waves of a sea, for whoever draws it: at (x, z) and time `t` its height over the
+/// mean level is `amplitude * sin(x_number * x + z_number * z - frequency * t + phase)`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WaveComponent {
+    /// Height of the crest over the mean level, in metres.
+    pub amplitude: f64,
+    /// Radians per metre along x.
+    pub x_number: f64,
+    /// Radians per metre along z.
+    pub z_number: f64,
+    /// Radians per second.
+    pub frequency: f64,
+    /// Radians at the origin at time zero.
+    pub phase: f64,
 }
 
 /// The waves of a sea. The mean level is 0: heights are measured from it.
@@ -102,6 +118,17 @@ impl Waves {
         }
         let highest = waves.iter().map(|wave| wave.amplitude).sum();
         Self { waves, highest }
+    }
+
+    /// The sine waves whose sum is [`Waves::height`]; all of amplitude 0 for a calm sea.
+    pub fn components(&self) -> [WaveComponent; COUNT] {
+        self.waves.map(|wave| WaveComponent {
+            amplitude: wave.amplitude,
+            x_number: wave.number * wave.x,
+            z_number: wave.number * wave.z,
+            frequency: wave.frequency,
+            phase: wave.phase,
+        })
     }
 
     /// No surface is ever higher than this, nor lower than its negative, in metres.

@@ -25,7 +25,7 @@ impl Plugin for BoatViewPlugin {
 const FLOOR: f32 = -0.08;
 const RAIL: f32 = 0.22;
 /// How far the sides of the bottom rise above the keel: its V.
-const RISE: f32 = 0.15;
+pub(crate) const RISE: f32 = 0.15;
 /// Thickness of the sides of the cockpit and of the transom.
 const WALL: f32 = 0.1;
 /// Where the foredeck ends and the cockpit begins, along the boat.

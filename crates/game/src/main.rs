@@ -63,6 +63,16 @@ fn place(text: &str) -> Result<Place, String> {
     }
 }
 
+/// Height of the waves in metres, from 0 (calm) to 2.
+fn waves(text: &str) -> Result<f64, String> {
+    let height: f64 = text.parse().map_err(|e| format!("{text:?}: {e}"))?;
+    if (0.0..=2.0).contains(&height) {
+        Ok(height)
+    } else {
+        Err("expected a height from 0 to 2 metres".into())
+    }
+}
+
 /// Drive a car, fly a plane or steer a boat across a generated world.
 #[derive(Parser)]
 struct Options {
@@ -97,6 +107,10 @@ struct Options {
     /// Speed of the wind over the generated world, in m/s. Its direction follows from the seed.
     #[arg(long, default_value_t = 0.0)]
     wind: f64,
+    /// Significant height of the waves on the sea, in metres, from 0 (calm) to 2. Hulls are tested
+    /// up to 1.
+    #[arg(long, default_value_t = 0.3, value_parser = waves, allow_hyphen_values = true)]
+    waves: f64,
     /// Seconds a steering key takes to reach full lock. A gamepad stick is not affected.
     #[arg(long, default_value_t = 0.5)]
     steer_time: f64,
@@ -126,7 +140,9 @@ fn main() -> Result<AppExit, Box<dyn std::error::Error>> {
 
     let scene = match options.world {
         World::Endless => {
-            let world = EndlessWorld::new(options.seed).with_wind(options.wind);
+            let world = EndlessWorld::new(options.seed)
+                .with_wind(options.wind)
+                .with_waves(options.waves);
             Scene::Endless(Arc::new(world))
         }
         World::Proving => Scene::Proving,
@@ -189,4 +205,19 @@ fn main() -> Result<AppExit, Box<dyn std::error::Error>> {
     // Held until the game ends.
     let _awake = awake::keep_screen_on();
     Ok(app.run())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_height_of_the_waves_is_checked() {
+        for good in ["0", "0.3", "2"] {
+            assert!(waves(good).is_ok(), "{good}");
+        }
+        for bad in ["-1", "3", "NaN", "inf", "rough"] {
+            assert!(waves(bad).is_err(), "{bad}");
+        }
+    }
 }

@@ -316,6 +316,11 @@ impl Physics {
         state.velocity.dot(state.rotation * DVec3::NEG_Z)
     }
 
+    /// The time of what is drawn `fraction` of the way from the previous step to the latest one.
+    pub fn drawn_time(&self, fraction: f32) -> f64 {
+        self.sim.time() - (1.0 - f64::from(fraction)) * STEP
+    }
+
     /// Where to draw the car, `fraction` of the way from the previous step to the latest one.
     pub fn drawn_pose(&self, origin: &Origin, fraction: f32) -> (Vec3, Quat) {
         let position = self
