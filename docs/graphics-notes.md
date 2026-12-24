@@ -218,6 +218,12 @@ as the sun moves. `cloud_light` in `sky.rs` does it; a test checks, for several 
 positions, that a ground point is lit through the very place of the pattern that is drawn where
 its ray meets the clouds, and that the pattern stays tied to the world while the camera moves.
 
+**Found after use: streaks at sunrise and sunset.** The limit on the sine was applied to the light
+and not to the whole of the sheet's transform, so below it the drawn pattern was squeezed across the
+direction to the sun, down to pure streaks pointing at it with the sun on the horizon. For the
+clouds and their shadows a lower sun is now taken to be at the limit (4.6 degrees), and a test
+holds that the sheet is turned but never stretched, at any hour.
+
 Checked on screen with the shadow strength at 0, 0.7 (the value used) and 1.0: a patch of ground
 in the lower middle of the picture, under cloud, is 157, 115 and 70 in grey level. The proving
 ground has no clouds and no light texture, and renders as before.

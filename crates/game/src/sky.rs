@@ -34,7 +34,7 @@ const DRIFT: f64 = 6.0;
 /// How much of the sun's light the thickest cloud takes away from the ground below it.
 const SHADE: f32 = 0.7;
 /// The sine of the sun's elevation is not allowed below this when laying out the cloud shadows: a
-/// sun on the horizon would stretch them without end.
+/// sun on the horizon would stretch them without end, and the clouds drawn with them.
 const LOW_SUN: f32 = 0.08;
 /// Hours added by each press of the key.
 const STEP: f32 = 2.0;
@@ -467,12 +467,20 @@ fn cloud_light(
     eye_in_world: DVec2,
     seconds: f64,
 ) -> (Transform, Affine2) {
+    // A lower sun is taken to be at LOW_SUN, by the light and the sheet alike: clamping one of the
+    // two only would draw the clouds out into streaks towards the sun.
+    let flat = towards.with_y(0.0).normalize_or(Vec3::X);
+    let towards = if towards.y < LOW_SUN {
+        flat * (1.0 - LOW_SUN * LOW_SUN).sqrt() + Vec3::Y * LOW_SUN
+    } else {
+        towards
+    };
     let rotation = Transform::default().looking_to(-towards, Vec3::Y).rotation;
     // The horizontal parts of the light's right and up: the pattern runs along the first, and
     // along the direction to the sun, shortened, with the second.
     let (right, up) = (rotation * Vec3::X, rotation * Vec3::Y);
     let (ax, ay) = (Vec2::new(right.x, right.z), Vec2::new(up.x, up.z));
-    let slope = ay.length().max(LOW_SUN);
+    let slope = ay.length();
     let towards_sun = ay.try_normalize().unwrap_or(Vec2::Y);
     let (repeat, sheet) = (CLOUD_REPEAT as f32, CLOUD_SHEET);
 
@@ -480,10 +488,7 @@ fn cloud_light(
     // pattern, the one nearest the camera is taken, to keep the numbers small.
     let tied_to = DVec2::new(DRIFT * seconds, 0.0) - eye_in_world;
     let (along, to_sun) = (ax.as_dvec2(), towards_sun.as_dvec2());
-    let periods = [
-        CLOUD_REPEAT,
-        CLOUD_REPEAT * f64::from(slope / ay.length().max(1e-6)),
-    ];
+    let periods = [CLOUD_REPEAT, CLOUD_REPEAT];
     let nearest = |value: f64, period: f64| value - period * (value / period).round();
     let offset = (nearest(tied_to.dot(along), periods[0]) * along
         + nearest(tied_to.dot(to_sun), periods[1]) * to_sun)
@@ -519,6 +524,22 @@ fn cloud_light(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_low_sun_does_not_draw_the_clouds_into_streaks() {
+        for tenth in 0..240 {
+            let hour = tenth as f32 / 10.0;
+            let (_, sheet) = cloud_light(look(hour).towards, Vec2::ZERO, DVec2::ZERO, 0.0);
+            // The pattern may be turned on the sheet, never stretched or sheared.
+            let (x, y) = (sheet.matrix2.x_axis, sheet.matrix2.y_axis);
+            assert!(
+                (x.length() - 1.0).abs() < 1e-3
+                    && (y.length() - 1.0).abs() < 1e-3
+                    && x.dot(y).abs() < 1e-3,
+                "at {hour} h the sheet is drawn with {x} and {y}"
+            );
+        }
+    }
 
     #[test]
     fn the_sun_is_high_at_noon_and_gone_at_midnight() {
