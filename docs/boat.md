@@ -30,7 +30,7 @@ with speed as the shaft power allows.
 
 ## The hull's shape
 
-The box used for collisions is 1.9 by 0.9 by 5 m. For the water, the front 2 m narrow to 0.4 of
+The box used for collisions is 1.9 by 0.9 by 5 m. For the water, the front 2 m narrow to 0.1 of
 the width, the bottom has a 15 degree V, and half of the volume keeps water out. The centre of mass
 is low and aft of the middle. At rest the boat draws about 0.19 m.
 
@@ -46,7 +46,7 @@ On calm water, with the standard file:
 | | |
 |---|---|
 | top speed | about 17 m/s (62 km/h), planing: the hull rides higher than at rest |
-| full helm from top speed | turns in about 16 m of radius, leaning into the turn |
+| full helm from top speed | turns in about 21 m of radius, leaning into the turn |
 | astern | backs up slowly |
 
 In waves of 0.5 and 1 m it takes full helm from any direction without capsizing, with jolts of a
@@ -68,8 +68,8 @@ few g. The tests in `crates/sim/tests/boat.rs` hold these limits: 14 to 19 m/s, 
 - **Wake, spray and sound** of the water follow the hull ([water.md](water.md#what-the-game-draws-and-plays)).
 - **Instruments:** speed, throttle, gear (`F` or `R`), engine speed and the seed.
 - **Drawn** (`crates/game/src/view/boat.rs`): the hull follows the plan shape the physics floats
-  and stays inside the collision box; a low cabin, from the end of the foredeck to the open cockpit aft, has its roof at the top of the
-  box, so it adds nothing to what collides or floats; the floor of the cockpit is above the water line, since the
+  and stays inside the collision box; a low cabin, from the end of the foredeck to the open cockpit aft, is shut off from the cockpit by a
+  bulkhead and has its roof at the top of the box, so it adds nothing to what collides or floats; the floor of the cockpit is above the water line, since the
   sea would be seen through anything open below it. The engine hangs outside the box, turns with
   the helm, and its propeller spins with the revs, much more slowly than a real one so that the
   eye can follow it.

@@ -68,7 +68,7 @@ cells = [3, 2, 5]   # across, up, along
 damping = 0.3       # of the bobbing
 deadrise = 0.0      # degrees: bottom faces left and right of the middle tilt outwards (default 0)
 skin = 0.004        # friction coefficient of the wet faces (default 0.004)
-bow = { length = 2.0, width = 0.4 }  # the front 2 m narrow to 0.4 of the width (default: a box)
+bow = { length = 2.0, width = 0.1 }  # the front 2 m narrow to 0.1 of the width (default: a box)
 ```
 
 - **Share.** A car is not a sealed box: as one, it would displace 4.6 t against its 1.2 t and float

@@ -122,8 +122,9 @@ fn parts(half: Vec3, bow: Option<BowConfig>) -> Vec<(Mesh, Vec3, Paint)> {
         .collect();
     let mut parts = vec![(shape::skin(&rings), Vec3::ZERO, Paint::Hull)];
     for side in [-1.0_f32, 1.0] {
+        // At the point of the bow the two sides meet in the middle.
         let wall = move |w: f32| {
-            let (inner, outer) = (side * (w - WALL), side * w);
+            let (inner, outer) = (side * (w - WALL).max(0.0), side * w);
             (inner.min(outer), inner.max(outer))
         };
         let sides = slab(half, bow, (bow_end, stern), (FLOOR, RAIL), wall);
@@ -131,7 +132,7 @@ fn parts(half: Vec3, bow: Option<BowConfig>) -> Vec<(Mesh, Vec3, Paint)> {
         let cap = slab(half, bow, (bow_end, stern), (RAIL, RAIL + 0.04), wall);
         parts.push((cap, Vec3::ZERO, Paint::Trim));
     }
-    let between = |w: f32| (-(w - WALL), w - WALL);
+    let between = |w: f32| (-(w - WALL).max(0.0), (w - WALL).max(0.0));
     let foredeck = slab(half, bow, (bow_end, DECK_END), (FLOOR, RAIL), between);
     parts.push((foredeck, Vec3::ZERO, Paint::Hull));
     let floor = slab(
@@ -145,6 +146,24 @@ fn parts(half: Vec3, bow: Option<BowConfig>) -> Vec<(Mesh, Vec3, Paint)> {
     let transom = slab(half, bow, (inside, stern), (FLOOR, RAIL), between);
     parts.push((transom, Vec3::ZERO, Paint::Hull));
 
+    // The walls under the glass: the bulkhead that shuts the cabin off from the cockpit, and a
+    // sill over the foredeck.
+    let bulkhead = slab(
+        half,
+        bow,
+        (CABIN_END - WALL, CABIN_END),
+        (FLOOR, GLASS_BASE),
+        between,
+    );
+    parts.push((bulkhead, Vec3::ZERO, Paint::Hull));
+    let sill = slab(
+        half,
+        bow,
+        (DECK_END, DECK_END + WALL),
+        (RAIL, GLASS_BASE),
+        between,
+    );
+    parts.push((sill, Vec3::ZERO, Paint::Hull));
     // The cabin, as that of the car: its glass is flush with the sides of the hull at the bottom
     // and with the roof at the top, and nothing stands above the hull box.
     let (length, middle) = (CABIN_END - DECK_END, (DECK_END + CABIN_END) / 2.0);
@@ -337,6 +356,20 @@ mod tests {
             .map(|p| p.y)
             .fold(f32::MIN, f32::max);
         assert!((top - half.y).abs() < 1e-4, "{top} against {}", half.y);
+    }
+
+    #[test]
+    fn the_cabin_is_closed_towards_the_cockpit() {
+        let (_, _, parts) = standard();
+        assert!(parts.iter().any(|(mesh, centre, _)| {
+            let all = corners(mesh, *centre);
+            let low = all.iter().map(|p| p.y).fold(f32::MAX, f32::min);
+            let high = all.iter().map(|p| p.y).fold(f32::MIN, f32::max);
+            let aft = all.iter().map(|p| p.z).fold(f32::MIN, f32::max);
+            (low - FLOOR).abs() < 1e-4
+                && (high - GLASS_BASE).abs() < 1e-4
+                && (aft - CABIN_END).abs() < 1e-4
+        }));
     }
 
     #[test]

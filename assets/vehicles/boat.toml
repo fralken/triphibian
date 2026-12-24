@@ -18,8 +18,8 @@ damping = 0.3
 # A V bottom.
 deadrise = 15.0
 skin = 0.0025
-# The front 2 m narrow to 0.4 of the width.
-bow = { length = 2.0, width = 0.4 }
+# The front 2 m narrow to a point, 0.1 of the width.
+bow = { length = 2.0, width = 0.1 }
 
 [outboard]
 power = 150000.0
