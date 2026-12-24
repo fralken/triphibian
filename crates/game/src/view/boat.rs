@@ -1,5 +1,5 @@
-//! The motorboat: a white hull with an open cockpit, and an outboard engine that turns with the
-//! helm, its propeller spinning when it pushes. Everything but the engine stays inside the box the physics collides with.
+//! The motorboat: a white hull with a low cabin and an open cockpit aft, and an outboard engine
+//! that turns with the helm, its propeller spinning when it pushes. Everything but the engine stays inside the box the physics collides with.
 
 use std::f32::consts::TAU;
 
@@ -28,8 +28,18 @@ const RAIL: f32 = 0.22;
 pub(crate) const RISE: f32 = 0.15;
 /// Thickness of the sides of the cockpit and of the transom.
 const WALL: f32 = 0.1;
-/// Where the foredeck ends and the cockpit begins, along the boat.
+/// Where the foredeck ends and the cabin begins, and where the cabin ends and the open cockpit
+/// begins, along the boat.
 const DECK_END: f32 = -0.7;
+const CABIN_END: f32 = 1.2;
+/// How far the windscreen, the rear window and the side windows lean in over their height.
+const WINDSCREEN: f32 = 0.35;
+const REAR_WINDOW: f32 = 0.15;
+const SIDE_WINDOW: f32 = 0.1;
+/// Thickness of the roof of the cabin, whose top is the top of the hull box.
+const ROOF: f32 = 0.05;
+/// Height of the bottom of the glass, a little inside the trim on top of the sides.
+const GLASS_BASE: f32 = RAIL + 0.02;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Paint {
@@ -37,7 +47,6 @@ enum Paint {
     Trim,
     Floor,
     Glass,
-    Seat,
 }
 
 /// The outboard engine, turned about its pivot by the helm.
@@ -136,25 +145,21 @@ fn parts(half: Vec3, bow: Option<BowConfig>) -> Vec<(Mesh, Vec3, Paint)> {
     let transom = slab(half, bow, (inside, stern), (FLOOR, RAIL), between);
     parts.push((transom, Vec3::ZERO, Paint::Hull));
 
-    let width = 2.0 * (half_width(half, bow, DECK_END) - WALL);
-    let screen = shape::frustum(
-        Vec2::new(width, 0.08),
-        Vec2::new(width - 0.25, 0.04),
-        0.2,
-        0.15,
-    );
-    parts.push((screen, Vec3::new(0.0, RAIL + 0.1, DECK_END), Paint::Glass));
-    let bench = 2.0 * (half.x - WALL) - 0.3;
-    parts.push((
-        Cuboid::new(bench, 0.22, 0.4).into(),
-        Vec3::new(0.0, FLOOR + 0.11, 0.7),
-        Paint::Seat,
-    ));
-    parts.push((
-        Cuboid::new(bench, 0.28, 0.1).into(),
-        Vec3::new(0.0, FLOOR + 0.36, 0.95),
-        Paint::Seat,
-    ));
+    // The cabin, as that of the car: its glass is flush with the sides of the hull at the bottom
+    // and with the roof at the top, and nothing stands above the hull box.
+    let (length, middle) = (CABIN_END - DECK_END, (DECK_END + CABIN_END) / 2.0);
+    let width = 2.0 * half_width(half, bow, DECK_END);
+    let top = Vec2::new(width - 2.0 * SIDE_WINDOW, length - WINDSCREEN - REAR_WINDOW);
+    let shift = (WINDSCREEN - REAR_WINDOW) / 2.0;
+    let height = half.y - ROOF - GLASS_BASE;
+    let glass = shape::frustum(Vec2::new(width, length), top, height, shift);
+    let centre = Vec3::new(0.0, GLASS_BASE + height / 2.0, middle);
+    parts.push((glass, centre, Paint::Glass));
+    // The edges of the roof carry on the lean of the glass, so that it does not look like a
+    // plate laid on it.
+    let roof = shape::frustum(top, top - Vec2::new(0.1, 0.14), ROOF, 0.01);
+    let centre = Vec3::new(0.0, half.y - ROOF / 2.0, middle + shift);
+    parts.push((roof, centre, Paint::Trim));
     parts
 }
 
@@ -171,7 +176,6 @@ fn build(
     let trim = paint(&mut materials, Color::srgb(0.75, 0.08, 0.06), 0.3, 0.3);
     let floor = paint(&mut materials, Color::srgb(0.35, 0.36, 0.38), 0.8, 0.0);
     let glass = paint(&mut materials, Color::srgb(0.12, 0.18, 0.24), 0.1, 0.6);
-    let seat = paint(&mut materials, Color::srgb(0.1, 0.16, 0.35), 0.7, 0.0);
     let dark = paint(&mut materials, Color::srgb(0.08, 0.08, 0.09), 0.5, 0.2);
     let alloy = paint(&mut materials, Color::srgb(0.75, 0.76, 0.78), 0.35, 0.8);
 
@@ -185,7 +189,6 @@ fn build(
             Paint::Trim => &trim,
             Paint::Floor => &floor,
             Paint::Glass => &glass,
-            Paint::Seat => &seat,
         };
         commands.spawn((
             Mesh3d(meshes.add(mesh)),
@@ -323,6 +326,17 @@ mod tests {
             .fold(0.0, f32::max);
         let width = config.buoyancy.bow.expect("a bow").width as f32;
         assert!((tip - half.x * width).abs() < 1e-4, "{tip}");
+    }
+
+    #[test]
+    fn the_roof_of_the_cabin_is_the_top_of_the_box() {
+        let (_, half, parts) = standard();
+        let top = parts
+            .iter()
+            .flat_map(|(m, c, _)| corners(m, *c))
+            .map(|p| p.y)
+            .fold(f32::MIN, f32::max);
+        assert!((top - half.y).abs() < 1e-4, "{top} against {}", half.y);
     }
 
     #[test]

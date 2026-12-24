@@ -68,7 +68,8 @@ few g. The tests in `crates/sim/tests/boat.rs` hold these limits: 14 to 19 m/s, 
 - **Wake, spray and sound** of the water follow the hull ([water.md](water.md#what-the-game-draws-and-plays)).
 - **Instruments:** speed, throttle, gear (`F` or `R`), engine speed and the seed.
 - **Drawn** (`crates/game/src/view/boat.rs`): the hull follows the plan shape the physics floats
-  and stays inside the collision box; the floor of the cockpit is above the water line, since the
+  and stays inside the collision box; a low cabin, from the end of the foredeck to the open cockpit aft, has its roof at the top of the
+  box, so it adds nothing to what collides or floats; the floor of the cockpit is above the water line, since the
   sea would be seen through anything open below it. The engine hangs outside the box, turns with
   the helm, and its propeller spins with the revs, much more slowly than a real one so that the
   eye can follow it.
