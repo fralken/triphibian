@@ -49,7 +49,7 @@ cargo run -p triphibian-environment --example map -- 42 map.ppm 20     # 20 km o
 | steer | A, D / Left, Right | left stick |
 | handbrake; with the throttle, revs the engine | Space | A |
 | back to the start | R | Select |
-| back on the wheels | T | Y |
+| back on the wheels; from the water, to dry land | T | Y |
 | pause | P | Start |
 | two hours later | N | |
 | force arrows, sound, help | F, M, H | |
@@ -70,7 +70,7 @@ straight with A and D, and pull the stick back (Down) at about 115 km/h.
 | rudder, and the nose wheel on the ground | A, D | right stick, sideways |
 | wheel brakes | Space | A |
 | back to the start | R | Select |
-| back on the wheels, where it is | T | Y |
+| back on the wheels, where it is; from the water, to dry land | T | Y |
 | force arrows, sound, help, pause | F, M, H, P | Start for pause |
 
 Like steering keys, the stick keys move gradually. `--altitude 300` starts in the air at 45 m/s,

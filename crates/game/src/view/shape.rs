@@ -72,6 +72,13 @@ pub fn loft(sections: &[Section], roundness: f32, sides: usize) -> Mesh {
                 .collect()
         })
         .collect();
+    skin(&rings)
+}
+
+/// A closed shape through rings of corners, one after the other along z. Every ring has as many
+/// corners, going round anticlockwise as seen from +z, and is convex.
+pub fn skin(rings: &[Vec<Vec3>]) -> Mesh {
+    let sides = rings[0].len();
     let mut corners = Vec::new();
     for pair in rings.windows(2) {
         let (a, b) = (&pair[0], &pair[1]);

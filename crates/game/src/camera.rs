@@ -6,7 +6,7 @@ use std::f32::consts::TAU;
 use bevy::ecs::system::SystemParam;
 use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollUnit};
 use bevy::{pbr::DistanceFog, pbr::FogFalloff, prelude::*};
-use triphibian_sim::DVec3;
+use triphibian_sim::{DVec3, VehicleConfig};
 
 use crate::physics::Physics;
 use crate::scene::{Origin, OriginMoved, Scene};
@@ -15,6 +15,9 @@ use crate::terrain::REACH;
 /// Distance behind and height above the car, in metres.
 const BEHIND: f32 = 7.5;
 const ABOVE: f32 = 2.8;
+/// A boat is longer than a car, and the water around it is what there is to see.
+const BOAT_BEHIND: f32 = 9.0;
+const BOAT_ABOVE: f32 = 3.0;
 /// How quickly the camera catches up, per second.
 const STIFFNESS: f32 = 6.0;
 /// The same for an aircraft, which is bigger and faster.
@@ -207,10 +210,10 @@ fn spawn(
         Scene::Proving => (150.0, 900.0),
     };
     let (car, rotation) = physics.drawn_pose(&origin, 1.0);
-    let (behind, above) = if physics.is_plane() {
-        (TRAIL, RAISED)
-    } else {
-        (BEHIND, ABOVE)
+    let (behind, above) = match physics.config {
+        VehicleConfig::Plane(_) => (TRAIL, RAISED),
+        VehicleConfig::Car(_) => (BEHIND, ABOVE),
+        VehicleConfig::Boat(_) => (BOAT_BEHIND, BOAT_ABOVE),
     };
     commands.spawn((
         Camera3d::default(),
@@ -344,6 +347,11 @@ fn follow(
     // The camera takes the slope the car is on, so that on a hill it looks down on the car as it
     // does on the flat, and not up at it or along the road. Roll is not followed.
     let incline = (rotation * Vec3::NEG_Z).y.clamp(-1.0, 1.0).asin();
+    // A boat does not take it, or the view would nod with every wave.
+    let (behind, above, incline) = match physics.config {
+        VehicleConfig::Boat(_) => (BOAT_BEHIND, BOAT_ABOVE, 0.0),
+        VehicleConfig::Car(_) | VehicleConfig::Plane(_) => (BEHIND, ABOVE, incline),
+    };
     let slope = slope
         + (incline.clamp(-STEEPEST, STEEPEST) - slope)
             * (1.0 - (-INCLINE * time.delta_secs()).exp());
@@ -351,7 +359,7 @@ fn follow(
     let (ahead, up) = tilted(turned, slope);
 
     let offset = orbited(
-        up * ABOVE - ahead * BEHIND,
+        up * above - ahead * behind,
         up,
         orbit.yaw(),
         orbit.pitch(),

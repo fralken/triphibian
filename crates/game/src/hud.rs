@@ -6,7 +6,7 @@ use bevy::{
     prelude::*,
 };
 
-use triphibian_sim::VehicleConfig;
+use triphibian_sim::{DQuat, DVec3, VehicleConfig};
 
 use crate::physics::Physics;
 use crate::scene::{Origin, Scene};
@@ -56,6 +56,20 @@ C        back to the chase view
 
 Gamepad: left stick pitch and roll, right stick rudder,
 triggers throttle, A brakes, Y back on the wheels,
+right bumper and right stick look round, D-pad up and down zoom,
+click the stick for the chase view";
+
+const BOAT_HELP: &str = "\
+W / S    throttle / slow down (press S again when stopped to go astern)
+A / D    helm
+R        back to the start          T    upright, or out to open water
+F        force arrows               P    pause
+M        sound on/off               H    hide this help
+N        later in the day
+Mouse    drag with a button: look round; wheel or two fingers: zoom
+C        back to the chase view
+
+Gamepad: triggers, left stick, Y as T,
 right bumper and right stick look round, D-pad up and down zoom,
 click the stick for the chase view";
 
@@ -126,10 +140,10 @@ fn build(mut commands: Commands, mut gizmos: ResMut<GizmoConfigStore>, physics: 
     ));
     commands.spawn((
         Help,
-        Text::new(if physics.is_plane() {
-            PLANE_HELP
-        } else {
-            CAR_HELP
+        Text::new(match physics.config {
+            VehicleConfig::Car(_) => CAR_HELP,
+            VehicleConfig::Plane(_) => PLANE_HELP,
+            VehicleConfig::Boat(_) => BOAT_HELP,
         }),
         text(14.0, Color::WHITE),
         Node {
@@ -144,24 +158,37 @@ fn build(mut commands: Commands, mut gizmos: ResMut<GizmoConfigStore>, physics: 
         newtons_per_metre(&physics),
         1.0 / METRES_PER_SPEED
     );
-    let mut lines = vec![
+    let wheels = [
         ("green    load: the ground holding the wheel up", LOAD),
         ("red      grip: drive, brakes and cornering", GRIP),
         ("yellow   grip of a tyre that is sliding", SLIDING),
     ];
-    if physics.is_plane() {
-        lines.extend([
-            ("cyan     air on a strip of wing or tail", AIR),
-            ("magenta  a strip that has stalled", SEPARATED),
-            (
-                "white    thrust of the propeller (backwards at idle)",
-                THRUST,
-            ),
-            ("blue     velocity of the aircraft", VELOCITY),
-        ]);
-    } else {
-        lines.push(("blue     velocity of the car", VELOCITY));
-    }
+    let mut lines = match physics.config {
+        VehicleConfig::Car(_) => {
+            let mut lines = wheels.to_vec();
+            lines.push(("blue     velocity of the car", VELOCITY));
+            lines
+        }
+        VehicleConfig::Plane(_) => {
+            let mut lines = wheels.to_vec();
+            lines.extend([
+                ("cyan     air on a strip of wing or tail", AIR),
+                ("magenta  a strip that has stalled", SEPARATED),
+                (
+                    "white    thrust of the propeller (backwards at idle)",
+                    THRUST,
+                ),
+                ("blue     velocity of the aircraft", VELOCITY),
+            ]);
+            lines
+        }
+        VehicleConfig::Boat(_) => vec![
+            ("cyan     water on the leg and the skeg", AIR),
+            ("magenta  one of them has stalled", SEPARATED),
+            ("white    thrust of the propeller", THRUST),
+            ("blue     velocity of the boat", VELOCITY),
+        ],
+    };
     lines.push((scale.as_str(), Color::WHITE));
     // A dark backing: blue letters would be lost against the sky.
     commands
@@ -227,9 +254,13 @@ fn dashboard(
         Scene::Endless(world) => format!("   seed {}", world.seed()),
         Scene::Proving => String::new(),
     };
-    let rescued = physics
-        .rescued
-        .is_some_and(|at| physics.sim.time() - at < 3.0);
+    let wet =
+        !physics.telemetry().water.is_empty() && !matches!(physics.config, VehicleConfig::Boat(_));
+    let notice = if wet {
+        "\nIn the water: T for dry land"
+    } else {
+        ""
+    };
     if physics.is_plane() {
         let flight = physics.flight();
         let state = physics.state();
@@ -245,18 +276,13 @@ fn dashboard(
             }
             _ => String::new(),
         };
-        let notice = if rescued {
-            "\nInto the sea: back at the start"
-        } else {
-            ""
-        };
         text.0 = format!(
             "{:3.0} km/h   {:4.0} m ({:.0} above the ground)   {:+.1} m/s\n\
              throttle {:3.0}%   {rpm:4.0} rpm   angle {:+.0} deg   {:.1} g\n\
              {wind}{}{paused}{notice}",
             flight.airspeed * 3.6,
-            state.position.y,
-            flight.above_ground,
+            metres(state.position.y),
+            metres(flight.above_ground),
             state.velocity.y,
             throttle * 100.0,
             flight.angle_of_attack.to_degrees(),
@@ -266,6 +292,21 @@ fn dashboard(
         return;
     }
     let engine = physics.telemetry().engines.first();
+    if let VehicleConfig::Boat(_) = physics.config {
+        let rpm = engine.map_or(0.0, |e| e.speed * 60.0 / std::f64::consts::TAU);
+        let throttle = engine.map_or(0.0, |e| e.throttle);
+        let way = if engine.is_some_and(|e| e.gear < 0) {
+            "R"
+        } else {
+            "F"
+        };
+        text.0 = format!(
+            "{:3.0} km/h   throttle {:3.0}%   gear {way}   {rpm:4.0} rpm{place}{paused}",
+            physics.forward_speed().abs() * 3.6,
+            throttle * 100.0,
+        );
+        return;
+    }
     let gear = match engine.map(|e| e.gear) {
         Some(gear) if gear < 0 => "R".to_owned(),
         Some(gear) => gear.to_string(),
@@ -274,16 +315,17 @@ fn dashboard(
     let rpm = engine.map_or(0.0, |e| e.speed * 60.0 / std::f64::consts::TAU);
     let speed = physics.forward_speed().abs() * 3.6;
     let altitude = match &*scene {
-        Scene::Endless(_) => format!("   altitude {:.0} m", physics.state().position.y),
+        Scene::Endless(_) => format!("   altitude {:.0} m", metres(physics.state().position.y)),
         Scene::Proving => String::new(),
-    };
-    let notice = if rescued {
-        "\nInto the water: back on dry land"
-    } else {
-        ""
     };
     text.0 =
         format!("{speed:3.0} km/h   gear {gear}   {rpm:4.0} rpm{altitude}{place}{paused}{notice}");
+}
+
+/// A height rounded for the instruments: a vehicle afloat sits a hair above or below zero, and
+/// must not read "-0".
+fn metres(height: f64) -> f64 {
+    height.round() + 0.0
 }
 
 fn toggle(
@@ -333,12 +375,19 @@ fn arrows(show: Res<ShowArrows>, physics: Res<Physics>, origin: Res<Origin>, mut
         let colour = if foil.stalled { SEPARATED } else { AIR };
         gizmos.arrow(point, point + foil.force.as_vec3() / per_metre, colour);
     }
-    if let (VehicleConfig::Plane(plane), Some(engine)) =
-        (&physics.config, telemetry.engines.first())
-    {
-        let nose = state.rotation * triphibian_sim::DVec3::NEG_Z;
-        let hub = state.position
-            + state.rotation * triphibian_sim::DVec3::from_array(plane.engine.position);
+    // Where the propeller is and which way it pushes, in hull coordinates.
+    let propeller = match &physics.config {
+        VehicleConfig::Car(_) => None,
+        VehicleConfig::Plane(plane) => Some((plane.engine.position, DQuat::IDENTITY)),
+        VehicleConfig::Boat(boat) => {
+            let helm = physics.sim.controls(physics.id).steering;
+            let turn = DQuat::from_rotation_y(helm * boat.outboard.max_angle.to_radians());
+            Some((boat.outboard.position, turn))
+        }
+    };
+    if let (Some((position, turn)), Some(engine)) = (propeller, telemetry.engines.first()) {
+        let nose = state.rotation * turn * DVec3::NEG_Z;
+        let hub = state.position + state.rotation * DVec3::from_array(position);
         let from = origin.drawn(hub);
         gizmos.arrow(
             from,

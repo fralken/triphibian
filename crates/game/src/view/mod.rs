@@ -1,6 +1,7 @@
 //! The vehicle as drawn: a hull, and wheels that steer, spin and follow the suspension. Each
 //! kind of vehicle adds its own shapes to the hull.
 
+mod boat;
 mod car;
 mod plane;
 mod shape;
@@ -15,8 +16,12 @@ pub struct ViewPlugin;
 
 impl Plugin for ViewPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins((car::CarViewPlugin, plane::PlaneViewPlugin))
-            .add_systems(Update, (move_hull, move_wheels));
+        app.add_plugins((
+            boat::BoatViewPlugin,
+            car::CarViewPlugin,
+            plane::PlaneViewPlugin,
+        ))
+        .add_systems(Update, (move_hull, move_wheels));
     }
 }
 

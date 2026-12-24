@@ -177,8 +177,6 @@ struct Stick {
     yaw: Ramp,
     /// Where the lever is, once it has been set.
     throttle: Option<f64>,
-    /// The last time the aircraft was put back by the game, to take the throttle back as well.
-    rescued: Option<f64>,
 }
 
 fn read_flight(
@@ -189,10 +187,6 @@ fn read_flight(
     mut physics: ResMut<Physics>,
 ) {
     let dt = time.delta_secs_f64();
-    if stick.rescued != physics.rescued {
-        stick.rescued = physics.rescued;
-        stick.throttle = None;
-    }
     let held = |wanted: [KeyCode; 1]| f64::from(u8::from(keys.any_pressed(wanted)));
     // The lever starts at idle on the ground and part way up in the air. Where the aircraft starts
     // is what was asked for, not what its instruments say: they know nothing before the first
@@ -366,7 +360,8 @@ fn demo_fly(mut physics: ResMut<Physics>, mut line: Local<Option<(DVec3, DVec3, 
     physics.sim.set_controls(plane, controls);
 }
 
-/// R or Select goes back to the start; T or Y puts the vehicle on its wheels where it is.
+/// R or Select goes back to the start; T or Y puts the vehicle on its wheels where it is, or on
+/// the nearest dry land if it is over water.
 fn reset_vehicle(
     keys: Res<ButtonInput<KeyCode>>,
     gamepads: Query<&Gamepad>,
@@ -379,7 +374,10 @@ fn reset_vehicle(
         // The lever of an aircraft goes back to idle, or part way up if it starts in the air.
         stick.throttle = None;
     } else if keys.just_pressed(KeyCode::KeyT) || pad(GamepadButton::North) {
-        physics.set_upright();
+        // An aircraft brought ashore waits at idle: at cruise power it would roll off.
+        if physics.set_upright() && physics.is_plane() {
+            stick.throttle = Some(0.0);
+        }
     }
 }
 
@@ -404,7 +402,12 @@ fn pause(
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
+    use triphibian_sim::{EndlessWorld, Environment, PlaneConfig, VehicleConfig};
+
     use super::*;
+    use crate::scene::Scene;
 
     #[test]
     fn the_brake_pedal_reverses_only_when_pressed_again_at_rest() {
@@ -450,5 +453,31 @@ mod tests {
         let forwards = pedals.press(1.0, 0.0, 0.0);
         assert!(!forwards.reverse);
         assert_eq!(forwards.throttle, 1.0);
+    }
+
+    #[test]
+    fn a_plane_taken_ashore_by_t_waits_with_its_throttle_at_idle() {
+        let world = Arc::new(EndlessWorld::new(42));
+        // Out at sea, where the usual seed has water.
+        let sea = (1..)
+            .map(|k| f64::from(k) * 100.0)
+            .find(|x| world.height(*x, 0.0) < -5.0)
+            .expect("there is sea to the east");
+        let plane = VehicleConfig::Plane(PlaneConfig::standard());
+        let at = Some((sea, 0.0, None));
+        let physics = Physics::new(plane, &Scene::Endless(world), at, None);
+        let mut app = App::new();
+        app.insert_resource(physics)
+            .insert_resource(Stick {
+                throttle: Some(0.6),
+                ..Stick::default()
+            })
+            .init_resource::<ButtonInput<KeyCode>>()
+            .add_systems(Update, reset_vehicle);
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::KeyT);
+        app.update();
+        assert_eq!(app.world().resource::<Stick>().throttle, Some(0.0));
     }
 }

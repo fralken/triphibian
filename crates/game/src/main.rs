@@ -23,7 +23,7 @@ use std::sync::Arc;
 
 use bevy::prelude::*;
 use clap::{Parser, ValueEnum};
-use triphibian_sim::{CarConfig, EndlessWorld, PlaneConfig, VehicleConfig};
+use triphibian_sim::{BoatConfig, CarConfig, EndlessWorld, PlaneConfig, VehicleConfig};
 
 use crate::scene::Scene;
 
@@ -63,7 +63,7 @@ fn place(text: &str) -> Result<Place, String> {
     }
 }
 
-/// Drive a car or fly a plane across a generated world.
+/// Drive a car, fly a plane or steer a boat across a generated world.
 #[derive(Parser)]
 struct Options {
     /// Which world to drive on.
@@ -82,7 +82,7 @@ struct Options {
     /// Time of day in hours.
     #[arg(long, default_value_t = 10.0)]
     time: f32,
-    /// `car`, `plane`, or the path of a vehicle description (TOML).
+    /// `car`, `plane`, `boat`, or the path of a vehicle description (TOML).
     #[arg(long, default_value = "car")]
     vehicle: String,
     /// Let the car drive a short stunt by itself.
@@ -116,8 +116,13 @@ fn main() -> Result<AppExit, Box<dyn std::error::Error>> {
     let vehicle = match options.vehicle.as_str() {
         "car" => VehicleConfig::Car(CarConfig::standard()),
         "plane" => VehicleConfig::Plane(PlaneConfig::standard()),
+        "boat" => VehicleConfig::Boat(BoatConfig::standard()),
         path => VehicleConfig::from_toml(&std::fs::read_to_string(path)?)?,
     };
+
+    if matches!(vehicle, VehicleConfig::Boat(_)) && matches!(options.world, World::Proving) {
+        return Err("a boat needs water, and the proving ground has none".into());
+    }
 
     let scene = match options.world {
         World::Endless => {

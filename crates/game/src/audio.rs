@@ -11,6 +11,7 @@ use bevy::{
     prelude::*,
     reflect::TypePath,
 };
+use triphibian_sim::VehicleConfig;
 
 use crate::effects::is_loose;
 use crate::physics::Physics;
@@ -37,6 +38,8 @@ const GALE: f32 = 70.0;
 /// An aircraft engine turns slower than a car's, so its firings are brought up to a pitch that
 /// small loudspeakers can play.
 const AIRCRAFT_PITCH: f32 = 2.2;
+/// An outboard turns a little faster than the engine of a car.
+const BOAT_PITCH: f32 = 1.2;
 
 pub struct VehicleAudioPlugin;
 
@@ -328,10 +331,10 @@ fn listen(
         .store(*muted || time.is_paused(), Ordering::Relaxed);
 
     let telemetry = physics.telemetry();
-    let pitch = if physics.is_plane() {
-        AIRCRAFT_PITCH
-    } else {
-        1.0
+    let pitch = match physics.config {
+        VehicleConfig::Car(_) => 1.0,
+        VehicleConfig::Plane(_) => AIRCRAFT_PITCH,
+        VehicleConfig::Boat(_) => BOAT_PITCH,
     };
     if physics.is_plane() {
         let flight = physics.flight();

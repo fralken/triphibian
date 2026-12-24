@@ -5,6 +5,7 @@ mod endless;
 mod noise;
 mod plane;
 mod sea;
+mod shore;
 mod tile;
 mod waves;
 mod wind;
@@ -16,6 +17,7 @@ use glam::DVec3;
 pub use endless::{Airstrip, EndlessWorld, GENERATOR_VERSION, SEA_LEVEL, Start};
 pub use plane::PlaneWorld;
 pub use sea::SeaWorld;
+pub use shore::{dry_land, nearest, open_water};
 pub use tile::{
     COARSE_CELLS, Coarse, LEVELS, TILE_SIDE, Tile, TileKey, grid_triangles, morph, morph_band,
     select_tiles,

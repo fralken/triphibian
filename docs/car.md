@@ -156,7 +156,7 @@ brake engages reverse is in the game's input code.
 One line at the bottom left: speed in km/h along the nose of the car (it does not show a sign: in
 reverse the gear says `R`), the gear, engine speed in rpm, the height above the sea in metres, the
 seed of the world and `PAUSED` when time is stopped. In the proving ground there is no height and
-no seed. For three seconds after the car has gone into the sea a second line says so.
+no seed. While the car is in the water a second line says that `T` goes to dry land.
 
 ### Camera
 

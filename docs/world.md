@@ -77,10 +77,8 @@ that worlds will not change when boats arrive. `water_level` is the level over a
 ground is below it, and `fluid` is water at a point under that level over such a place and air
 anywhere else (see [architecture.md](architecture.md#the-three-interfaces)). The world can carry
 waves, off by default, and hulls float (see [water.md](water.md)); the game does not use the waves
-yet and does not let vehicles stay in the water: a
-car that goes into the water is put back on land, turned round, where it was a couple of seconds
-before, and an aircraft that goes into it starts again from where it began. A car put
-back on its wheels (or, should it ever happen, one that has fallen through the ground) is tilted to
+yet. A vehicle that goes into the water stays there; `T` takes a car or a plane to the nearest dry
+land. A car put back on its wheels (or, should it ever happen, one that has fallen through the ground) is tilted to
 follow the ground under its four wheels.
 
 ## From function to ground
@@ -191,6 +189,20 @@ cargo test -p triphibian-sim --test world -- --nocapture      # driving on it, w
 | 25 s of driving on a Radeon Pro (Polaris 11) at about 2133×1200, 2× anti-aliasing | 16.8 ms a frame on average, under 1 % of frames over 25 ms |
 
 On slower graphics cards `--msaa 1` helps; shadows and anti-aliasing are what cost most.
+
+## Places to go
+
+`shore.rs` answers where a vehicle can be put down, from nothing but the world:
+
+- `dry_land`: the nearest point more than 1.5 m above the highest water there and 5 m around it,
+  on a slope under 10 degrees, heading away from the water.
+- `open_water`: the nearest point where the bed is 4 m below the highest water there and 15 m
+  around it, heading away from the land.
+
+It tries the point itself, then rings around it from 8 m out to 30 km, with places 8 m apart close
+by and farther apart far away (a twentieth of the radius). So the answer is the nearest to within
+that spacing, and a strip of land or water narrower than it can be passed over. The same question
+always gets the same answer.
 
 ## Simplifications
 

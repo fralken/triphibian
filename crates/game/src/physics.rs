@@ -1,22 +1,15 @@
 //! The simulation as a resource: stepped at its own fixed rate and drawn in between steps.
 
-use std::collections::VecDeque;
-use std::f64::consts::PI;
-
 use bevy::prelude::*;
 use triphibian_sim::{
     DQuat, DVec3, FoilSpec, GRAVITY, Ground, SEA_LEVEL, STEP, Simulation, Start, Telemetry,
-    VehicleConfig, VehicleId, VehicleState,
+    VehicleConfig, VehicleId, VehicleState, dry_land, open_water,
 };
 
 use crate::proving::{TestGround, obstacles};
 use crate::scene::{Origin, Scene};
 
-/// How often a place on dry land is remembered, in steps: twice a second.
-const REMEMBER: u64 = 120;
-/// Places remembered.
-const MEMORY: usize = 10;
-/// A car this far below the ground has fallen through it.
+/// A vehicle this far below the ground has fallen through it.
 const SUNK: f64 = 2.0;
 /// Speed of an aircraft that starts in the air, in m/s.
 const LAUNCH: f64 = 45.0;
@@ -92,19 +85,13 @@ pub struct Physics {
     previous: Pose,
     current: Pose,
     start: Start,
-    /// Recent places on dry land to come back to, oldest first.
-    dry: VecDeque<Start>,
-    /// Steps taken, to remember places at regular times.
-    steps: u64,
     /// How far the angle of attack of the wing is above its stall angle (below, if negative),
     /// smoothed over a short time: what the stall warning goes by.
     wing_margin: f64,
-    /// Simulated time of the last rescue from the water.
-    pub rescued: Option<f64>,
 }
 
 impl Physics {
-    fn new(
+    pub(crate) fn new(
         config: VehicleConfig,
         scene: &Scene,
         at: Option<(f64, f64, Option<f64>)>,
@@ -126,18 +113,31 @@ impl Physics {
             }
         };
         if let Some((x, z, yaw)) = at {
-            // A car that started in the sea would be put back into it for ever.
-            if sim.environment().water_level(x, z, 0.0).is_some() {
-                warn!("({x}, {z}) is in the sea: starting at the usual place");
-            } else {
-                start = Start {
-                    x,
-                    z,
-                    yaw: yaw.unwrap_or(start.yaw),
-                };
+            start = Start {
+                x,
+                z,
+                yaw: yaw.unwrap_or(start.yaw),
+            };
+        }
+        // A boat starts afloat, as near as can be to where it was asked for.
+        if matches!(config, VehicleConfig::Boat(_)) {
+            match open_water(sim.environment(), start.x, start.z) {
+                Some(found) => {
+                    let asked = at.and_then(|(_, _, yaw)| yaw);
+                    start = Start {
+                        yaw: asked.unwrap_or(found.yaw),
+                        ..found
+                    };
+                }
+                None => warn!("no open water near ({}, {})", start.x, start.z),
             }
         }
-        let ground = sim.environment().height(start.x, start.z);
+        // In the sea the vehicle starts on the water, not on the bed.
+        let environment = sim.environment();
+        let height = environment.height(start.x, start.z);
+        let ground = environment
+            .water_level(start.x, start.z, 0.0)
+            .map_or(height, |level| level.max(height));
         let id = sim.spawn(config.vehicle(
             DVec3::new(start.x, ground, start.z),
             DQuat::from_rotation_y(start.yaw),
@@ -156,10 +156,7 @@ impl Physics {
             previous: pose,
             current: pose,
             start,
-            dry: VecDeque::new(),
-            steps: 0,
             wing_margin: -FAR,
-            rescued: None,
         };
         physics.launch();
         physics
@@ -184,8 +181,13 @@ impl Physics {
         self.wing_margin = -FAR;
     }
 
+    /// Whether the vehicle has wings: a lever for a throttle, a stall to warn of, vapour and
+    /// trails. Spelt out kind by kind, so that a new one cannot be forgotten.
     pub fn is_plane(&self) -> bool {
-        matches!(self.config, VehicleConfig::Plane(_))
+        match self.config {
+            VehicleConfig::Plane(_) => true,
+            VehicleConfig::Car(_) | VehicleConfig::Boat(_) => false,
+        }
     }
 
     /// Whether the vehicle was asked to start, and to start again, in the air: what decides where
@@ -254,72 +256,50 @@ impl Physics {
     fn step(&mut self) {
         self.previous = self.current;
         self.sim.step();
-        self.steps += 1;
         if self.is_plane() {
             let ease = 1.0 - (-STEP / WARNING_DELAY).exp();
             self.wing_margin += (self.wing_margin_now() - self.wing_margin) * ease;
         }
         self.current = pose(&self.sim.state(self.id));
-        self.mind_the_water();
+        self.mind_the_ground();
     }
 
-    /// Boats come later: until then a car that goes into the water is put back on land, turned
-    /// round, where it was a couple of seconds before.
-    fn mind_the_water(&mut self) {
-        let state = self.state();
-        let at = state.position;
-        let environment = self.sim.environment();
-        let time = self.sim.time();
-        if at.y < SEA_LEVEL + 0.35 && environment.water_level(at.x, at.z, time).is_some() {
-            // An aircraft starts again as it began: there is no dry land to turn back to.
-            if self.is_plane() {
-                self.restart();
-                self.rescued = Some(time);
-                return;
-            }
-            // Turned round from where it was driving to; the start as it was meant.
-            let back = self.dry.iter().rev().nth(3).or(self.dry.front());
-            let back = back.map_or(self.start, |b| Start {
-                yaw: b.yaw + PI,
-                ..*b
-            });
-            self.dry.clear();
-            self.place(back.x, back.z, back.yaw);
-            self.rescued = Some(time);
-            return;
-        }
-        // Should the car ever get through the ground, it is put back on top of it.
-        if at.y < environment.height(at.x, at.z) - SUNK {
+    /// Should the vehicle ever get through the ground, it is put back on top of it.
+    fn mind_the_ground(&mut self) {
+        let at = self.state().position;
+        if at.y < self.sim.environment().height(at.x, at.z) - SUNK {
             self.set_upright();
-            return;
-        }
-        if self.steps.is_multiple_of(REMEMBER) {
-            let upright = (state.rotation * DVec3::Y).y > 0.8;
-            let grounded = self.telemetry().wheels.iter().all(|w| w.contact.is_some());
-            if upright && grounded && environment.height(at.x, at.z) > SEA_LEVEL + 1.5 {
-                self.dry.push_back(Start {
-                    x: at.x,
-                    z: at.z,
-                    yaw: heading(state.rotation),
-                });
-                if self.dry.len() > MEMORY {
-                    self.dry.pop_front();
-                }
-            }
         }
     }
 
     /// Back to where the drive or flight began.
     pub fn restart(&mut self) {
-        self.dry.clear();
         self.place(self.start.x, self.start.z, self.start.yaw);
         self.launch();
     }
 
-    /// Puts the car back on its wheels where it is, heading the same way.
-    pub fn set_upright(&mut self) {
+    /// Puts the vehicle upright where it is, heading the same way. Over water, a car or a plane
+    /// is taken to the nearest dry land instead; a boat that is not in open water, aground
+    /// included, is taken to the nearest that is. Returns whether the vehicle was taken to dry
+    /// land.
+    pub fn set_upright(&mut self) -> bool {
         let state = self.state();
-        self.place(state.position.x, state.position.z, heading(state.rotation));
+        let (x, z) = (state.position.x, state.position.z);
+        let environment = self.sim.environment();
+        let boat = matches!(self.config, VehicleConfig::Boat(_));
+        let elsewhere = if boat {
+            open_water(environment, x, z)
+        } else {
+            environment
+                .water_level(x, z, self.sim.time())
+                .and_then(|_| dry_land(environment, x, z))
+        }
+        .filter(|found| (found.x, found.z) != (x, z));
+        match elsewhere {
+            Some(found) => self.place(found.x, found.z, found.yaw),
+            None => self.place(x, z, heading(state.rotation)),
+        }
+        elsewhere.is_some() && !boat
     }
 
     pub fn state(&self) -> VehicleState {
@@ -354,6 +334,11 @@ impl Physics {
     fn place(&mut self, x: f64, z: f64, yaw: f64) {
         let heading = DQuat::from_rotation_y(yaw);
         let ride = self.config.ride_height();
+        let time = self.sim.time();
+        if let Some(level) = self.sim.environment().water_level(x, z, time) {
+            self.settle(DVec3::new(x, level + ride, z), heading);
+            return;
+        }
         // First roughly, which loads the ground there; then on what the wheels would touch.
         let rough = self.sim.environment().height(x, z);
         self.sim
@@ -388,6 +373,11 @@ impl Physics {
         drop(ground);
         let rotation = DQuat::from_rotation_arc(DVec3::Y, normal) * heading;
         let position = centre + normal * (ride + proud + 0.05);
+        self.settle(position, rotation);
+    }
+
+    /// Moves the vehicle there, at rest, and draws it there at once.
+    fn settle(&mut self, position: DVec3, rotation: DQuat) {
         self.sim.place(self.id, position, rotation);
         self.current = pose(&self.sim.state(self.id));
         self.previous = self.current;
@@ -401,10 +391,12 @@ fn heading(rotation: DQuat) -> f64 {
     (-nose.x).atan2(-nose.z)
 }
 
-/// Whether a vehicle that stands on wheels has left the ground. With no wheel to ask, as before
+/// Whether a vehicle that stands on wheels is flying: off the ground and out of the water. With no wheel to ask, as before
 /// the first step or when the telemetry has just been cleared, nothing says it has.
 fn in_the_air(telemetry: &Telemetry) -> bool {
-    !telemetry.wheels.is_empty() && telemetry.wheels.iter().all(|w| w.contact.is_none())
+    !telemetry.wheels.is_empty()
+        && telemetry.wheels.iter().all(|w| w.contact.is_none())
+        && telemetry.water.is_empty()
 }
 
 fn pose(state: &VehicleState) -> Pose {
@@ -418,7 +410,7 @@ fn pose(state: &VehicleState) -> Pose {
 mod tests {
     use super::*;
     use std::sync::Arc;
-    use triphibian_sim::{CarConfig, Controls, EndlessWorld, Environment, PlaneConfig};
+    use triphibian_sim::{BoatConfig, CarConfig, Controls, EndlessWorld, Environment, PlaneConfig};
 
     fn car() -> VehicleConfig {
         VehicleConfig::Car(CarConfig::standard())
@@ -652,28 +644,6 @@ mod tests {
     }
 
     #[test]
-    fn a_plane_that_falls_into_the_sea_starts_again_where_it_began() {
-        let world = Arc::new(EndlessWorld::new(42));
-        let scene = Scene::Endless(world.clone());
-        let plane = VehicleConfig::Plane(PlaneConfig::standard());
-        let mut physics = Physics::new(plane, &scene, None, Some(100.0));
-        drive(&mut physics, 0.6, 1.0, |_| {});
-        assert!(physics.rescued.is_none());
-
-        physics.place(sea(&world), 0.0, 0.0);
-        drive(&mut physics, 0.6, 2.0, |_| {});
-        assert!(physics.rescued.is_some());
-        let flight = physics.flight();
-        let at = physics.state().position;
-        // Back in the air above the start, not turned round on a runway that is not there.
-        assert!(
-            flight.above_ground > 60.0 && flight.airspeed > 30.0,
-            "{flight:?}"
-        );
-        assert!(at.distance(DVec3::new(world.start().x, at.y, world.start().z)) < 150.0);
-    }
-
-    #[test]
     fn a_plane_put_back_on_its_wheels_stands_on_the_ground_it_was_over() {
         let world = Arc::new(EndlessWorld::new(42));
         let scene = Scene::Endless(world.clone());
@@ -697,17 +667,6 @@ mod tests {
         );
         assert!(flight.above_ground < 2.0 && physics.state().velocity.length() < 2.0);
         assert!(upright(&physics) > 0.95);
-    }
-
-    #[test]
-    fn a_start_asked_for_in_the_sea_is_not_taken() {
-        let world = Arc::new(EndlessWorld::new(42));
-        let scene = Scene::Endless(world.clone());
-        let at = Some((sea(&world), 0.0, None));
-        let mut physics = Physics::new(car(), &scene, at, None);
-        drive(&mut physics, 0.0, 1.0, |_| {});
-        assert!(physics.rescued.is_none());
-        assert_eq!(physics.start.x, world.start().x);
     }
 
     /// The plane on its runway, with nothing yet simulated, must not read as flying: the throttle
@@ -763,20 +722,87 @@ mod tests {
         assert!(physics.flight().airspeed > 40.0);
     }
 
-    #[test]
-    fn a_car_in_the_sea_comes_back_to_dry_land() {
+    /// Starts in the sea, is left there, and is then taken to land by T.
+    fn left_in_the_sea_and_brought_back(vehicle: VehicleConfig) {
         let world = Arc::new(EndlessWorld::new(42));
         let scene = Scene::Endless(world.clone());
-        let mut physics = Physics::new(car(), &scene, None, None);
-        // A few seconds on the runway, to have somewhere to come back to.
-        drive(&mut physics, 0.0, 3.0, |_| {});
-        assert!(physics.rescued.is_none());
+        let at = sea(&world);
+        let mut physics = Physics::new(vehicle, &scene, Some((at, 0.0, None)), None);
+        let started = physics.state().position;
+        assert!(started.y > SEA_LEVEL, "started on the bed: {started}");
+        drive(&mut physics, 0.0, 10.0, |_| {});
+        let floating = physics.state().position;
+        assert!(floating.distance(started) < 5.0, "moved to {floating}");
+        assert!(!physics.telemetry().water.is_empty());
+        assert!(!physics.flight().airborne);
+        assert!(upright(&physics) > 0.9);
 
-        physics.place(sea(&world), 0.0, 0.0);
+        assert!(physics.set_upright());
         drive(&mut physics, 0.0, 3.0, |_| {});
-        assert!(physics.rescued.is_some());
+        let land = physics.state().position;
+        assert!(world.height(land.x, land.z) > SEA_LEVEL + 1.0, "{land}");
+        assert!(physics.telemetry().water.is_empty());
+        assert!(upright(&physics) > 0.9 && physics.state().velocity.length() < 2.0);
+    }
+
+    #[test]
+    fn a_car_stays_in_the_sea_until_t_takes_it_to_land() {
+        left_in_the_sea_and_brought_back(car());
+    }
+
+    #[test]
+    fn a_plane_stays_in_the_sea_until_t_takes_it_to_land() {
+        left_in_the_sea_and_brought_back(VehicleConfig::Plane(PlaneConfig::standard()));
+    }
+
+    #[test]
+    fn over_land_t_does_not_move_the_vehicle_elsewhere() {
+        let mut physics = proving();
+        physics.place(5.0, 12.0, 0.7);
+        assert!(!physics.set_upright());
         let at = physics.state().position;
-        assert!(world.height(at.x, at.z) > SEA_LEVEL + 1.0, "{at}");
-        assert!(at.distance(DVec3::new(world.start().x, at.y, world.start().z)) < 5.0);
+        assert!(
+            (at.x - 5.0).abs() < 0.1 && (at.z - 12.0).abs() < 0.1,
+            "{at}"
+        );
+        assert!((heading(physics.state().rotation) - 0.7).abs() < 0.01);
+    }
+
+    #[test]
+    fn a_boat_starts_afloat_and_t_leaves_it_on_the_water() {
+        let world = Arc::new(EndlessWorld::new(42));
+        let scene = Scene::Endless(world.clone());
+        let boat = VehicleConfig::Boat(BoatConfig::standard());
+        let mut physics = Physics::new(boat, &scene, None, None);
+        drive(&mut physics, 0.0, 5.0, |_| {});
+        let at = physics.state().position;
+        assert!(world.height(at.x, at.z) < SEA_LEVEL - 3.0, "{at}");
+        assert!(at.y.abs() < 1.0 && upright(&physics) > 0.95, "{at}");
+
+        let heading_before = heading(physics.state().rotation);
+        assert!(!physics.set_upright());
+        let after = physics.state().position;
+        assert!((after - at).with_y(0.0).length() < 0.1, "{after}");
+        assert!((heading(physics.state().rotation) - heading_before).abs() < 0.01);
+    }
+
+    #[test]
+    fn t_takes_a_boat_that_is_aground_out_to_open_water() {
+        let world = Arc::new(EndlessWorld::new(42));
+        let scene = Scene::Endless(world.clone());
+        let boat = VehicleConfig::Boat(BoatConfig::standard());
+        let mut physics = Physics::new(boat, &scene, None, None);
+        // On the runway, well away from any water.
+        let ashore = world.start();
+        physics.place(ashore.x, ashore.z, ashore.yaw);
+        drive(&mut physics, 0.0, 1.0, |_| {});
+        assert!(physics.telemetry().water.is_empty());
+
+        assert!(!physics.set_upright(), "it was not taken to dry land");
+        drive(&mut physics, 0.0, 3.0, |_| {});
+        let at = physics.state().position;
+        assert!(world.height(at.x, at.z) < SEA_LEVEL - 3.0, "{at}");
+        assert!(at.y.abs() < 1.0 && upright(&physics) > 0.95, "{at}");
+        assert!(!physics.telemetry().water.is_empty());
     }
 }

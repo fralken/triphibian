@@ -1,7 +1,8 @@
 # Water: waves and floating
 
 The libraries know a sea that moves, and hulls float on it. The game does not show it yet: its sea
-is calm and flat, and a vehicle that reaches the water is still put back on land or on the runway.
+is calm and flat. A vehicle that reaches the water stays there; `T` takes a car or a plane to the
+nearest dry land (see [world.md](world.md#places-to-go)).
 
 ## Waves
 
