@@ -1,5 +1,5 @@
-//! Engine, squeal, gravel, wind and the stall warning, synthesised as they play: there are no
-//! sound files.
+//! Engine, squeal, gravel, wind, water and the stall warning, synthesised as they play: there
+//! are no sound files.
 
 use std::sync::{
     Arc,
@@ -11,10 +11,10 @@ use bevy::{
     prelude::*,
     reflect::TypePath,
 };
-use triphibian_sim::VehicleConfig;
+use triphibian_sim::{GRAVITY, VehicleConfig};
 
 use crate::effects::is_loose;
-use crate::physics::Physics;
+use crate::physics::{self, Physics};
 
 const RATE: u32 = 44_100;
 /// How long the engine note drops when the gearbox changes, in seconds.
@@ -40,6 +40,14 @@ const GALE: f32 = 70.0;
 const AIRCRAFT_PITCH: f32 = 2.2;
 /// An outboard turns a little faster than the engine of a car.
 const BOAT_PITCH: f32 = 1.2;
+/// Speed through the water, in m/s, at which its rush is loudest.
+const TORRENT: f32 = 15.0;
+/// The strongest push of the water on a part of the hull, as a share of the weight of the vehicle,
+/// from which a blow is heard and at which it is loudest. A planing boat stays below the first.
+const THUMP_FROM: f64 = 0.15;
+const THUMP_FULL: f64 = 0.75;
+/// What is left of a thump after one sample: it dies in about a tenth of a second.
+const THUMP_DECAY: f32 = 0.99975;
 
 pub struct VehicleAudioPlugin;
 
@@ -47,7 +55,7 @@ impl Plugin for VehicleAudioPlugin {
     fn build(&self, app: &mut App) {
         app.add_audio_source::<CarSound>()
             .add_systems(Startup, start)
-            .add_systems(Update, listen);
+            .add_systems(Update, listen.after(physics::gather_splashes));
     }
 }
 
@@ -76,6 +84,10 @@ struct Dials {
     airspeed: Shared,
     /// 1 while the stall warning sounds.
     warning: Shared,
+    /// Speed of the water past the hull, in m/s; 0 out of the water.
+    water: Shared,
+    /// How hard the water has just hit the hull, from 0 to 1.
+    slam: Shared,
     muted: AtomicBool,
 }
 
@@ -138,8 +150,16 @@ struct Synth {
     /// The wind, filtered to a rush, and the phase of the stall warning.
     rush: f32,
     beep: f32,
-    /// Smoothed rpm, throttle, squeal, gravel, volume, airspeed and warning.
-    now: [f32; 7],
+    /// The water along the hull, its gurgling, and the thump of a blow: the level it was set off
+    /// with, dying away, the same with a softened attack, and the two tones it rings.
+    stream: Resonator,
+    bubbles: Resonator,
+    gurgle: f32,
+    blow: f32,
+    thud: f32,
+    boom: [Resonator; 2],
+    /// Smoothed rpm, throttle, squeal, gravel, volume, airspeed, warning and water.
+    now: [f32; 8],
 }
 
 impl Synth {
@@ -159,7 +179,13 @@ impl Synth {
             chatter: 0.0,
             rush: 0.0,
             beep: 0.0,
-            now: [900.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+            stream: Resonator::default(),
+            bubbles: Resonator::default(),
+            gurgle: 0.0,
+            blow: 0.0,
+            thud: 0.0,
+            boom: [Resonator::default(); 2],
+            now: [900.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
         }
     }
 
@@ -243,6 +269,33 @@ impl Synth {
     }
 }
 
+impl Synth {
+    /// Water running along the hull: a hiss and an unsteady gurgle, louder the faster it goes.
+    fn water(&mut self, speed: f32) -> f32 {
+        let loudness = (speed / TORRENT).min(1.0).powf(1.5);
+        let grain = self.hiss();
+        let stream = self.stream.run(grain, 1300.0, 0.6);
+        let shake = self.hiss();
+        self.gurgle += (shake - self.gurgle) * 0.002;
+        let pitch = 420.0 * (1.0 + 8.0 * self.gurgle).clamp(0.6, 1.8);
+        let bubble = self.hiss();
+        let bubbles = self.bubbles.run(bubble, pitch, 5.0);
+        loudness * (0.22 * stream + 0.2 * bubbles)
+    }
+
+    /// The water hitting the hull: a short low thump.
+    fn thump(&mut self, amount: f32) -> f32 {
+        // The dial holds a blow for a frame; it rings on after that.
+        self.blow = (self.blow * THUMP_DECAY).max(amount);
+        // A couple of milliseconds to rise, so that it does not click.
+        self.thud += (self.blow - self.thud) * 0.01;
+        let grain = self.hiss();
+        let low = self.boom[0].run(grain, 190.0, 2.5);
+        let high = self.boom[1].run(grain, 520.0, 1.2);
+        (self.thud * (4.0 * low + 1.6 * high)).tanh() * 0.5
+    }
+}
+
 impl Iterator for Synth {
     type Item = f32;
 
@@ -261,6 +314,7 @@ impl Iterator for Synth {
             volume,
             d.airspeed.get(),
             d.warning.get(),
+            d.water.get(),
         ];
         let gear = d.gear.get();
         if gear != self.gear {
@@ -272,7 +326,16 @@ impl Iterator for Synth {
         for (now, wanted) in self.now.iter_mut().zip(wanted) {
             *now += (wanted - *now) * 0.002;
         }
-        let [rpm, throttle, squeal, gravel, volume, airspeed, warning] = self.now;
+        let [
+            rpm,
+            throttle,
+            squeal,
+            gravel,
+            volume,
+            airspeed,
+            warning,
+            water,
+        ] = self.now;
         let hiss = self.hiss();
         // The drive is cut for a moment during a change of gear.
         let engine = self.engine(rpm, throttle, hiss) * (1.0 - 0.6 * (2.0 * self.shift).min(1.0));
@@ -284,8 +347,12 @@ impl Iterator for Synth {
 
         let wind = self.wind(airspeed, hiss);
         let warning = self.warning(warning);
+        let water = self.water(water);
+        // Not smoothed as the others: a blow is sudden.
+        let thump = self.thump(self.dials.slam.get());
 
-        Some(((engine + squeal + gravel + wind + warning) * volume).clamp(-1.0, 1.0))
+        let all = engine + squeal + gravel + wind + warning + water + thump;
+        Some((all * volume).clamp(-1.0, 1.0))
     }
 }
 
@@ -348,10 +415,25 @@ fn listen(
         dials.throttle.set(engine.throttle as f32);
         dials.gear.set(f32::from(engine.gear));
     }
-    let speed = physics.state().velocity.length() as f32;
+    let velocity = physics.state().velocity;
+    let wet = !telemetry.water.is_empty();
+    dials.water.set(if wet {
+        velocity.with_y(0.0).length() as f32
+    } else {
+        0.0
+    });
+    let hardest = physics.splashes.iter().map(|s| s.peak).fold(0.0, f64::max);
+    dials
+        .slam
+        .set(slam(hardest / (mass(&physics.config) * GRAVITY)));
+    let speed = velocity.length() as f32;
     let (mut squeal, mut gravel) = (0.0_f32, 0.0_f32);
     for wheel in &telemetry.wheels {
-        let Some(contact) = wheel.contact else {
+        // Under water a wheel makes none of these noises.
+        let Some(contact) = wheel
+            .contact
+            .filter(|contact| !physics.under_water(contact.point))
+        else {
             continue;
         };
         if is_loose(contact.surface.kind) {
@@ -363,6 +445,20 @@ fn listen(
     }
     dials.squeal.set(squeal);
     dials.gravel.set(gravel);
+}
+
+/// How loud a blow of the water is, from the push on the hardest hit part of the hull as a share
+/// of the weight of the vehicle.
+fn slam(load: f64) -> f32 {
+    ((load - THUMP_FROM) / (THUMP_FULL - THUMP_FROM)).clamp(0.0, 1.0) as f32
+}
+
+fn mass(config: &VehicleConfig) -> f64 {
+    match config {
+        VehicleConfig::Car(car) => car.body.mass,
+        VehicleConfig::Plane(plane) => plane.body.mass,
+        VehicleConfig::Boat(boat) => boat.body.mass,
+    }
 }
 
 #[cfg(test)]
@@ -457,6 +553,107 @@ mod tests {
         println!("above 150 Hz: idle {idle:.4}, revving {revving:.4}, flat out {flat_out:.4}");
         assert!(idle > 0.03, "idle cannot be heard: {idle}");
         assert!(revving > 1.5 * idle && flat_out > 1.5 * idle);
+    }
+
+    /// The loudness of a second of sound, and its loudest sample.
+    fn loudness(synth: &mut Synth) -> (f32, f32) {
+        let samples: Vec<f32> = synth.take(RATE as usize).collect();
+        let power = samples.iter().map(|s| s * s).sum::<f32>() / samples.len() as f32;
+        let peak = samples.iter().fold(0.0_f32, |p, s| p.max(s.abs()));
+        (power.sqrt(), peak)
+    }
+
+    /// Water alone: an engine that does not turn makes no sound.
+    fn water_alone(speed: f32) -> (f32, f32) {
+        let dials = Arc::new(Dials::default());
+        dials.water.set(speed);
+        let mut synth = Synth::new(dials);
+        synth.now[0] = 0.0;
+        synth.by_ref().take(RATE as usize / 2).for_each(drop);
+        loudness(&mut synth)
+    }
+
+    #[test]
+    fn the_water_is_silent_at_rest_grows_with_the_speed_and_stays_under_the_engine() {
+        let (still, slow, fast) = (water_alone(0.0).0, water_alone(5.0).0, water_alone(17.0).0);
+        let engine = small_speaker(6500.0, 1.0);
+        println!("water: {still:.4} {slow:.4} {fast:.4}, engine flat out {engine:.4}");
+        assert!(still < 1e-4, "{still}");
+        assert!(slow > 0.005 && fast > 2.0 * slow, "{slow} {fast}");
+        assert!(fast < engine, "{fast} {engine}");
+    }
+
+    #[test]
+    fn a_blow_of_the_water_thumps_and_dies_and_nothing_clips() {
+        assert_eq!(slam(0.0), 0.0);
+        // A planing boat, then one that lands on a wave, then a car entering the water.
+        assert_eq!(slam(0.07), 0.0);
+        assert!(slam(0.4) > 0.3 && slam(0.4) < 0.6);
+        assert_eq!(slam(1.0), 1.0);
+
+        // Everything a boat can sound like at once.
+        let dials = Arc::new(Dials::default());
+        dials.rpm.set(BOAT_PITCH * 5500.0);
+        dials.throttle.set(1.0);
+        dials.water.set(17.0);
+        let mut synth = Synth::new(dials.clone());
+        synth.by_ref().take(RATE as usize).for_each(drop);
+        let (under_way, _) = loudness(&mut synth);
+        dials.slam.set(1.0);
+        synth.by_ref().take(RATE as usize / 60).for_each(drop);
+        dials.slam.set(0.0);
+        let tenth = RATE as usize / 10;
+        let chunk: Vec<f32> = synth.by_ref().take(tenth).collect();
+        let hit = (chunk.iter().map(|s| s * s).sum::<f32>() / tenth as f32).sqrt();
+        assert!(chunk.iter().all(|s| s.abs() < 0.99), "it clips");
+        synth.by_ref().take(RATE as usize).for_each(drop);
+        let (after, peak) = loudness(&mut synth);
+        println!("under way {under_way:.4}, hit {hit:.4}, after {after:.4}");
+        assert!(hit > 1.15 * under_way, "{hit} {under_way}");
+        assert!((after - under_way).abs() < 0.05 * under_way, "{after}");
+        assert!(peak < 0.99);
+    }
+
+    /// Writes what a boat sounds like, to be listened to: idle, faster and faster, three blows.
+    #[test]
+    #[ignore = "writes a file"]
+    fn sample_of_a_boat() {
+        let dials = Arc::new(Dials::default());
+        let mut synth = Synth::new(dials.clone());
+        let mut samples = Vec::new();
+        let step = RATE as usize / 20;
+        for k in 0..200 {
+            let gas = (k as f32 / 100.0 - 0.2).clamp(0.0, 1.0);
+            dials.rpm.set(BOAT_PITCH * (900.0 + 4600.0 * gas));
+            dials.throttle.set(gas);
+            dials.water.set(17.0 * gas);
+            let blow = match k {
+                130 => 0.35,
+                150 => 0.6,
+                170 => 1.0,
+                _ => 0.0,
+            };
+            dials.slam.set(blow);
+            samples.extend(synth.by_ref().take(step));
+        }
+        let path = std::env::var("SAMPLE").expect("SAMPLE names the file to write");
+        let mut wav = Vec::new();
+        let data = samples.len() as u32 * 2;
+        wav.extend(b"RIFF");
+        wav.extend((36 + data).to_le_bytes());
+        wav.extend(b"WAVEfmt ");
+        wav.extend(16u32.to_le_bytes());
+        wav.extend([1u16, 1].into_iter().flat_map(u16::to_le_bytes));
+        wav.extend([RATE, 2 * RATE].into_iter().flat_map(u32::to_le_bytes));
+        wav.extend([2u16, 16].into_iter().flat_map(u16::to_le_bytes));
+        wav.extend(b"data");
+        wav.extend(data.to_le_bytes());
+        wav.extend(
+            samples
+                .iter()
+                .flat_map(|s| ((s * f32::from(i16::MAX)) as i16).to_le_bytes()),
+        );
+        std::fs::write(path, wav).expect("the sample is written");
     }
 
     /// The squeal alone: what the sound gains when the tyres slide.
