@@ -1,8 +1,8 @@
 # Water: waves and floating
 
-The libraries know a sea that moves, and hulls float on it. The game does not show the waves yet: its
-sea is calm and flat. A vehicle that reaches the water stays there; `T` takes a car or a plane to the
-nearest dry land (see [world.md](world.md#places-to-go)).
+The sea moves, hulls float on it, and the game draws the same waves the hulls feel. A vehicle that
+reaches the water stays there; `T` takes a car or a plane to the nearest dry land (see
+[world.md](world.md#places-to-go)).
 
 ## Waves
 
@@ -20,7 +20,7 @@ One number sets the sea, the significant wave height `Hs`, about the height of t
 | direction | that of the wind of the seed, each wave turned by up to 35 degrees |
 
 `EndlessWorld::with_waves(Hs)` puts them on the generated world, off by default, and leaves the land
-as it is. `SeaWorld` is open sea with a flat bed, for tests and the `lab`.
+as it is. The game asks for 0.3 m; `--waves` takes from 0 (calm) to 2, and hulls are tested up to 1. `SeaWorld` is open sea with a flat bed, for tests and the `lab`.
 
 There is water over (x, z) exactly where the ground is below the surface at that moment, so the edge
 of the water moves up and down a beach. Under the surface the water has the velocity of the wave
@@ -86,10 +86,31 @@ bow = { length = 2.0, width = 0.4 }  # the front 2 m narrow to 0.4 of the width 
 On a calm sea the car floats about 0.52 m deep out of 0.70 m, and the fuselage of the plane about
 0.55 m out of 1.10 m.
 
+## What the game draws and plays
+
+None of this acts on the physics. How the sea is drawn and what it costs is in
+[graphics-notes.md](graphics-notes.md#4-the-sea).
+
+| What | How | Where |
+|---|---|---|
+| sea | the six waves of the physics lift a disc round the camera; short ripples only tilt the light; the sky is mirrored at low angles | `water.rs`, `water.wesl` |
+| clear shallows | the sea floor is tinted towards deep blue with depth; the sea has one opacity | `terrain.rs` |
+| foam on the shore | a ragged white band where the water meets the land, moving with the waves | `terrain.wesl` |
+| wake | a strip laid behind a hull faster than 1.5 m/s: a churned middle and two arms opening in a V, gone in 8 s | `effects/wake.rs` |
+| spray | streaks of water thrown from the bow of a hull under way, and a burst where the water slams it; none from a hull at rest | `effects/spray.rs` |
+| sound | a rush that grows with the speed of a wet hull, and a low thump when the water hits hard | `audio.rs` |
+
+Wheels under water raise no dust or smoke, leave no marks and make no sound.
+
+**Splashes.** Spray and the thump need the hardest moment of a slam, which may last one step in
+four of a frame. For each cell the simulation adds up the push of the faces over all steps and
+keeps its strongest value (`Splash`), until `Simulation::take_splashes` empties the list. Reading
+it does not change the motion.
+
 ## Not modelled
 
-- No suction, no added mass, no wake.
-- Vehicles do not disturb the water.
+- No suction, no added mass, no current.
+- Vehicles do not disturb the water: the wake and the foam are pictures.
 - Only the hull box floats and meets the water through faces: wheels and tail displace nothing and
   meet no drag there. Lifting strips do work in water (the leg and skeg of the boat, and a wing that
   dips in).

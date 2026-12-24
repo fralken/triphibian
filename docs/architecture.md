@@ -3,8 +3,7 @@
 This describes the intended design. So far the three interfaces, the simulation loop, rigid hulls,
 the generated world with its wind and waves, the car, the airplane, the boat, the lab and the game
 exist: see [physics.md](physics.md), [car.md](car.md), [airplane.md](airplane.md),
-[boat.md](boat.md), [water.md](water.md) and [world.md](world.md). The drawing of the waves comes
-next, soft bodies after it.
+[boat.md](boat.md), [water.md](water.md) and [world.md](world.md). Soft bodies come next.
 
 ## Crates
 
@@ -111,11 +110,13 @@ pictures and sound:
 | foil | tip positions, force, lift, angle of attack, stall | wing-tip trails, mist over the wing, buffeting, stall warning |
 | engine, propeller | speed, thrust | engine sound, propeller disc |
 | impacts (later) | point, normal, impulse, surfaces | sparks, debris, sound |
-| hull in water | wet part of each cell, how much of it, force | wake, spray, foam (later) |
+| hull in water | wet part of each cell, how much of it, force, push of the faces | wake, rush of water |
+| splashes | for each cell: sum and strongest value of the push, since last taken | spray, thump |
 
-Impacts will be events collected over all the steps of a frame, so that none is lost. That is not
-built: telemetry is cleared at every step and the game reads the latest, so a short event could be
-missed; it comes with the first effect that needs it (slamming on water, sparks). Effects
+Telemetry is cleared at every step and the game reads the latest, so a short event could be missed.
+Splashes are therefore gathered by the simulation over all steps until the game takes them. Impacts
+between solids will need the same; that is not built, and comes with the first effect that needs it
+(sparks). Effects
 never feed back: a test checks that reading telemetry leaves the trajectory bit-identical.
 
 See [decision 0005](decisions/0005-telemetry-and-effects.md).

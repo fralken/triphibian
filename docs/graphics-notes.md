@@ -7,7 +7,7 @@ design pass decided, and what was built in milestone M5.1 and what is still open
 see [decision 0011](decisions/0011-geomorphed-tiles.md) and [the world page](world.md). The owner
 judged the clouds seen from above convincing once the sea was drawn under them, and decided to
 leave the sheet as it is: a lit sheet without the 4 km repeat, and the effect of crossing the
-layer, stay as ideas for later.
+layer, stay as ideas for later. The sea with its waves (section 4) is done.
 
 ## 1. Terrain tiles visibly change level in the distance
 
@@ -254,8 +254,8 @@ look was worse. The sea floor is seen through the water tinted by the material's
 the transmission, the same colour that gives the body of the water, so no setting (transmission
 from 0.25 to 0.85, lighter or darker base colour) kept the pale band of shallow water along a coast:
 the sea came out flat, duller, with a hard edge at the sand. Depth-dependent clarity needs the
-depth of the water at each pixel, which is a custom shader. The sea waits for the water shader of
-the boat milestone to move off the blended phase.
+depth of the water at each pixel. The water shader built later (section 4) keeps the sea blended
+and puts the colour of the depth on the floor instead.
 
 A limit of the blended sea: it writes no depth and is drawn first, so anything blended that lies
 below sea level (underwater particles, a wake ribbon a few centimetres down, a transparent part of
@@ -272,3 +272,44 @@ not only for what it fixes.
 
 Fixed-position flaps, airbrakes (judged not coherent with this airplane), the cosmetic changes to
 the propeller (more visible disc, coloured tips, 2.1 m diameter).
+
+## 4. The sea
+
+`water.rs` and `water.wesl` draw the waves of the physics (decision
+[0014](decisions/0014-drawing-the-sea.md)).
+
+- **Shape.** A disc centred under the camera: 256 sectors, rings growing by 2.5 % from 0.5 m to
+  11 km, so a cell is about 0.026 of its distance and there are no seams between levels of detail.
+  A wave with too few cells to its length leaves the shape, and one finer than a pixel leaves the
+  normals; what is lost there makes the surface rougher, so the glitter of the sun widens with
+  distance.
+- **Ripples.** Three layers of drifting gradient noise on turned lattices, normals only. Ten short
+  sines came first and made a pattern that the eye picked up.
+- **Far from the origin.** The CPU works out, in `f64`, the phase of each wave and the lattice
+  point of each ripple at the drawing origin; the shader adds only the offset from it.
+- **Time.** The sea is drawn at the instant the hulls are drawn at, between two physics steps.
+- **Sky.** A Fresnel term mixes in the colours of the dome along the reflected ray.
+- **Cockpit.** The fragment stage drops the sea inside the hull of a boat, following its bow and
+  the V of its bottom.
+- **Clear water.** No depth of the scene is read: the floor is tinted by its depth under the mean
+  level (`under_water` in `terrain.rs`, red fading fastest), and the sea has one opacity, 0.5.
+  At 0.7 the shore hardly changed, so 0.5 stayed.
+- **Shadows on the deep floor.** A hull cast a dark shape on the floor far below it. Tiles lying
+  wholly more than 3 m under the sea do not receive shadows (`SUNK` in `terrain.rs`). Tiles that
+  also reach shallow water still do.
+- **Foam on the shore.** The sea does not know how deep it is, the ground does: the fragment stage
+  of the terrain whitens the ground near the line of the water, with the same wave formula, torn
+  into clots by noise. It fades between 200 and 400 m, and only the materials of the near levels
+  are written each frame.
+
+**Cost**, measured on an AMD Radeon with a window of 2133 by 1200: the blended pass takes about
+5 ms in the view from the boat (1.9 ms with the flat sea), about 1.3 ms from an aeroplane at 300 m;
+the wake and spray add about 0.1 ms. The foam adds about 0.5 ms to the opaque pass on a beach.
+
+**Limits.**
+
+- The sea writes no depth, so wake and spray behind a crest are drawn over it.
+- The tint is that of the depth straight down under the mean level, whatever the angle of view and
+  the height of the wave.
+- Beyond about 100 m the shortest waves are only shading.
+- No foam on the crests, no refraction, no view from under the water.

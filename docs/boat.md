@@ -51,8 +51,8 @@ On calm water, with the standard file:
 
 In waves of 0.5 and 1 m it takes full helm from any direction without capsizing, with jolts of a
 few g. The tests in `crates/sim/tests/boat.rs` hold these limits: 14 to 19 m/s, a radius of 8 to
-25 m, never more than 60 degrees over, never more than 12 g. The sea of the game is still flat, so
-waves are met only there and in the `lab` (`boat-run`, `boat-turn`, `boat-waves`).
+25 m, never more than 60 degrees over, never more than 12 g. The game has waves of 0.3 m unless
+`--waves` says otherwise; the `lab` has `boat-run`, `boat-turn` and `boat-waves`.
 
 ## In the game
 
@@ -65,6 +65,7 @@ waves are met only there and in the `lab` (`boat-run`, `boat-turn`, `boat-waves`
   nearest.
 - **Camera.** It chases from further back than the car's and does not follow the slope of the
   hull, or the view would nod with every wave.
+- **Wake, spray and sound** of the water follow the hull ([water.md](water.md#what-the-game-draws-and-plays)).
 - **Instruments:** speed, throttle, gear (`F` or `R`), engine speed and the seed.
 - **Drawn** (`crates/game/src/view/boat.rs`): the hull follows the plan shape the physics floats
   and stays inside the collision box; the floor of the cockpit is above the water line, since the
@@ -75,5 +76,5 @@ waves are met only there and in the `lab` (`boat-run`, `boat-turn`, `boat-waves`
 ## Limits
 
 - Collisions use the plain box, so the bow touches the shore a little before it is seen to.
-- No wake, spray or sound of water yet.
+- The wake and spray are pictures: they do not move the water.
 - No trim of the engine, no wind on the hull beyond air drag, no current.

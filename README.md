@@ -8,15 +8,16 @@ documented and tested.
 
 A car can be driven, and a light aeroplane flown, across a world without edges, made from a seed:
 coasts, hills, mountains and airstrips, under a sky with a time of day, and with a wind if asked.
-A motorboat can be taken out on the sea, and a car or a plane that reaches the water floats.
-Skid marks, smoke, dust, wing-tip trails, mist over the wing and sound follow from the physics.
+A motorboat can be taken out on a sea with waves, and a car or a plane that reaches the water floats.
+Skid marks, smoke, dust, wing-tip trails, mist over the wing, wake, spray and sound follow from the
+physics.
 Suspension, tyres, drivetrain, wings and terrain are our own: [how the car works](docs/car.md),
 [how the airplane flies](docs/airplane.md), [the boat](docs/boat.md), [how the world is made](docs/world.md),
 [the physics underneath](docs/physics.md), [water and floating](docs/water.md),
 [how it is tested](docs/testing.md).
 
 Planned, in order: ~~physics basics~~, ~~car~~, ~~infinite world~~, ~~airplane~~, ~~consolidation~~,
-water and boat (waves to be drawn, wake and spray), deformable body. Each vehicle comes with its visual effects, driven by the physics: skid marks,
+~~water and boat~~, deformable body. Each vehicle comes with its visual effects, driven by the physics: skid marks,
 dust, wing-tip trails, spray.
 
 ## Running
@@ -29,6 +30,7 @@ cargo run -p triphibian-game                                           # drive
 cargo run --release -p triphibian-game -- --vehicle plane              # fly, from the runway
 cargo run --release -p triphibian-game -- --vehicle plane --altitude 300 --wind 8   # in the air
 cargo run --release -p triphibian-game -- --vehicle boat               # on the sea
+cargo run --release -p triphibian-game -- --vehicle boat --waves 1     # higher waves (0 to 2 m)
 cargo run --release -p triphibian-game -- --seed 7                     # another world, optimised
 cargo run -p triphibian-game -- --world proving                        # ramp, slalom and obstacles
 cargo run -p triphibian-game -- --at 5000,-2000,90 --time 18           # elsewhere, at sunset

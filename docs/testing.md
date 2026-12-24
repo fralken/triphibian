@@ -16,6 +16,19 @@ the physics changes on purpose.
 | Timing tests | `a_car_step_is_cheap`, `a_plane_step_is_cheap`, `ten_kilometres_of_terrain_load_without_stutters` | the budgets below that the frame depends on |
 | Benchmarks | `crates/*/benches/`, run by `cargo bench` | what the budgets are measured with |
 
+## What is drawn and heard
+
+The shaders cannot run in a test, so the rules they follow are tested in Rust: a copy of the sum of
+the waves, in `f32`, agrees with `water_level` within 1 cm at the start and 1000 km away; ripples
+do not jump when the drawing origin moves; the floor only gets darker with depth. Wake, spray and
+sound are tested as functions of the state (ages and limits, how many drops, how loud), not as
+pictures. How they look and sound is judged by hand. One ignored test writes the sounds of the boat
+to a file to listen to:
+
+```sh
+SAMPLE=/tmp/boat.wav cargo test --release -p triphibian-game -- sample_of_a_boat --ignored
+```
+
 ## Reference results
 
 The `lab` has a scenario for every situation the vehicles have been tuned on (free fall, slope,
