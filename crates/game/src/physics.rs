@@ -339,6 +339,15 @@ impl Physics {
         self.sim.time() - (1.0 - f64::from(fraction)) * STEP
     }
 
+    /// Whether a point is under the surface of the water now. What wheels do there raises no dust
+    /// and leaves no mark: the sea writes no depth, so either would be drawn on top of it.
+    pub fn under_water(&self, point: DVec3) -> bool {
+        self.sim
+            .environment()
+            .water_level(point.x, point.z, self.sim.time())
+            .is_some_and(|level| point.y < level)
+    }
+
     /// Where to draw the car, `fraction` of the way from the previous step to the latest one.
     pub fn drawn_pose(&self, origin: &Origin, fraction: f32) -> (Vec3, Quat) {
         let position = self
@@ -807,6 +816,19 @@ mod tests {
         let after = physics.state().position;
         assert!((after - at).with_y(0.0).length() < 0.1, "{after}");
         assert!((heading(physics.state().rotation) - heading_before).abs() < 0.01);
+    }
+
+    #[test]
+    fn the_seabed_is_under_water_and_the_runway_is_not() {
+        let world = Arc::new(EndlessWorld::new(42));
+        let physics = Physics::new(car(), &Scene::Endless(world.clone()), None, None);
+        let ashore = world.start();
+        let dry = DVec3::new(ashore.x, world.height(ashore.x, ashore.z), ashore.z);
+        assert!(!physics.under_water(dry));
+        let out = open_water(&*world, ashore.x, ashore.z).expect("a sea");
+        let bed = DVec3::new(out.x, world.height(out.x, out.z), out.z);
+        assert!(physics.under_water(bed));
+        assert!(!physics.under_water(bed.with_y(SEA_LEVEL + 2.0)));
     }
 
     #[test]

@@ -67,7 +67,10 @@ fn lay(
     let right = (state.rotation * triphibian_sim::DVec3::X).as_vec3();
     for (track, wheel) in physics.telemetry().wheels.iter().take(WHEELS).enumerate() {
         let strength = wheel.skid_intensity();
-        let Some(contact) = wheel.contact.filter(|_| strength > FAINTEST) else {
+        let Some(contact) = wheel
+            .contact
+            .filter(|contact| strength > FAINTEST && !physics.under_water(contact.point))
+        else {
             skids.ribbon.cut(track);
             continue;
         };

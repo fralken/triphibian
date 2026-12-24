@@ -223,6 +223,7 @@ fn steer_emitters(
         let Some((wheel, contact)) = wheels
             .get(emitter.wheel)
             .and_then(|wheel| Some((wheel, wheel.contact?)))
+            .filter(|(_, contact)| !physics.under_water(contact.point))
         else {
             continue;
         };
