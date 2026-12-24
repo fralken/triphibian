@@ -6,8 +6,8 @@ use glam::{DQuat, DVec3};
 use serde::Deserialize;
 
 use crate::{
-    Car, Drag, EngineConfig, GRAVITY, GearboxConfig, SuspensionConfig, TyreConfig, VehicleSpec,
-    WheelConfig,
+    Buoyancy, BuoyancyConfig, Car, Drag, EngineConfig, ForceModel, GRAVITY, GearboxConfig,
+    SuspensionConfig, TyreConfig, VehicleSpec, WheelConfig,
 };
 
 /// The car shipped with the simulator, also used by the tests.
@@ -110,6 +110,9 @@ pub struct CarConfig {
     pub tyre: TyreConfig,
     /// The axles, each with two wheels.
     pub axles: Vec<AxleConfig>,
+    /// How the hull floats. Without it the vehicle sinks.
+    #[serde(default)]
+    pub buoyancy: Option<BuoyancyConfig>,
 }
 
 /// Why a vehicle file was refused.
@@ -146,6 +149,9 @@ impl CarConfig {
     }
 
     fn check(&self) -> Result<(), ConfigError> {
+        if let Some(buoyancy) = &self.buoyancy {
+            buoyancy.check()?;
+        }
         let positive = |values: &[f64]| values.iter().all(|v| v.is_finite() && *v > 0.0);
         let not_negative = |values: &[f64]| values.iter().all(|v| v.is_finite() && *v >= 0.0);
         let finite = |values: &[f64]| values.iter().all(|v| v.is_finite());
@@ -270,16 +276,21 @@ impl CarConfig {
     pub fn vehicle(&self, ground: DVec3, rotation: DQuat) -> VehicleSpec {
         let body = &self.body;
         let centre_of_mass = DVec3::from_array(body.centre_of_mass);
+        let half = DVec3::from_array(body.half_extents);
+        let mut models: Vec<Box<dyn ForceModel>> = vec![
+            Box::new(Car::new(self)),
+            Box::new(Drag::new(body.drag_area, centre_of_mass)),
+        ];
+        if let Some(buoyancy) = &self.buoyancy {
+            models.push(Box::new(Buoyancy::new(half, buoyancy)));
+        }
         VehicleSpec {
             centre_of_mass,
             friction: body.friction,
             position: ground + rotation * DVec3::Y * self.ride_height(),
             rotation,
-            models: vec![
-                Box::new(Car::new(self)),
-                Box::new(Drag::new(body.drag_area, centre_of_mass)),
-            ],
-            ..VehicleSpec::cuboid(DVec3::from_array(body.half_extents), body.mass)
+            models,
+            ..VehicleSpec::cuboid(half, body.mass)
         }
     }
 }

@@ -15,6 +15,8 @@ pub struct Telemetry {
     pub foils: Vec<FoilTelemetry>,
     /// One entry per engine or propeller.
     pub engines: Vec<EngineTelemetry>,
+    /// One entry per buoyancy cell that is in the water.
+    pub water: Vec<WaterTelemetry>,
     /// Whether the brake pedal is pressed, for brake lights.
     pub braking: bool,
 }
@@ -24,6 +26,7 @@ impl Telemetry {
         self.wheels.clear();
         self.foils.clear();
         self.engines.clear();
+        self.water.clear();
         self.braking = false;
     }
 }
@@ -108,4 +111,15 @@ pub struct EngineTelemetry {
     pub gear: i8,
     /// How much power is asked of the engine, from 0 to 1.
     pub throttle: f64,
+}
+
+/// State of a buoyancy cell that is in the water.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WaterTelemetry {
+    /// Centre of the part under water, in world coordinates.
+    pub point: DVec3,
+    /// Share of the cell under water, from 0 to 1.
+    pub wet: f64,
+    /// Force of the water on the cell, in newtons and world coordinates.
+    pub force: DVec3,
 }

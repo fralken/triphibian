@@ -1,5 +1,5 @@
-//! How long physics takes: a second of simulated time, which is 240 steps, for the car and for the
-//! plane on the generated world, terrain colliders included.
+//! How long physics takes: a second of simulated time, which is 240 steps, for the car, the car
+//! afloat and the plane on the generated world, terrain colliders included.
 //!
 //! `cargo bench -p triphibian-sim`. The result is time per second of simulation: divide by 240 for
 //! one step. The budgets are in `docs/testing.md`.
@@ -30,6 +30,15 @@ fn start(
     (sim, id)
 }
 
+/// The first place east of the start where the sea is at least 5 m deep.
+fn open_sea(world: &EndlessWorld) -> (f64, f64) {
+    let start = world.start();
+    (0..100_000)
+        .map(|i| (start.x + 20.0 * f64::from(i), start.z))
+        .find(|&(x, z)| world.height(x, z) < -5.0)
+        .expect("there is sea to the east")
+}
+
 fn run(sim: &mut Simulation) {
     for _ in 0..SECOND {
         sim.step();
@@ -53,6 +62,23 @@ fn steps(c: &mut Criterion) {
                         ..Controls::default()
                     },
                 );
+                for _ in 0..SETTLE {
+                    sim.step();
+                }
+                sim
+            },
+            |mut sim| run(&mut sim),
+            BatchSize::PerIteration,
+        );
+    });
+
+    group.bench_function("car, floating on waves", |b| {
+        b.iter_batched(
+            || {
+                let world = EndlessWorld::new(SEED).with_waves(0.5);
+                let (x, z) = open_sea(&world);
+                let mut sim = Simulation::new(world);
+                sim.spawn(CarConfig::standard().vehicle(DVec3::new(x, -0.7, z), DQuat::IDENTITY));
                 for _ in 0..SETTLE {
                     sim.step();
                 }

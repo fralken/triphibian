@@ -11,6 +11,12 @@ inertia = [1400.0, 2200.0, 1100.0]
 drag_area = 0.45
 friction = 0.4
 
+# How the fuselage floats. See docs/water.md.
+[buoyancy]
+share = 0.3
+cells = [3, 2, 5]
+damping = 0.3
+
 [engine]
 power = 180000.0
 static_thrust = 3600.0

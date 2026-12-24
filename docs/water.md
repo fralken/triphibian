@@ -1,0 +1,61 @@
+# Water: waves and floating
+
+The libraries know a sea that moves, and hulls float on it. The game does not show it yet: its sea
+is calm and flat, and a vehicle that reaches the water is still put back on land or on the runway.
+
+## Waves
+
+The surface is a sum of six sine waves (`crates/environment/src/waves.rs`), a pure function of
+place and time, so physics and drawing can ask for the same sea, and a replay finds it again. Each
+wave runs as a wave on deep water does: `w = sqrt(g k)`.
+
+One number sets the sea, the significant wave height `Hs`, about the height of the larger waves:
+
+| Quantity | Rule |
+|---|---|
+| main wave length | `25 Hs`, between 4 and 120 m |
+| lengths | 1.6, 1.2, 1, 0.7, 0.45 and 0.28 times the main one |
+| amplitudes | in proportion to the lengths, so all waves are equally steep; the surface has a standard deviation of `Hs / 4` |
+| direction | that of the wind of the seed, each wave turned by up to 35 degrees |
+
+`EndlessWorld::with_waves(Hs)` puts them on the generated world, off by default, and leaves the land
+as it is. `SeaWorld` is open sea with a flat bed, for tests and the `lab`.
+
+There is water over (x, z) exactly where the ground is below the surface at that moment, so the edge
+of the water moves up and down a beach. Under the surface the water has the velocity of the wave
+motion, which fades with depth; there are no currents. `Environment::highest_water` is a height no
+water passes, so that whatever is above it never asks about the water.
+
+## Floating
+
+The hull box is cut into cells (`crates/sim/src/buoyancy.rs`). Each cell pushes straight up with the
+weight of the water it displaces, at the middle of its wet part. This is exact for an upright box
+and smooth when it turns. A box rights itself or capsizes according to its shape and centre of
+mass, without any rule for that.
+
+A vehicle file has a table for it:
+
+```toml
+[buoyancy]
+share = 0.35        # share of the box that keeps water out
+cells = [3, 2, 5]   # across, up, along
+damping = 0.3       # of the bobbing
+```
+
+- **Share.** A car is not a sealed box: as one, it would displace 4.6 t against its 1.2 t and float
+  like a cork. The share does not change with time: nothing floods, and what floats stays afloat.
+- **Damping.** Each cell resists its own rise and fall relative to the water. The figure in the file
+  is a ratio for one sealed layer of cells; it takes no account of the share and counts every layer
+  that is wet, so the car, with two layers and a share of 0.35, is damped about critically and
+  hardly bobs.
+- A vehicle without the table sinks.
+
+On a calm sea the car floats about 0.52 m deep out of 0.70 m, and the fuselage of the plane about
+0.55 m out of 1.10 m.
+
+## Not modelled
+
+- No drag along the surface: a floating hull that is pushed keeps sliding.
+- No slamming, no added mass, no push down the slope of a wave, no wake.
+- Vehicles do not disturb the water.
+- Only the hull box floats: wings, wheels and tail displace nothing.

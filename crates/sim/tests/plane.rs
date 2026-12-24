@@ -402,6 +402,10 @@ impl Environment for Sea {
         Some(0.0)
     }
 
+    fn highest_water(&self) -> f64 {
+        0.0
+    }
+
     fn fluid(&self, _point: DVec3, _time: f64) -> Fluid {
         Fluid {
             medium: medium_of(self.0),
@@ -455,6 +459,10 @@ impl Environment for Pond {
 
     fn water_level(&self, _x: f64, _z: f64, _time: f64) -> Option<f64> {
         Some(0.0)
+    }
+
+    fn highest_water(&self) -> f64 {
+        0.0
     }
 
     fn fluid(&self, point: DVec3, _time: f64) -> Fluid {

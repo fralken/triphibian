@@ -7,8 +7,8 @@
 use glam::DVec3;
 use proptest::prelude::*;
 use triphibian_environment::{
-    AIR_DENSITY, COARSE_CELLS, EndlessWorld, Environment, LEVELS, Medium, SEA_LEVEL, Tile, TileKey,
-    WATER_DENSITY,
+    AIR_DENSITY, COARSE_CELLS, EndlessWorld, Environment, LEVELS, Medium, SEA_LEVEL, SeaWorld,
+    Tile, TileKey, WATER_DENSITY, Waves,
 };
 
 /// Positions near the origin, where the signs of the coordinates change, and far from it.
@@ -50,41 +50,65 @@ proptest! {
     }
 
     #[test]
-    fn there_is_water_exactly_where_the_ground_is_below_the_sea(
+    fn there_is_water_exactly_where_the_ground_is_below_the_surface(
         seed in any::<u64>(),
         x in place(),
         z in place(),
+        waves in sea_state(),
+        time in 0.0..1.0e4_f64,
     ) {
-        let world = EndlessWorld::new(seed);
-        let wet = world.water_level(x, z, 0.0);
-        prop_assert_eq!(wet.is_some(), world.height(x, z) < SEA_LEVEL);
-        if let Some(level) = wet {
-            prop_assert_eq!(level, SEA_LEVEL);
+        let world = EndlessWorld::new(seed).with_waves(waves);
+        // Over open sea, whatever the ground is, the surface is at the level of the waves.
+        let open = SeaWorld { depth: 1000.0, waves: Waves::new(seed, waves, direction(&world)) };
+        let level = world.water_level(x, z, time);
+        if let Some(level) = level {
+            prop_assert!(world.height(x, z) < level);
+            prop_assert!(level <= world.highest_water());
+            prop_assert_eq!(Some(level), open.water_level(x, z, time));
+        } else {
+            prop_assert!(world.height(x, z) >= open.water_level(x, z, time).unwrap());
+        }
+        if waves == 0.0 {
+            prop_assert_eq!(level.is_some(), world.height(x, z) < SEA_LEVEL);
+            prop_assert!(level.is_none_or(|level| level == SEA_LEVEL));
         }
     }
 
-    /// A point is in water exactly when it is under the level of the sea over a place with water,
-    /// in air above it, and in air over the land at any height: under the ground there is nothing
-    /// to ask about, and the answer for it is air.
+    /// A point is in water exactly when it is under the surface over a place with water, in air
+    /// above it, and in air over the land at any height: under the ground there is nothing to ask
+    /// about, and the answer for it is air.
     #[test]
-    fn a_point_is_in_water_exactly_under_the_sea_over_water(
+    fn a_point_is_in_water_exactly_under_the_surface_over_water(
         seed in any::<u64>(),
         x in place(),
         z in place(),
         y in -60.0..60.0_f64,
+        waves in sea_state(),
+        time in 0.0..1.0e4_f64,
     ) {
-        let world = EndlessWorld::new(seed);
-        let fluid = world.fluid(DVec3::new(x, y, z), 0.0);
-        let in_water = y < SEA_LEVEL && world.height(x, z) < SEA_LEVEL;
-        if in_water {
+        let world = EndlessWorld::new(seed).with_waves(waves);
+        let fluid = world.fluid(DVec3::new(x, y, z), time);
+        if world.water_level(x, z, time).is_some_and(|level| y < level) {
             prop_assert_eq!(fluid.medium, Medium::Water);
             prop_assert_eq!(fluid.density, WATER_DENSITY);
-            prop_assert_eq!(fluid.flow, DVec3::ZERO);
+            if waves == 0.0 {
+                prop_assert_eq!(fluid.flow, DVec3::ZERO);
+            }
         } else {
             prop_assert_eq!(fluid.medium, Medium::Air);
             prop_assert_eq!(fluid.density, AIR_DENSITY);
         }
     }
+}
+
+/// A flat sea or one with waves of any size.
+fn sea_state() -> impl Strategy<Value = f64> {
+    prop_oneof![Just(0.0), 0.05..4.0_f64]
+}
+
+/// The way the waves of a world run, which is the way its wind blows.
+fn direction(world: &EndlessWorld) -> DVec3 {
+    world.with_wind(1.0).wind()
 }
 
 /// A tile of any level at any place within a few tiles of the origin.

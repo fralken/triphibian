@@ -6,13 +6,23 @@ use crate::driving::{self, CarSample};
 use crate::flying::{self, PlaneSample};
 use triphibian_miniphysics::{Plane, RigidBody, World};
 use triphibian_sim::{
-    CarConfig, DQuat, DVec3, GRAVITY, Obstacle, PlaneConfig, PlaneWorld, STEP, Simulation, Surface,
-    SurfaceKind, VehicleConfig, VehicleSpec,
+    Buoyancy, BuoyancyConfig, CarConfig, DQuat, DVec3, ForceModel, GRAVITY, Obstacle, PlaneConfig,
+    PlaneWorld, STEP, SeaWorld, Simulation, Surface, SurfaceKind, VehicleConfig, VehicleSpec,
+    Waves,
 };
 
 const HALF: DVec3 = DVec3::new(0.9, 0.35, 2.0);
 const MASS: f64 = 1000.0;
 const FRICTION: f64 = 0.5;
+/// The waves of the water scenarios.
+const WAVE_SEED: u64 = 42;
+const WAVE_HEIGHT: f64 = 0.5;
+/// The box of the water scenarios is sealed: it floats on a seventh of its height or so.
+const FLOATING: BuoyancyConfig = BuoyancyConfig {
+    share: 1.0,
+    cells: [3, 2, 5],
+    damping: 0.3,
+};
 
 /// What happens in a run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
@@ -39,6 +49,10 @@ pub enum Scenario {
     PlaneTakeoff,
     /// A plane gliding with the engine off from 300 m.
     PlaneGlide,
+    /// A box dropped, heeled, into a flat sea. Water scenarios run in the simulator only.
+    FloatCalm,
+    /// A box floating on waves of half a metre.
+    FloatWaves,
 }
 
 /// Which physics computes the motion.
@@ -110,6 +124,15 @@ impl Scenario {
                 velocity: DVec3::new(25.0, 0.0, 0.0),
                 ..level
             },
+            Self::FloatCalm => Setup {
+                position: DVec3::new(0.0, 1.0, 0.0),
+                rotation: DQuat::from_rotation_z(20.0_f64.to_radians()),
+                ..level
+            },
+            Self::FloatWaves => Setup {
+                position: DVec3::ZERO,
+                ..level
+            },
             // Vehicles have their own starting conditions.
             Self::CarAccelerate
             | Self::CarBrake
@@ -128,8 +151,8 @@ impl Scenario {
             Self::FreeFall => 8.0,
             Self::Slope | Self::Ramp => 4.0,
             Self::Tumble | Self::CarBrake | Self::CarSkid | Self::CarJump => 6.0,
-            Self::CarAccelerate | Self::CarTurn => 10.0,
-            Self::PlaneTakeoff | Self::PlaneGlide => 20.0,
+            Self::CarAccelerate | Self::CarTurn | Self::FloatCalm => 10.0,
+            Self::PlaneTakeoff | Self::PlaneGlide | Self::FloatWaves => 20.0,
         }
     }
 
@@ -142,6 +165,10 @@ impl Scenario {
 
     pub fn is_plane(self) -> bool {
         matches!(self, Self::PlaneTakeoff | Self::PlaneGlide)
+    }
+
+    pub fn is_water(self) -> bool {
+        matches!(self, Self::FloatCalm | Self::FloatWaves)
     }
 
     /// The box is turned so that its length points along the run.
@@ -173,7 +200,10 @@ pub fn run(
         return Err("the vehicle file does not suit the scenario".into());
     }
     let steps = (seconds / STEP).round() as usize;
-    let simulator_only = scenario == Scenario::Ramp || scenario.is_car() || scenario.is_plane();
+    let simulator_only = scenario == Scenario::Ramp
+        || scenario.is_car()
+        || scenario.is_plane()
+        || scenario.is_water();
     match engine {
         Engine::Mini if simulator_only => {
             Err("our core only knows boxes on planes: run this with --engine rapier".into())
@@ -203,14 +233,29 @@ fn run_rapier(scenario: Scenario, steps: usize) -> Vec<Sample> {
         friction: FRICTION,
         kind: SurfaceKind::Grass,
     };
-    let mut sim = Simulation::new(PlaneWorld::sloped(setup.gradient, surface));
+    let mut sim = if scenario.is_water() {
+        let waves = match scenario {
+            Scenario::FloatWaves => Waves::new(WAVE_SEED, WAVE_HEIGHT, DVec3::X),
+            _ => Waves::CALM,
+        };
+        Simulation::new(SeaWorld { depth: 20.0, waves })
+    } else {
+        Simulation::new(PlaneWorld::sloped(setup.gradient, surface))
+    };
     sim.set_gravity(setup.gravity);
     if scenario == Scenario::Ramp {
         let foot = DVec3::new(5.0, 0.0, 0.0);
         let angle = 12.0_f64.to_radians();
         sim.add_obstacle(Obstacle::ramp(foot, angle, 10.0, 6.0, surface));
     }
+    let models: Vec<Box<dyn ForceModel>> = if scenario.is_water() {
+        let half = scenario.half_extents();
+        vec![Box::new(Buoyancy::new(half, &FLOATING))]
+    } else {
+        Vec::new()
+    };
     let vehicle = sim.spawn(VehicleSpec {
+        models,
         friction: FRICTION,
         position: setup.position,
         rotation: setup.rotation,
@@ -293,7 +338,10 @@ mod tests {
                     Err(_) => {
                         assert_eq!(engine, Engine::Mini);
                         assert!(
-                            scenario == Scenario::Ramp || scenario.is_car() || scenario.is_plane()
+                            scenario == Scenario::Ramp
+                                || scenario.is_car()
+                                || scenario.is_plane()
+                                || scenario.is_water()
                         );
                     }
                 }

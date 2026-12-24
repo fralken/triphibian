@@ -27,6 +27,15 @@ impl Wind {
 
     /// A wind of `speed` m/s in one of eight directions picked by the seed.
     pub fn new(seed: u64, speed: f64) -> Self {
+        Self {
+            seed,
+            velocity: Self::direction(seed) * speed,
+        }
+    }
+
+    /// The direction the wind of `seed` blows towards, horizontal and of length 1. The waves of
+    /// the sea run the same way.
+    pub fn direction(seed: u64) -> DVec3 {
         const D: f64 = std::f64::consts::FRAC_1_SQRT_2;
         let (x, z) = [
             (0.0, -1.0),
@@ -38,10 +47,7 @@ impl Wind {
             (1.0, 0.0),
             (D, -D),
         ][(mix(seed ^ 0x5749_4E44) % 8) as usize];
-        Self {
-            seed,
-            velocity: DVec3::new(x, 0.0, z) * speed,
-        }
+        DVec3::new(x, 0.0, z)
     }
 
     /// The steady wind, without gusts, in m/s.

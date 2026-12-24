@@ -45,6 +45,10 @@ impl Environment for TestGround {
         None
     }
 
+    fn highest_water(&self) -> f64 {
+        f64::NEG_INFINITY
+    }
+
     fn fluid(&self, _point: DVec3, _time: f64) -> Fluid {
         Fluid::STILL_AIR
     }

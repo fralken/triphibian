@@ -4,6 +4,7 @@
 use glam::DVec3;
 
 use crate::noise::{fbm, gradient, hash, mix, ridged, unit};
+use crate::waves::Waves;
 use crate::wind::Wind;
 use crate::{Environment, Fluid, Surface, SurfaceKind};
 
@@ -151,6 +152,7 @@ pub struct EndlessWorld {
     seeds: Seeds,
     home: Airstrip,
     wind: Wind,
+    waves: Waves,
 }
 
 impl EndlessWorld {
@@ -167,6 +169,7 @@ impl EndlessWorld {
                 heading: 0,
             },
             wind: Wind::CALM,
+            waves: Waves::CALM,
         };
         world.home = world.find_home();
         world
@@ -176,6 +179,13 @@ impl EndlessWorld {
     /// not change the shape of the land.
     pub fn with_wind(mut self, speed: f64) -> Self {
         self.wind = Wind::new(self.seed, speed.max(0.0));
+        self
+    }
+
+    /// The same world with waves of a significant height of `height` metres on its sea, running
+    /// the way the wind of the seed blows. It does not change the shape of the land.
+    pub fn with_waves(mut self, height: f64) -> Self {
+        self.waves = Waves::new(self.seed, height, Wind::direction(self.seed));
         self
     }
 
@@ -380,16 +390,24 @@ impl Environment for EndlessWorld {
         self.classify(x, z, self.height(x, z), slope)
     }
 
-    fn water_level(&self, x: f64, z: f64, _time: f64) -> Option<f64> {
-        (self.height(x, z) < SEA_LEVEL).then_some(SEA_LEVEL)
+    fn water_level(&self, x: f64, z: f64, time: f64) -> Option<f64> {
+        let level = SEA_LEVEL + self.waves.height(x, z, time);
+        (self.height(x, z) < level).then_some(level)
+    }
+
+    fn highest_water(&self) -> f64 {
+        SEA_LEVEL + self.waves.highest()
     }
 
     fn fluid(&self, point: DVec3, time: f64) -> Fluid {
-        // Only a point under the level of the sea can be in water, so a query made in the air
-        // never reaches the ground.
-        if point.y < SEA_LEVEL && self.height(point.x, point.z) < SEA_LEVEL {
-            // There are no currents yet.
-            return Fluid::STILL_WATER;
+        // Most questions are asked high in the air: they are answered without reading the waves
+        // or the ground.
+        if point.y < self.highest_water()
+            && let Some(level) = self.water_level(point.x, point.z, time)
+            && point.y < level
+        {
+            let depth = point - DVec3::Y * SEA_LEVEL;
+            return Fluid::water(self.waves.velocity(depth, time));
         }
         Fluid::air(self.wind.at(point, time))
     }

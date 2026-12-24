@@ -11,7 +11,8 @@ coasts, hills, mountains and airstrips, under a sky with a time of day, and with
 Skid marks, smoke, dust, wing-tip trails, mist over the wing and sound follow from the physics.
 Suspension, tyres, drivetrain, wings and terrain are our own: [how the car works](docs/car.md),
 [how the airplane flies](docs/airplane.md), [how the world is made](docs/world.md),
-[the physics underneath](docs/physics.md), [how it is tested](docs/testing.md).
+[the physics underneath](docs/physics.md), [water and floating](docs/water.md),
+[how it is tested](docs/testing.md).
 
 Planned, in order: ~~physics basics~~, ~~car~~, ~~infinite world~~, ~~airplane~~, consolidation,
 water and boat, deformable body. Each vehicle comes with its visual effects, driven by the physics: skid marks,

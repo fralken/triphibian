@@ -19,8 +19,9 @@ the physics changes on purpose.
 ## Reference results
 
 The `lab` has a scenario for every situation the vehicles have been tuned on (free fall, slope,
-tumble, ramp, four of the car, take-off and glide of the plane). `crates/lab/reference/` keeps one
-CSV for each scenario and engine that can run it, 14 in all, recorded with the standard car and
+tumble, ramp, four of the car, take-off and glide of the plane, a box floating on a calm sea and on
+waves). `crates/lab/reference/` keeps one
+CSV for each scenario and engine that can run it, 16 in all, recorded with the standard car and
 plane.
 
 `cargo test -p triphibian-lab --test reference` runs every scenario again and compares it with its
@@ -70,6 +71,7 @@ difference under about a third is noise on this machine.
 |---|---|---|---|
 | One physics step, car, terrain colliders included | 45 µs | 1 ms | `a_car_step_is_cheap` fails above the budget |
 | One physics step, plane, the same | 63 µs | 1 ms | `a_plane_step_is_cheap` |
+| One physics step, car afloat on waves | 104 µs | 1 ms | by hand |
 | Slowest step while crossing new ground (10 km at 200 km/h) | 5 to 6 ms on a quiet machine | 25 ms | `ten_kilometres_of_terrain_load_without_stutters` |
 | Height of the world at one point | 1.9 µs | 4 µs | by hand |
 | One finest tile (129 by 129 points: heights, normals, materials) | 34 ms | 70 ms | by hand |
@@ -117,7 +119,7 @@ it shrinks it to a small one. They are for the laws a model cannot break whateve
 | Tyre (`tyre.rs`) | the push along and across together never exceeds load times friction; the deflection stays within what the tyre holds; a tyre dragged sideways pushes back; a tyre that does not move does not push; the grip curve is odd, at most 1, and rises up to its peak |
 | Lifting strip (`tests/properties.rs`) | lift and drag are finite, drag is never below its base, lift stays inside the curve; a symmetric strip gives opposite lift and equal drag for opposite angles; lift rises with the angle while the flow is attached; the force grows with the density and with the square of the speed (on a hull so heavy that the limit for stiff forces does not act); in a dense fluid a strip cannot change the velocity of a light hull by more than half the speed of the flow in one step; a wind is the same as moving through still air |
 | Free box | momentum is kept to a part in a billion (it came out exact in every box tried); angular momentum and energy within 2 % |
-| World (`environment/tests/properties.rs`) | a seed gives the same ground every time; heights are finite and in a sane range, out to a million metres; no jumps anywhere, in particular where a coordinate changes sign; there is water exactly where the ground is below the sea; a point is in water exactly when it is under the sea over such a place; a tile holds the heights the world gives, bit for bit; its normals are unit vectors pointing up; the grid a tile borrows from its parent is the parent's own |
+| World (`environment/tests/properties.rs`) | a seed gives the same ground every time; heights are finite and in a sane range, out to a million metres; no jumps anywhere, in particular where a coordinate changes sign; there is water exactly where the ground is below the surface, calm or with waves; a point is in water exactly when it is under the surface over such a place; a tile holds the heights the world gives, bit for bit; its normals are unit vectors pointing up; the grid a tile borrows from its parent is the parent's own |
 
 Where a bound comes from a measurement and not from the law, the test says so beside it, with what
 was measured: 2 % for the box is a little over twice the largest drift in 4000 random boxes for

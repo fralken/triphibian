@@ -4,8 +4,9 @@ use glam::{DMat3, DQuat, DVec3};
 use serde::Deserialize;
 
 use crate::{
-    ConfigError, Drag, Foil, FoilControl, FoilSpec, GRAVITY, Gear, GroundSteeringConfig, HullPart,
-    LegConfig, Propeller, PropellerConfig, Section, TyreConfig, VehicleSpec, WheelConfig,
+    Buoyancy, BuoyancyConfig, ConfigError, Drag, Foil, FoilControl, FoilSpec, GRAVITY, Gear,
+    GroundSteeringConfig, HullPart, LegConfig, Propeller, PropellerConfig, Section, TyreConfig,
+    VehicleSpec, WheelConfig,
 };
 
 /// The aircraft shipped with the simulator, also used by the tests.
@@ -95,6 +96,9 @@ pub struct PlaneConfig {
     pub gear: Vec<LegConfig>,
     /// Wing, tailplane and fin.
     pub surfaces: Vec<SurfaceConfig>,
+    /// How the fuselage floats. Without it the aircraft sinks.
+    #[serde(default)]
+    pub buoyancy: Option<BuoyancyConfig>,
 }
 
 impl PlaneConfig {
@@ -111,6 +115,9 @@ impl PlaneConfig {
     }
 
     fn check(&self) -> Result<(), ConfigError> {
+        if let Some(buoyancy) = &self.buoyancy {
+            buoyancy.check()?;
+        }
         let positive = |values: &[f64]| values.iter().all(|v| v.is_finite() && *v > 0.0);
         let not_negative = |values: &[f64]| values.iter().all(|v| v.is_finite() && *v >= 0.0);
         let finite = |values: &[f64]| values.iter().all(|v| v.is_finite());
@@ -303,6 +310,10 @@ impl PlaneConfig {
         ];
         for strip in self.strips() {
             models.push(Box::new(Foil::new(strip)));
+        }
+        if let Some(buoyancy) = &self.buoyancy {
+            let half = DVec3::from_array(body.half_extents);
+            models.push(Box::new(Buoyancy::new(half, buoyancy)));
         }
         VehicleSpec {
             centre_of_mass,

@@ -173,6 +173,11 @@ impl Foil {
     /// factor of a thousand when the strip goes through.
     fn fluid(&self, step: &Step<'_>, centre: DVec3, tips: [DVec3; 2]) -> Fluid {
         let here = step.environment.fluid(centre, step.time);
+        // A strip clear of the highest water there is has nothing more to ask.
+        let highest = step.environment.highest_water();
+        if here.medium == Medium::Air && tips.iter().all(|tip| tip.y > highest) {
+            return here;
+        }
         let depth = |tip: DVec3| {
             step.environment
                 .water_level(tip.x, tip.z, step.time)

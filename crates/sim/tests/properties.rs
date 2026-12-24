@@ -103,6 +103,10 @@ impl Environment for Medium {
         None
     }
 
+    fn highest_water(&self) -> f64 {
+        f64::NEG_INFINITY
+    }
+
     fn fluid(&self, _point: DVec3, _time: f64) -> Fluid {
         // Dense or not, it is a fluid to be crossed in the air: there is no water level here.
         Fluid {
