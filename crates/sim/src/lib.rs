@@ -6,12 +6,12 @@
 #![warn(missing_docs)]
 
 mod body;
-mod buoyancy;
 mod car;
 mod config;
 mod controls;
 mod drag;
 mod drivetrain;
+mod floating;
 mod foil;
 mod gear;
 mod ground;
@@ -26,7 +26,6 @@ mod vehicle;
 mod wheel;
 
 pub use body::{Body, MountId, MountState};
-pub use buoyancy::{Buoyancy, BuoyancyConfig};
 pub use car::Car;
 pub use config::{
     AxleConfig, BodyConfig, BrakeConfig, CarConfig, ConfigError, SteeringConfig, TractionConfig,
@@ -34,6 +33,7 @@ pub use config::{
 pub use controls::Controls;
 pub use drag::Drag;
 pub use drivetrain::{Drivetrain, EngineConfig, EngineOutput, GearboxConfig};
+pub use floating::{BuoyancyConfig, Floating};
 pub use foil::{Foil, FoilControl, FoilSpec, Section};
 pub use gear::{Gear, GroundSteeringConfig, LegConfig};
 pub use ground::{Ground, GroundHit};

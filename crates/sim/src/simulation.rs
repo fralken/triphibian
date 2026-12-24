@@ -156,6 +156,8 @@ pub struct Simulation {
     /// Colliders have changed since ray queries were last brought up to date.
     stale_queries: bool,
     steps: u64,
+    /// Duration of a step: [`STEP`], except in tests that check what the step changes.
+    dt: f64,
 }
 
 impl Simulation {
@@ -173,12 +175,20 @@ impl Simulation {
             surfaces: HashMap::new(),
             stale_queries: false,
             steps: 0,
+            dt: STEP,
         }
     }
 
     /// Changes gravity, for experiments.
     pub fn set_gravity(&mut self, gravity: DVec3) {
         self.world.gravity = gravity;
+    }
+
+    /// Changes the duration of a step, before the first one.
+    #[cfg(test)]
+    pub(crate) fn set_step(&mut self, dt: f64) {
+        self.dt = dt;
+        self.world.integration_parameters.dt = dt;
     }
 
     /// Adds a vehicle.
@@ -304,7 +314,7 @@ impl Simulation {
             };
             for model in &mut vehicle.models {
                 model.apply(&mut Step {
-                    dt: STEP,
+                    dt: self.dt,
                     time,
                     controls: vehicle.controls,
                     environment: &*self.environment,
@@ -330,7 +340,7 @@ impl Simulation {
 
     /// Simulated time in seconds.
     pub fn time(&self) -> f64 {
-        self.steps as f64 * STEP
+        self.steps as f64 * self.dt
     }
 
     /// Motion of a vehicle.

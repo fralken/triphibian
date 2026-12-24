@@ -6,7 +6,7 @@ use crate::driving::{self, CarSample};
 use crate::flying::{self, PlaneSample};
 use triphibian_miniphysics::{Plane, RigidBody, World};
 use triphibian_sim::{
-    Buoyancy, BuoyancyConfig, CarConfig, DQuat, DVec3, ForceModel, GRAVITY, Obstacle, PlaneConfig,
+    BuoyancyConfig, CarConfig, DQuat, DVec3, Floating, ForceModel, GRAVITY, Obstacle, PlaneConfig,
     PlaneWorld, STEP, SeaWorld, Simulation, Surface, SurfaceKind, VehicleConfig, VehicleSpec,
     Waves,
 };
@@ -22,6 +22,9 @@ const FLOATING: BuoyancyConfig = BuoyancyConfig {
     share: 1.0,
     cells: [3, 2, 5],
     damping: 0.3,
+    deadrise: 0.0,
+    rake: 0.0,
+    skin: 0.004,
 };
 
 /// What happens in a run.
@@ -250,7 +253,7 @@ fn run_rapier(scenario: Scenario, steps: usize) -> Vec<Sample> {
     }
     let models: Vec<Box<dyn ForceModel>> = if scenario.is_water() {
         let half = scenario.half_extents();
-        vec![Box::new(Buoyancy::new(half, &FLOATING))]
+        vec![Box::new(Floating::new(half, &FLOATING))]
     } else {
         Vec::new()
     };

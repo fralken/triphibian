@@ -26,12 +26,25 @@ of the water moves up and down a beach. Under the surface the water has the velo
 motion, which fades with depth; there are no currents. `Environment::highest_water` is a height no
 water passes, so that whatever is above it never asks about the water.
 
-## Floating
+## The hull in the water
 
-The hull box is cut into cells (`crates/sim/src/buoyancy.rs`). Each cell pushes straight up with the
-weight of the water it displaces, at the middle of its wet part. This is exact for an upright box
-and smooth when it turns. A box rights itself or capsizes according to its shape and centre of
-mass, without any rule for that.
+The hull box is cut into cells (`crates/sim/src/floating.rs`), and the water acts on them in two
+ways.
+
+**Buoyancy.** Each cell pushes up with the weight of the water it displaces, at the middle of its
+wet part. This is exact for an upright box and smooth when it turns. A box rights itself or capsizes
+according to its shape and centre of mass, without any rule for that. On a wave the push tilts with
+the slope of the surface, sampled once per hull, so a hull slides down the face of a wave.
+
+**Faces.** Each face of a cell on the outside of the box, where it moves into the water, is pushed
+back along its normal with `1/2 rho A |v| v_n`, `A` its wet area and `v_n` the speed into the water.
+Every wet face also has skin friction `1/2 rho A Cf |v_t| v_t` along itself. Drag, planing, slamming,
+leeway and leaning into a turn all come from these two terms. A face moving away from the water
+feels only the friction: there is no suction.
+
+Forces that grow with the speed are unstable under explicit integration when they are stiff. The face
+forces of a hull are therefore scaled down, all together, whenever they could reverse a motion within
+one step. This matters for a very light hull arriving fast, hardly ever otherwise.
 
 A vehicle file has a table for it:
 
@@ -40,14 +53,17 @@ A vehicle file has a table for it:
 share = 0.35        # share of the box that keeps water out
 cells = [3, 2, 5]   # across, up, along
 damping = 0.3       # of the bobbing
+deadrise = 0.0      # degrees: bottom faces left and right of the middle tilt outwards (default 0)
+rake = 0.0          # degrees: front faces tilt downwards (default 0)
+skin = 0.004        # friction coefficient of the wet faces (default 0.004)
 ```
 
 - **Share.** A car is not a sealed box: as one, it would displace 4.6 t against its 1.2 t and float
   like a cork. The share does not change with time: nothing floods, and what floats stays afloat.
-- **Damping.** Each cell resists its own rise and fall relative to the water. The figure in the file
-  is a ratio for one sealed layer of cells; it takes no account of the share and counts every layer
-  that is wet, so the car, with two layers and a share of 0.35, is damped about critically and
-  hardly bobs.
+- **Damping.** Each cell resists its own rise and fall relative to the water. The ratio depends on
+  neither the number of cells nor the share: a hull sunk to half its height is damped at about half
+  the figure in the file, as a ratio of critical.
+- **Deadrise and rake** turn only the normals of the faces. The box, its areas and its volumes stay.
 - A vehicle without the table sinks.
 
 On a calm sea the car floats about 0.52 m deep out of 0.70 m, and the fuselage of the plane about
@@ -55,7 +71,6 @@ On a calm sea the car floats about 0.52 m deep out of 0.70 m, and the fuselage o
 
 ## Not modelled
 
-- No drag along the surface: a floating hull that is pushed keeps sliding.
-- No slamming, no added mass, no push down the slope of a wave, no wake.
+- No suction, no added mass, no wake.
 - Vehicles do not disturb the water.
-- Only the hull box floats: wings, wheels and tail displace nothing.
+- Only the hull box is in the water: wings, wheels and tail meet no drag and displace nothing.

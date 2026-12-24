@@ -4,7 +4,7 @@ use glam::{DMat3, DQuat, DVec3};
 use serde::Deserialize;
 
 use crate::{
-    Buoyancy, BuoyancyConfig, ConfigError, Drag, Foil, FoilControl, FoilSpec, GRAVITY, Gear,
+    BuoyancyConfig, ConfigError, Drag, Floating, Foil, FoilControl, FoilSpec, GRAVITY, Gear,
     GroundSteeringConfig, HullPart, LegConfig, Propeller, PropellerConfig, Section, TyreConfig,
     VehicleSpec, WheelConfig,
 };
@@ -313,7 +313,7 @@ impl PlaneConfig {
         }
         if let Some(buoyancy) = &self.buoyancy {
             let half = DVec3::from_array(body.half_extents);
-            models.push(Box::new(Buoyancy::new(half, buoyancy)));
+            models.push(Box::new(Floating::new(half, buoyancy)));
         }
         VehicleSpec {
             centre_of_mass,

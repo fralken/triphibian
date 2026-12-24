@@ -6,7 +6,7 @@ use glam::{DQuat, DVec3};
 use serde::Deserialize;
 
 use crate::{
-    Buoyancy, BuoyancyConfig, Car, Drag, EngineConfig, ForceModel, GRAVITY, GearboxConfig,
+    BuoyancyConfig, Car, Drag, EngineConfig, Floating, ForceModel, GRAVITY, GearboxConfig,
     SuspensionConfig, TyreConfig, VehicleSpec, WheelConfig,
 };
 
@@ -282,7 +282,7 @@ impl CarConfig {
             Box::new(Drag::new(body.drag_area, centre_of_mass)),
         ];
         if let Some(buoyancy) = &self.buoyancy {
-            models.push(Box::new(Buoyancy::new(half, buoyancy)));
+            models.push(Box::new(Floating::new(half, buoyancy)));
         }
         VehicleSpec {
             centre_of_mass,
