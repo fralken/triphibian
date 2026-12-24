@@ -193,7 +193,7 @@ fn disc() -> Mesh {
 
 /// A wave as the shader reads it: its phase at the drawing origin at `time`, worked out here in
 /// `f64` because `f32` world coordinates are too coarse far away.
-fn at_origin(wave: WaveComponent, origin: DVec3, time: f64) -> Vec4 {
+pub(crate) fn at_origin(wave: WaveComponent, origin: DVec3, time: f64) -> Vec4 {
     let angle =
         wave.x_number * origin.x + wave.z_number * origin.z - wave.frequency * time + wave.phase;
     Vec4::new(

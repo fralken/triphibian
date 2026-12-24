@@ -1,5 +1,6 @@
 //! The material of the ground: Bevy's standard one, extended with a vertex stage that slides each
-//! vertex towards the surface of the coarser tile that will replace its tile.
+//! vertex towards the surface of the coarser tile that will replace its tile, and with foam where
+//! the sea meets the ground.
 //!
 //! The mesh of a tile carries, besides the usual attributes, the height, normal and colour that
 //! the parent tile has at each vertex. The vertex shader mixes the two by how far the vertex is
@@ -13,7 +14,8 @@ use bevy::{
     pbr::{ExtendedMaterial, MaterialExtension, MaterialExtensionKey, MaterialExtensionPipeline},
     prelude::*,
     render::render_resource::{
-        AsBindGroup, RenderPipelineDescriptor, SpecializedMeshPipelineError, VertexFormat,
+        AsBindGroup, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError,
+        VertexFormat,
     },
     shader::{ShaderDefVal, ShaderRef},
 };
@@ -59,6 +61,15 @@ pub struct TerrainMorph {
     /// the eye above the ground (z).
     #[uniform(100)]
     pub morph: Vec4,
+    #[uniform(101)]
+    pub foam: Foam,
+}
+
+/// As `Foam` in `terrain.wesl`: what the foam on the shore goes by. All zero draws none.
+#[derive(ShaderType, Reflect, Debug, Clone, Copy, Default)]
+pub struct Foam {
+    pub waves: [Vec4; 6],
+    pub shore: Vec4,
 }
 
 impl TerrainMorph {
@@ -73,6 +84,7 @@ impl TerrainMorph {
         };
         Self {
             morph: Vec4::new(start, end, 0.0, 0.0),
+            foam: Foam::default(),
         }
     }
 
@@ -80,12 +92,17 @@ impl TerrainMorph {
     pub fn at_height(&self, height: f32) -> Self {
         Self {
             morph: self.morph.with_z(height),
+            ..*self
         }
     }
 }
 
 impl MaterialExtension for TerrainMorph {
     fn vertex_shader() -> ShaderRef {
+        ShaderRef::Path(shader_path().into())
+    }
+
+    fn fragment_shader() -> ShaderRef {
         ShaderRef::Path(shader_path().into())
     }
 

@@ -12,16 +12,19 @@ use bevy::{
     tasks::{AsyncComputeTaskPool, Task, block_on, poll_once},
 };
 use triphibian_sim::{
-    Airstrip, COARSE_CELLS, EndlessWorld, Environment, LEVELS, SEA_LEVEL, SurfaceKind, Tile,
-    TileKey, grid_triangles, select_tiles,
+    Airstrip, COARSE_CELLS, DVec3, EndlessWorld, Environment, LEVELS, SEA_LEVEL, SurfaceKind, Tile,
+    TileKey, grid_triangles, morph_band, select_tiles,
 };
 
 use crate::camera::CameraPlaced;
+use crate::physics::Physics;
 use crate::scene::{Origin, OriginMoved, Scene};
 use crate::terrain_material::{
-    MORPH_COLOUR, MORPH_HEIGHT, MORPH_NORMAL, TerrainMaterial, TerrainMaterialPlugin, TerrainMorph,
+    Foam, MORPH_COLOUR, MORPH_HEIGHT, MORPH_NORMAL, TerrainMaterial, TerrainMaterialPlugin,
+    TerrainMorph,
 };
 use crate::textures::{mipmapped, noise, speck};
+use crate::water::at_origin;
 
 /// Ground is drawn at least this far from the camera, in metres.
 pub const REACH: f64 = 3500.0;
@@ -31,6 +34,10 @@ const BUILDING: usize = 8;
 const PER_FRAME: usize = 2;
 /// Meshes kept for tiles that may be wanted again.
 const KEPT: usize = 400;
+/// Foam on the shore is not drawn farther than this from the eye, in metres (`FAR` in the shader).
+const FOAM_REACH: f64 = 400.0;
+/// The side of a cell of the noise of the foam, in metres (`CLOT` in the shader).
+const CLOT: f64 = 0.6;
 /// A tile that lies wholly this far under the sea, in metres, takes no shadows.
 const SUNK: f32 = 3.0;
 /// The height of the camera above the ground is followed to this many metres.
@@ -45,7 +52,7 @@ impl Plugin for TerrainPlugin {
         app.add_plugins(TerrainMaterialPlugin)
             .add_systems(Startup, build)
             // Where the camera is, after the origin may have moved.
-            .add_systems(Update, (stream, shift).after(CameraPlaced));
+            .add_systems(Update, (stream, shift, froth).after(CameraPlaced));
     }
 }
 
@@ -112,7 +119,7 @@ fn build(
 
 fn place(origin: &Origin, key: TileKey) -> Transform {
     let (west, north) = key.corner();
-    Transform::from_translation(origin.drawn(triphibian_sim::DVec3::new(west, 0.0, north)))
+    Transform::from_translation(origin.drawn(DVec3::new(west, 0.0, north)))
 }
 
 /// Keeps the drawn tiles up to date with where the camera is.
@@ -230,6 +237,45 @@ fn stream(
         spare.sort_unstable();
         for (_, key) in spare.into_iter().take(ground.built.len() - KEPT) {
             ground.built.remove(&key);
+        }
+    }
+}
+
+/// The levels of tile that can be seen from nearer than the foam reaches.
+fn frothy_levels() -> impl Iterator<Item = u8> {
+    (0..LEVELS).filter(|&level| level == 0 || morph_band(level - 1).1 < FOAM_REACH)
+}
+
+/// Brings the foam on the shore up to date with the waves. Only the materials of the near levels
+/// are written: the others keep drawing none.
+fn froth(
+    ground: Option<Res<Ground>>,
+    physics: Res<Physics>,
+    origin: Res<Origin>,
+    fixed: Res<Time<Fixed>>,
+    mut materials: ResMut<Assets<TerrainMaterial>>,
+) {
+    let Some(ground) = ground else {
+        return;
+    };
+    let time = physics.drawn_time(fixed.overstep_fraction());
+    let cell = |v: f64| (v / CLOT).rem_euclid(256.0) as f32;
+    let foam = Foam {
+        waves: ground
+            .world
+            .waves()
+            .components()
+            .map(|wave| at_origin(wave, origin.0, time)),
+        shore: Vec4::new(
+            origin.drawn(DVec3::new(0.0, SEA_LEVEL, 0.0)).y,
+            cell(origin.0.x),
+            cell(origin.0.z),
+            1.0,
+        ),
+    };
+    for level in frothy_levels() {
+        if let Some(mut material) = materials.get_mut(&ground.materials[usize::from(level)]) {
+            material.extension.foam = foam;
         }
     }
 }
@@ -504,6 +550,17 @@ fn sunk(mesh: &Mesh) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn foam_is_drawn_on_the_near_levels_only() {
+        let levels: Vec<u8> = frothy_levels().collect();
+        assert_eq!(levels.first(), Some(&0));
+        assert!(levels.len() < usize::from(LEVELS), "{levels:?}");
+        // A level left out is never seen from as near as the foam reaches.
+        for level in 1..LEVELS {
+            assert!(levels.contains(&level) || morph_band(level - 1).1 >= FOAM_REACH);
+        }
+    }
 
     #[test]
     fn only_a_tile_wholly_under_deep_water_is_sunk() {
