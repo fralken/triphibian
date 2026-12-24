@@ -173,7 +173,7 @@ ground, climb rate, throttle, engine speed, angle of attack and the load on the 
 of them are easy to misread. The **airspeed** is against the air, so with `--wind` it is not the
 speed over the ground, which is not shown. The **climb rate** is the vertical part of the velocity
 over the ground. The angle of attack reads 0 below 10 m/s, where the direction of the flow means
-nothing. A third line shows the wind when there is one, the seed and `PAUSED`; while the aircraft is in the water a line of its own says that `T` goes to dry land. `STALL` appears in red in
+nothing. A third line shows the wind when there is one, the seed and `PAUSED`. `STALL` appears in red in
 the bottom right corner, on the line of the instruments but at the other end and in their size, when
 the angle of attack of the wing, smoothed over 0.3 s, is within 3° of its stall angle. In level flight that is about 7 % above the stall speed (26.5 against 24.8 m/s in the test).
 The smoothing is there because a key pulls the stick right back in half a second: the angle swings

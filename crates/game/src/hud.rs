@@ -30,7 +30,7 @@ const CAR_HELP: &str = "\
 W / S    throttle / brake (press S again when stopped to reverse)
 A / D    steer
 Space    handbrake (with W: rev the engine)
-R        back to the start          T    back on the wheels
+R        back to the start          T    back on the wheels, on dry land
 F        force arrows               P    pause
 M        sound on/off               H    hide this help
 N        later in the day
@@ -47,7 +47,7 @@ Down     pull the nose up         Up      push it down
 Left / Right    roll
 A / D    rudder, and the nose wheel on the ground
 Space    wheel brakes
-R        back to the start          T    back on the wheels
+R        back to the start          T    back on the wheels, on dry land
 F        force arrows               P    pause
 M        sound on/off               H    hide this help
 N        later in the day
@@ -254,13 +254,6 @@ fn dashboard(
         Scene::Endless(world) => format!("   seed {}", world.seed()),
         Scene::Proving => String::new(),
     };
-    let wet =
-        !physics.telemetry().water.is_empty() && !matches!(physics.config, VehicleConfig::Boat(_));
-    let notice = if wet {
-        "\nIn the water: T for dry land"
-    } else {
-        ""
-    };
     if physics.is_plane() {
         let flight = physics.flight();
         let state = physics.state();
@@ -279,7 +272,7 @@ fn dashboard(
         text.0 = format!(
             "{:3.0} km/h   {:4.0} m ({:.0} above the ground)   {:+.1} m/s\n\
              throttle {:3.0}%   {rpm:4.0} rpm   angle {:+.0} deg   {:.1} g\n\
-             {wind}{}{paused}{notice}",
+             {wind}{}{paused}",
             flight.airspeed * 3.6,
             metres(state.position.y),
             metres(flight.above_ground),
@@ -318,8 +311,7 @@ fn dashboard(
         Scene::Endless(_) => format!("   altitude {:.0} m", metres(physics.state().position.y)),
         Scene::Proving => String::new(),
     };
-    text.0 =
-        format!("{speed:3.0} km/h   gear {gear}   {rpm:4.0} rpm{altitude}{place}{paused}{notice}");
+    text.0 = format!("{speed:3.0} km/h   gear {gear}   {rpm:4.0} rpm{altitude}{place}{paused}");
 }
 
 /// A height rounded for the instruments: a vehicle afloat sits a hair above or below zero, and
