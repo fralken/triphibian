@@ -1,8 +1,8 @@
-//! Either kind of vehicle, as read from a file.
+//! Any kind of vehicle, as read from a file.
 
 use glam::{DQuat, DVec3};
 
-use crate::{CarConfig, ConfigError, PlaneConfig, VehicleSpec};
+use crate::{BoatConfig, CarConfig, ConfigError, PlaneConfig, VehicleSpec};
 
 /// A vehicle described in a text file.
 #[derive(Clone, Debug)]
@@ -11,13 +11,18 @@ pub enum VehicleConfig {
     Car(CarConfig),
     /// With wings.
     Plane(PlaneConfig),
+    /// With an outboard engine.
+    Boat(BoatConfig),
 }
 
 impl VehicleConfig {
-    /// Reads and checks a vehicle file. A file with lifting surfaces is an aircraft.
+    /// Reads and checks a vehicle file. A file with an outboard engine is a boat; one with
+    /// lifting surfaces and no outboard is an aircraft.
     pub fn from_toml(text: &str) -> Result<Self, ConfigError> {
         let table: toml::Table = toml::from_str(text).map_err(ConfigError::Parse)?;
-        if table.contains_key("surfaces") {
+        if table.contains_key("outboard") {
+            BoatConfig::from_toml(text).map(Self::Boat)
+        } else if table.contains_key("surfaces") {
             PlaneConfig::from_toml(text).map(Self::Plane)
         } else {
             CarConfig::from_toml(text).map(Self::Car)
@@ -29,6 +34,7 @@ impl VehicleConfig {
         match self {
             Self::Car(car) => car.body.half_extents,
             Self::Plane(plane) => plane.body.half_extents,
+            Self::Boat(boat) => boat.body.half_extents,
         }
     }
 
@@ -37,23 +43,27 @@ impl VehicleConfig {
         match self {
             Self::Car(car) => car.footprint(),
             Self::Plane(plane) => plane.footprint(),
+            Self::Boat(boat) => boat.footprint(),
         }
     }
 
-    /// Height of the centre of the hull above level ground when the vehicle is at rest.
+    /// Height of the centre of the hull above level ground, or above calm water for a boat,
+    /// when the vehicle is at rest.
     pub fn ride_height(&self) -> f64 {
         match self {
             Self::Car(car) => car.ride_height(),
             Self::Plane(plane) => plane.ride_height(),
+            Self::Boat(boat) => boat.ride_height(),
         }
     }
 
-    /// The vehicle standing on `ground`, turned by `rotation`. It heads towards -z when
-    /// unturned.
+    /// The vehicle standing on `ground`, turned by `rotation`; a boat floats there, `ground`
+    /// being a point of the water surface. It heads towards -z when unturned.
     pub fn vehicle(&self, ground: DVec3, rotation: DQuat) -> VehicleSpec {
         match self {
             Self::Car(car) => car.vehicle(ground, rotation),
             Self::Plane(plane) => plane.vehicle(ground, rotation),
+            Self::Boat(boat) => boat.vehicle(ground, rotation),
         }
     }
 }

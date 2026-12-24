@@ -76,6 +76,65 @@ pub struct SurfaceConfig {
     pub effectiveness: f64,
 }
 
+impl SurfaceConfig {
+    /// Whether the size and the angles make physical sense.
+    pub(crate) fn is_sound(&self) -> bool {
+        let positive = [self.span, self.chord, self.aspect]
+            .iter()
+            .all(|v| v.is_finite() && *v > 0.0);
+        let finite = self
+            .position
+            .iter()
+            .chain([&self.dihedral, &self.incidence, &self.zero_lift])
+            .all(|v| v.is_finite());
+        let not_negative = [self.drag, self.effectiveness]
+            .iter()
+            .all(|v| v.is_finite() && *v >= 0.0);
+        positive && finite && not_negative && self.stall > self.zero_lift
+    }
+
+    /// The strips of `surfaces`, mirrored ones included, in hull coordinates. `travel` gives the
+    /// angle, in radians and with its sense, through which the part moved by a control turns for
+    /// a strip at a position.
+    pub(crate) fn strips(
+        surfaces: &[Self],
+        travel: impl Fn(FoilControl, DVec3) -> f64,
+    ) -> Vec<FoilSpec> {
+        let mut strips = Vec::new();
+        for surface in surfaces {
+            let sides: &[f64] = if surface.mirrored {
+                &[1.0, -1.0]
+            } else {
+                &[1.0]
+            };
+            for &mirror in sides {
+                let [x, y, z] = surface.position;
+                let position = DVec3::new(mirror * x, y, z);
+                let (sin, cos) = surface.dihedral.to_radians().sin_cos();
+                let normal = DVec3::new(-mirror * sin, cos, 0.0);
+                let control = surface
+                    .control
+                    .map(|control| (control, travel(control, position) * surface.effectiveness));
+                strips.push(FoilSpec {
+                    position,
+                    normal,
+                    span: surface.span,
+                    chord: surface.chord,
+                    incidence: surface.incidence.to_radians(),
+                    section: Section {
+                        zero_lift: surface.zero_lift.to_radians(),
+                        stall: surface.stall.to_radians(),
+                        drag: surface.drag,
+                        aspect: surface.aspect,
+                    },
+                    control,
+                });
+            }
+        }
+        strips
+    }
+}
+
 /// A complete aircraft.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -170,14 +229,11 @@ impl PlaneConfig {
             ),
             (
                 !self.surfaces.is_empty()
-                    && self.surfaces.iter().all(|s| {
-                        positive(&[s.span, s.chord, s.aspect])
-                            && finite(&s.position)
-                            && finite(&[s.dihedral, s.incidence, s.zero_lift])
-                            && s.stall > s.zero_lift
-                            && not_negative(&[s.drag, s.effectiveness])
-                    }),
-                "surfaces need a positive size and a stall above their angle of no lift",
+                    && self
+                        .surfaces
+                        .iter()
+                        .all(|s| s.is_sound() && s.control != Some(FoilControl::Helm)),
+                "surfaces need a positive size and a stall above their angle of no lift, and no helm",
             ),
             (
                 positive(&[
@@ -199,45 +255,18 @@ impl PlaneConfig {
 
     /// Every strip, mirrored ones included, in hull coordinates.
     pub fn strips(&self) -> Vec<FoilSpec> {
-        let mut strips = Vec::new();
-        for surface in &self.surfaces {
-            let sides: &[f64] = if surface.mirrored {
-                &[1.0, -1.0]
-            } else {
-                &[1.0]
+        SurfaceConfig::strips(&self.surfaces, |control, position| {
+            // The sense of the input: the ailerons move opposite ways, the elevator lifts the
+            // tail less to raise the nose.
+            let (travel, sense) = match control {
+                FoilControl::Aileron => (self.travel.aileron, -position.x.signum()),
+                FoilControl::Elevator => (self.travel.elevator, -1.0),
+                FoilControl::Rudder => (self.travel.rudder, 1.0),
+                // Refused by `check`: an aircraft has no helm.
+                FoilControl::Helm => (0.0, 0.0),
             };
-            for &mirror in sides {
-                let [x, y, z] = surface.position;
-                let position = DVec3::new(mirror * x, y, z);
-                let (sin, cos) = surface.dihedral.to_radians().sin_cos();
-                let normal = DVec3::new(-mirror * sin, cos, 0.0);
-                // The sense of the input: the ailerons move opposite ways, the elevator lifts
-                // the tail less to raise the nose.
-                let control = surface.control.map(|control| {
-                    let (travel, sense) = match control {
-                        FoilControl::Aileron => (self.travel.aileron, -position.x.signum()),
-                        FoilControl::Elevator => (self.travel.elevator, -1.0),
-                        FoilControl::Rudder => (self.travel.rudder, 1.0),
-                    };
-                    (control, sense * travel.to_radians() * surface.effectiveness)
-                });
-                strips.push(FoilSpec {
-                    position,
-                    normal,
-                    span: surface.span,
-                    chord: surface.chord,
-                    incidence: surface.incidence.to_radians(),
-                    section: Section {
-                        zero_lift: surface.zero_lift.to_radians(),
-                        stall: surface.stall.to_radians(),
-                        drag: surface.drag,
-                        aspect: surface.aspect,
-                    },
-                    control,
-                });
-            }
-        }
-        strips
+            sense * travel.to_radians()
+        })
     }
 
     /// Half the widest track and half the distance between the front and back wheels.

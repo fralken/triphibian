@@ -5,6 +5,7 @@
 //! [`Body`] traits. See `docs/physics.md`.
 #![warn(missing_docs)]
 
+mod boat;
 mod body;
 mod car;
 mod config;
@@ -16,6 +17,7 @@ mod foil;
 mod gear;
 mod ground;
 mod model;
+mod outboard;
 mod plane;
 mod propeller;
 mod simulation;
@@ -25,6 +27,7 @@ mod tyre;
 mod vehicle;
 mod wheel;
 
+pub use boat::BoatConfig;
 pub use body::{Body, MountId, MountState};
 pub use car::Car;
 pub use config::{
@@ -33,11 +36,12 @@ pub use config::{
 pub use controls::Controls;
 pub use drag::Drag;
 pub use drivetrain::{Drivetrain, EngineConfig, EngineOutput, GearboxConfig};
-pub use floating::{BuoyancyConfig, Floating};
+pub use floating::{BowConfig, BuoyancyConfig, Floating};
 pub use foil::{Foil, FoilControl, FoilSpec, Section};
 pub use gear::{Gear, GroundSteeringConfig, LegConfig};
 pub use ground::{Ground, GroundHit};
 pub use model::{ForceModel, Step};
+pub use outboard::{Outboard, OutboardConfig};
 pub use plane::{PlaneBodyConfig, PlaneConfig, SurfaceConfig, TravelConfig};
 pub use propeller::{Propeller, PropellerConfig};
 pub use simulation::{HullPart, Obstacle, Simulation, VehicleId, VehicleSpec, VehicleState};

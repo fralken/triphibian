@@ -39,8 +39,14 @@ impl PropellerConfig {
     /// Standing still it is the static thrust; fast, it tends to `efficiency · power / speed`.
     pub fn thrust(&self, throttle: f64, speed: f64) -> f64 {
         let useful = self.efficiency * self.power;
-        throttle * self.static_thrust / (1.0 + speed.max(0.0) * self.static_thrust / useful)
+        thrust_at(self.static_thrust, useful, throttle, speed)
     }
+}
+
+/// Thrust of a propeller giving `static_thrust` standing still and, fast, `useful` watts of push:
+/// at a throttle from 0 to 1 and `speed` m/s of the fluid coming from ahead.
+pub(crate) fn thrust_at(static_thrust: f64, useful: f64, throttle: f64, speed: f64) -> f64 {
+    throttle * static_thrust / (1.0 + speed.max(0.0) * static_thrust / useful)
 }
 
 /// An engine and propeller pushing along the nose.

@@ -25,6 +25,8 @@ pub fn tyre_width(vehicle: &VehicleConfig) -> f32 {
     match vehicle {
         VehicleConfig::Car(_) => 0.22,
         VehicleConfig::Plane(_) => 0.16,
+        // No wheels.
+        VehicleConfig::Boat(_) => 0.0,
     }
 }
 

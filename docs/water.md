@@ -54,8 +54,8 @@ share = 0.35        # share of the box that keeps water out
 cells = [3, 2, 5]   # across, up, along
 damping = 0.3       # of the bobbing
 deadrise = 0.0      # degrees: bottom faces left and right of the middle tilt outwards (default 0)
-rake = 0.0          # degrees: front faces tilt downwards (default 0)
 skin = 0.004        # friction coefficient of the wet faces (default 0.004)
+bow = { length = 2.0, width = 0.4 }  # the front 2 m narrow to 0.4 of the width (default: a box)
 ```
 
 - **Share.** A car is not a sealed box: as one, it would displace 4.6 t against its 1.2 t and float
@@ -63,7 +63,11 @@ skin = 0.004        # friction coefficient of the wet faces (default 0.004)
 - **Damping.** Each cell resists its own rise and fall relative to the water. The ratio depends on
   neither the number of cells nor the share: a hull sunk to half its height is damped at about half
   the figure in the file, as a ratio of critical.
-- **Deadrise and rake** turn only the normals of the faces. The box, its areas and its volumes stay.
+- **Deadrise** turns only the normals of the bottom faces. Areas and volumes stay.
+- **Bow.** The cells themselves narrow towards the front, so the sides of the bow face partly ahead
+  and part the water, and the bow displaces less. Its bottom stays level on purpose: faces at the bow
+  that look down, as those of a raked stem do, threw the boat off every wave at more than 20 g, and
+  it rolled over in turns. The shape used for collisions is still the box.
 - A vehicle without the table sinks.
 
 On a calm sea the car floats about 0.52 m deep out of 0.70 m, and the fuselage of the plane about

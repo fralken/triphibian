@@ -1,15 +1,16 @@
-//! A hull in the water. The hull box is cut into cells, and the water acts on them in two ways.
+//! A hull in the water. The hull box, narrowed towards the bow if the vehicle has one, is cut into
+//! cells, and the water acts on them in two ways.
 //!
 //! Each cell is pushed up by the weight of the water it displaces, tilted with the slope of the
 //! wave, so that a hull slides down the face of one. A linear damping of the up and down motion
 //! relative to the water stops the bobbing.
 //!
-//! Each face of a cell that lies on the outside of the box is pushed back when it moves into the
+//! Each face of a cell that lies on the outside of the hull is pushed back when it moves into the
 //! water, with `1/2 rho A |v| v_n` along its normal, and feels skin friction along itself. Drag,
 //! planing, slamming, leeway and leaning into a turn all come from this one law. A face moving away
 //! from the water feels only the friction: there is no suction.
 
-use glam::{DMat3, DVec3};
+use glam::{DMat3, DQuat, DVec3};
 use serde::Deserialize;
 
 use crate::{Body, ConfigError, ForceModel, GRAVITY, MountId, Step, WATER_DENSITY, WaterTelemetry};
@@ -42,13 +43,32 @@ pub struct BuoyancyConfig {
     /// like the two sides of a V bottom. It makes a boat lean into its turns. 0 to 80.
     #[serde(default)]
     pub deadrise: f64,
-    /// Angle, in degrees, by which the front faces tilt downwards, like a raked bow. It lifts the
-    /// bow over a wave. 0 to 80.
-    #[serde(default)]
-    pub rake: f64,
     /// Friction coefficient of the wet faces along themselves. 0 to 0.1.
     #[serde(default = "default_skin")]
     pub skin: f64,
+    /// A bow that parts the water. Without it the hull is a box.
+    #[serde(default)]
+    pub bow: Option<BowConfig>,
+}
+
+/// A hull that narrows towards the front, seen from above. Its bottom stays level: faces that look
+/// down at the bow would throw it into the air at every wave.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BowConfig {
+    /// Length of the part that narrows, in metres.
+    pub length: f64,
+    /// Width at the very front, as a share of the full width. Above 0, up to 1.
+    pub width: f64,
+}
+
+impl BowConfig {
+    /// Width of the hull at `z` in hull coordinates, as a share of the full width, for a hull of
+    /// this half length. The sides curve in gradually, without a corner where the bow begins.
+    pub fn breadth(&self, half_length: f64, z: f64) -> f64 {
+        let along = ((self.length - half_length - z) / self.length).clamp(0.0, 1.0);
+        1.0 - (1.0 - self.width) * along * along
+    }
 }
 
 impl BuoyancyConfig {
@@ -68,10 +88,14 @@ impl BuoyancyConfig {
         if !(0.0..=2.0).contains(&self.damping) {
             return Err(ConfigError::Invalid("the buoyancy damping is from 0 to 2"));
         }
-        let angle = 0.0..=80.0;
-        if !(angle.contains(&self.deadrise) && angle.contains(&self.rake)) {
+        if !(0.0..=80.0).contains(&self.deadrise) {
+            return Err(ConfigError::Invalid("the deadrise is from 0 to 80 degrees"));
+        }
+        if let Some(bow) = &self.bow
+            && !(bow.length.is_finite() && bow.length > 0.0 && bow.width > 0.0 && bow.width <= 1.0)
+        {
             return Err(ConfigError::Invalid(
-                "deadrise and rake are from 0 to 80 degrees",
+                "a bow needs a positive length and a width above 0, up to 1",
             ));
         }
         if !(0.0..=0.1).contains(&self.skin) {
@@ -81,14 +105,14 @@ impl BuoyancyConfig {
     }
 }
 
-/// A face of a cell on the outside of the hull box, in hull coordinates.
+/// A face of a cell on the outside of the hull, in hull coordinates.
 #[derive(Clone, Copy, Debug)]
 struct Face {
     /// From the centre of the cell to the centre of the face.
     offset: DVec3,
-    /// Half sizes: zero across the face.
-    half: DVec3,
-    /// Outward unit normal, tilted by the deadrise or the rake.
+    /// From the centre to the middle of two neighbouring edges.
+    halves: [DVec3; 2],
+    /// Outward unit normal, tilted by the deadrise.
     normal: DVec3,
     /// Area in m².
     area: f64,
@@ -96,19 +120,21 @@ struct Face {
 
 struct Cell {
     centre: DVec3,
+    /// From the centre to the middle of the right, upper and rear faces.
+    halves: [DVec3; 3],
     faces: Vec<Face>,
+    /// Weight of water, in newtons, that the whole cell displaces.
+    lift: f64,
+    /// Vertical damping of the whole cell, in N s/m.
+    damping: f64,
     mount: Option<MountId>,
 }
 
-/// A hull box in the water.
+/// A hull in the water.
 pub struct Floating {
     cells: Vec<Cell>,
-    /// Half sizes of one cell.
-    half: DVec3,
-    /// Weight of water, in newtons, that a whole cell displaces.
-    lift: f64,
-    /// Vertical damping of a whole cell, in N s/m.
-    damping: f64,
+    /// No point of a cell, or of a face of it, is further from the centre of the cell than this.
+    reach: f64,
     skin: f64,
     /// The centre of the box, where the slope of the water is sampled.
     middle: Option<MountId>,
@@ -117,41 +143,81 @@ pub struct Floating {
     loads: Vec<(usize, DVec3, DVec3)>,
 }
 
-/// The faces of the cell at `index` that are on the outside of a box of `count` cells.
-fn faces(index: [usize; 3], count: [usize; 3], half: DVec3, config: &BuoyancyConfig) -> Vec<Face> {
-    let [i, j, k] = index;
-    // Which side of the middle the cell is, 0 for a cell astride it.
-    let side = (2 * i + 1).cmp(&count[0]) as i8;
-    let (deadrise_sin, deadrise_cos) = config.deadrise.to_radians().sin_cos();
-    let bottom = if side == 0 {
-        DVec3::NEG_Y
-    } else {
-        DVec3::new(f64::from(side) * deadrise_sin, -deadrise_cos, 0.0)
-    };
-    let (rake_sin, rake_cos) = config.rake.to_radians().sin_cos();
-    let front = DVec3::new(0.0, -rake_sin, -rake_cos);
-    [
-        (i == 0, DVec3::NEG_X, DVec3::NEG_X),
-        (i + 1 == count[0], DVec3::X, DVec3::X),
-        (j == 0, DVec3::NEG_Y, bottom),
-        (j + 1 == count[1], DVec3::Y, DVec3::Y),
-        (k == 0, DVec3::NEG_Z, front),
-        (k + 1 == count[2], DVec3::Z, DVec3::Z),
-    ]
-    .into_iter()
-    .filter(|&(outside, ..)| outside)
-    .map(|(_, axis, normal)| {
-        let across = axis.abs();
-        let spread = half * (DVec3::ONE - across);
-        let area = 4.0 * DVec3::new(half.y * half.z, half.x * half.z, half.x * half.y).dot(across);
-        Face {
-            offset: axis * half,
-            half: spread,
-            normal,
-            area,
+/// Half the height that something with these half edges takes up in the world, `up` being the
+/// upward axis of the world in hull coordinates.
+fn half_height(halves: &[DVec3], up: DVec3) -> f64 {
+    halves.iter().map(|half| half.dot(up).abs()).sum()
+}
+
+/// The cell at `index` of a hull cut into `config.cells`.
+fn cell(index: [usize; 3], half_extents: DVec3, config: &BuoyancyConfig) -> Cell {
+    let count = config.cells;
+    let size = DVec3::from_array(count.map(|n| n as f64));
+    // The eight corners, with the box narrowed towards the bow.
+    let corner = |at: [usize; 3]| {
+        let step = DVec3::from_array([0, 1, 2].map(|axis| (index[axis] + at[axis]) as f64));
+        let mut point = half_extents * (2.0 * step / size - 1.0);
+        if let Some(bow) = &config.bow {
+            point.x *= bow.breadth(half_extents.z, point.z);
         }
-    })
-    .collect()
+        point
+    };
+    // The corners of the face on one side of an axis, in order around it.
+    let quad = |axis: usize, side: usize| {
+        [[0, 0], [1, 0], [1, 1], [0, 1]].map(|[a, b]| {
+            let mut at = [side; 3];
+            at[(axis + 1) % 3] = a;
+            at[(axis + 2) % 3] = b;
+            corner(at)
+        })
+    };
+    let middle = |axis, side| quad(axis, side).into_iter().sum::<DVec3>() / 4.0;
+    let centre = (middle(0, 0) + middle(0, 1)) / 2.0;
+    let halves = [0, 1, 2].map(|axis| (middle(axis, 1) - middle(axis, 0)) / 2.0);
+
+    // Which side of the middle the cell is, 0 for a cell astride it.
+    let side_of_keel = f64::from((2 * index[0] + 1).cmp(&count[0]) as i8);
+    let deadrise = DQuat::from_rotation_z(side_of_keel * config.deadrise.to_radians());
+    let mut faces = Vec::new();
+    for axis in 0..3 {
+        for side in 0..2 {
+            let outside = index[axis] + side == side * count[axis];
+            if !outside {
+                continue;
+            }
+            let [p, q, r, s] = quad(axis, side);
+            let halves = [(q + r - p - s) / 4.0, (r + s - p - q) / 4.0];
+            let spread = 4.0 * halves[0].cross(halves[1]);
+            // The corners go round the axis, so the face looks along it; the first side looks back.
+            let mut normal = spread.normalize() * if side == 0 { -1.0 } else { 1.0 };
+            if axis == 1 && side == 0 {
+                normal = deadrise * normal;
+            }
+            faces.push(Face {
+                offset: middle(axis, side) - centre,
+                halves,
+                normal,
+                area: spread.length(),
+            });
+        }
+    }
+
+    let volume = 8.0 * halves[0].cross(halves[1]).dot(halves[2]);
+    let plan = 4.0 * halves[2].cross(halves[0]).y;
+    Cell {
+        centre,
+        halves,
+        faces,
+        lift: WATER_DENSITY * GRAVITY * volume * config.share,
+        damping: 2.0
+            * config.damping
+            * WATER_DENSITY
+            * plan
+            * (GRAVITY * half_extents.y).sqrt()
+            * config.share
+            / count[1] as f64,
+        mount: None,
+    }
 }
 
 /// The share of something under water, when the water is `depth` above its middle and it reaches
@@ -177,37 +243,24 @@ fn upthrust(step: &Step<'_>, middle: DVec3) -> DVec3 {
 }
 
 impl Floating {
-    /// A box of `half_extents` centred on the hull.
+    /// A hull that fits a box of `half_extents` centred on it.
     pub fn new(half_extents: DVec3, config: &BuoyancyConfig) -> Self {
-        let count = config.cells;
-        let [across, up, along] = count;
-        let half = half_extents / DVec3::new(across as f64, up as f64, along as f64);
+        let [across, up, along] = config.cells;
         let mut cells = Vec::with_capacity(across * up * along);
         for i in 0..across {
             for j in 0..up {
                 for k in 0..along {
-                    let index = DVec3::new(i as f64, j as f64, k as f64);
-                    cells.push(Cell {
-                        centre: half * (2.0 * index + DVec3::ONE) - half_extents,
-                        faces: faces([i, j, k], count, half, config),
-                        mount: None,
-                    });
+                    cells.push(cell([i, j, k], half_extents, config));
                 }
             }
         }
-        let volume = 8.0 * half.x * half.y * half.z;
-        let plan = 4.0 * half.x * half.z;
+        let reach = cells
+            .iter()
+            .map(|cell| cell.halves.iter().map(|half| half.length()).sum())
+            .fold(0.0, f64::max);
         Self {
             cells,
-            half,
-            lift: WATER_DENSITY * GRAVITY * volume * config.share,
-            damping: 2.0
-                * config.damping
-                * WATER_DENSITY
-                * plan
-                * (GRAVITY * half_extents.y).sqrt()
-                * config.share
-                / up as f64,
+            reach: reach + MIN_FACE_HALF,
             skin: config.skin,
             middle: None,
             loads: Vec::new(),
@@ -225,8 +278,6 @@ impl ForceModel for Floating {
 
     fn apply(&mut self, step: &mut Step<'_>) {
         let highest = step.environment.highest_water();
-        // No point of a cell, or of a face of it, is further from its centre than this.
-        let reach = self.half.length() + MIN_FACE_HALF;
         let Some(middle) = self.middle else { return };
         let mut up = None;
         // An upper bound of how much of the velocity the face forces would take away in one step.
@@ -236,16 +287,15 @@ impl ForceModel for Floating {
             let Some(mount) = cell.mount else { continue };
             let state = step.body.mount(mount);
             let at = state.position;
-            if at.y - reach > highest {
+            if at.y - self.reach > highest {
                 continue;
             }
             let Some(level) = step.environment.water_level(at.x, at.z, step.time) else {
                 continue;
             };
             // Half the height the turned cell takes up in the world.
-            let turn = DMat3::from_quat(state.rotation);
-            let rise = turn.row(1).abs();
-            let h = rise.dot(self.half);
+            let up_axis = DMat3::from_quat(state.rotation).row(1);
+            let h = half_height(&cell.halves, up_axis);
             if level - at.y + h + MIN_FACE_HALF <= 0.0 {
                 continue;
             }
@@ -263,13 +313,13 @@ impl ForceModel for Floating {
                     upthrust(step, middle)
                 });
                 let rising = step.body.velocity_at(point).y - flow.y;
-                force = wet * (self.lift * up - DVec3::Y * (self.damping * rising));
+                force = wet * (cell.lift * up - DVec3::Y * (cell.damping * rising));
                 step.body.apply_force_at(point, force);
             }
             let before = self.loads.len();
             for face in &cell.faces {
                 let centre = at + state.rotation * face.offset;
-                let h = rise.dot(face.half).max(MIN_FACE_HALF);
+                let h = half_height(&face.halves, up_axis).max(MIN_FACE_HALF);
                 let wet = wet_share(level - centre.y, h);
                 if wet == 0.0 {
                     continue;
@@ -325,8 +375,11 @@ mod tests {
         cells: [3, 2, 5],
         damping: 0.3,
         deadrise: 15.0,
-        rake: 60.0,
         skin: 0.004,
+        bow: Some(BowConfig {
+            length: 1.5,
+            width: 0.4,
+        }),
     };
 
     /// Where a box of 900 kg thrown onto the water at 15 m/s is after three seconds.
@@ -360,6 +413,41 @@ mod tests {
     }
 
     #[test]
+    fn the_faces_close_the_hull() {
+        let half = DVec3::new(0.9, 0.35, 2.0);
+        let flat = BuoyancyConfig {
+            deadrise: 0.0,
+            ..CONFIG
+        };
+        let hull = Floating::new(half, &flat);
+        let faces = || {
+            hull.cells
+                .iter()
+                .flat_map(|cell| cell.faces.iter().map(move |face| (cell, face)))
+        };
+        // The same pressure all over a closed surface pushes it nowhere.
+        let sum: DVec3 = faces().map(|(_, face)| face.normal * face.area).sum();
+        assert!(sum.length() < 1e-9, "{sum}");
+        // All look outwards, and those of the bow partly ahead.
+        for (cell, face) in faces() {
+            assert!(face.normal.dot(face.offset) > 0.0, "{face:?}");
+            let on_a_side = face.normal.x.abs() > 0.5;
+            if on_a_side && cell.centre.z < -1.0 {
+                assert!(face.normal.z < -0.1, "{face:?}");
+            }
+        }
+        // Volume lost: the mean of `(1 - width) t²` over the bow, a third of `1 - width`.
+        let lost = 0.6 * 1.5 / 3.0 / 4.0;
+        let lift: f64 = hull.cells.iter().map(|cell| cell.lift).sum();
+        let whole = WATER_DENSITY * GRAVITY * 8.0 * half.x * half.y * half.z * CONFIG.share;
+        assert!(
+            (lift / whole - (1.0 - lost)).abs() < 0.03,
+            "{}",
+            lift / whole
+        );
+    }
+
+    #[test]
     fn values_without_physical_sense_are_refused() {
         assert!(CONFIG.check().is_ok());
         for bad in [
@@ -368,7 +456,10 @@ mod tests {
                 ..CONFIG
             },
             BuoyancyConfig {
-                rake: -1.0,
+                bow: Some(BowConfig {
+                    length: 1.0,
+                    width: 0.0,
+                }),
                 ..CONFIG
             },
             BuoyancyConfig {

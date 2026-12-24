@@ -10,8 +10,8 @@ const CONFIG: BuoyancyConfig = BuoyancyConfig {
     cells: [3, 2, 5],
     damping: 0.3,
     deadrise: 0.0,
-    rake: 0.0,
     skin: 0.004,
+    bow: None,
 };
 
 /// Half sizes of a flat box, 1.8 m wide, 0.7 m high and 4 m long, of 1000 kg.

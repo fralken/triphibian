@@ -23,8 +23,8 @@ const FLOATING: BuoyancyConfig = BuoyancyConfig {
     cells: [3, 2, 5],
     damping: 0.3,
     deadrise: 0.0,
-    rake: 0.0,
     skin: 0.004,
+    bow: None,
 };
 
 /// What happens in a run.
@@ -197,6 +197,8 @@ pub fn run(
     let fits = match vehicle {
         Some(VehicleConfig::Car(_)) => scenario.is_car(),
         Some(VehicleConfig::Plane(_)) => scenario.is_plane(),
+        // No scenario takes a boat from a file yet.
+        Some(VehicleConfig::Boat(_)) => false,
         None => true,
     };
     if !fits {

@@ -145,7 +145,7 @@ impl Physics {
         let pose = pose(&sim.state(id));
         let strips = match &config {
             VehicleConfig::Plane(plane) => plane.strips(),
-            VehicleConfig::Car(_) => Vec::new(),
+            VehicleConfig::Car(_) | VehicleConfig::Boat(_) => Vec::new(),
         };
         let mut physics = Self {
             sim,
@@ -218,6 +218,7 @@ impl Physics {
         let mass = match &self.config {
             VehicleConfig::Plane(plane) => plane.body.mass,
             VehicleConfig::Car(car) => car.body.mass,
+            VehicleConfig::Boat(boat) => boat.body.mass,
         };
         Flight {
             airspeed,

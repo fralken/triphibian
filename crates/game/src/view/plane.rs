@@ -276,6 +276,8 @@ fn surfaces(
                 FoilControl::Aileron => config.travel.aileron,
                 FoilControl::Elevator => config.travel.elevator,
                 FoilControl::Rudder => config.travel.rudder,
+                // An aircraft file with a helm is refused.
+                FoilControl::Helm => 0.0,
             };
             let hinge = commands
                 .spawn((

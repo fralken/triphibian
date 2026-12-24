@@ -1,0 +1,57 @@
+# A small open motorboat with an outboard engine. SI units; angles in degrees. Coordinates:
+# x right, y up, z towards the stern.
+
+[body]
+mass = 900.0
+half_extents = [0.95, 0.45, 2.5]
+# Low, and aft as the engine and the fuel are. Higher or further aft, waves on the beam can roll
+# the boat over at full helm.
+centre_of_mass = [0.0, -0.25, 0.7]
+drag_area = 0.8
+friction = 0.4
+
+# How the hull floats and meets the water. See docs/water.md.
+[buoyancy]
+share = 0.5
+cells = [4, 2, 6]
+damping = 0.3
+# A V bottom.
+deadrise = 15.0
+skin = 0.0025
+# The front 2 m narrow to 0.4 of the width.
+bow = { length = 2.0, width = 0.4 }
+
+[outboard]
+power = 150000.0
+static_thrust = 6000.0
+efficiency = 0.6
+idle_rpm = 800.0
+max_rpm = 5500.0
+position = [0.0, -0.65, 2.5]
+max_angle = 35.0
+
+# Leg of the engine, which turns with it.
+[[surfaces]]
+position = [0.0, -0.6, 2.5]
+span = 0.4
+chord = 0.25
+dihedral = 90.0
+incidence = 0.0
+zero_lift = 0.0
+stall = 20.0
+drag = 0.02
+aspect = 2.0
+control = "helm"
+effectiveness = 1.0
+
+# Skeg, the fin under the hull that keeps the boat on its course.
+[[surfaces]]
+position = [0.0, -0.5, 1.0]
+span = 0.2
+chord = 1.2
+dihedral = 90.0
+incidence = 0.0
+zero_lift = 0.0
+stall = 20.0
+drag = 0.02
+aspect = 0.5

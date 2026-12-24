@@ -21,6 +21,8 @@ pub enum FoilControl {
     Elevator,
     /// Yaws.
     Rudder,
+    /// Turns a boat: moved by the steering.
+    Helm,
 }
 
 impl FoilControl {
@@ -30,6 +32,7 @@ impl FoilControl {
             Self::Aileron => controls.roll,
             Self::Elevator => controls.pitch,
             Self::Rudder => controls.yaw,
+            Self::Helm => controls.steering,
         }
     }
 }
