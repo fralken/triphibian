@@ -36,11 +36,13 @@ modules and data; it does not change the force models that exist.**
 | M5 | Airplane, terrain detail, cloud shadows | done | [airplane.md](airplane.md), [graphics-notes.md](graphics-notes.md) |
 | M7 | Consolidation | done | [testing.md](testing.md) |
 | M8 | Water and boat | done | [water.md](water.md), [boat.md](boat.md) |
-| **M6** | **Bodywork that deforms** | **next, planned below** | |
+| **M10** | **Vehicles and worlds from files** | **next, planned below** | |
+| M6 | Bodywork that deforms | after M10, planned below | |
 | M9 | Extensions | to be chosen | [below](#m9-extensions-to-choose-from) |
 
 M6 was put off until after M8: water needed only the three interfaces, and the reference results of M7 are
-what M6 is checked against. The numbers were kept.
+what M6 is checked against. M10 comes before M6 because M6 bends the parts that are drawn: once those are
+data, that is written once for every vehicle. The numbers were kept.
 
 ### What each one gave
 
@@ -58,6 +60,196 @@ what M6 is checked against. The numbers were kept.
 - **M8.** Waves as a function of place and time, hulls that float in cells, forces on the faces of a hull, an
   outboard engine, vehicles that stay in the water until `T` takes them to land; the sea as drawn, wake,
   spray, foam, sound; clouds lit by the sun.
+
+## M10. Vehicles and worlds from files
+
+### Context
+
+The physics of a vehicle is already data (`assets/vehicles/*.toml`), but how it is drawn is Rust: shapes, sizes and colours
+are constants in `crates/game/src/view/{car,plane,boat}.rs`, and camera distances, engine pitch and wake width are one
+constant per kind. A new car file therefore drives differently and looks the same. The world has no file at all: the
+generator's numbers are constants in `crates/environment/src/endless.rs`, colours are in `terrain.rs` and `water.rs`,
+the proving ground is code in `proving.rs`. The three vehicle files are also compiled in with `include_str!`, so editing
+them does nothing to a game already built unless their path is given.
+
+**Outcome.** A new vehicle or world is made by writing text files, without touching or rebuilding the code. With the shipped
+files, everything drives, looks and is generated exactly as before.
+
+**Feasible, because** the drawing already uses few shapes (`view/shape.rs`: loft, skin, wing, frustum), motion is
+already separate from shape, and the generator is a pure function of numbers. The real work is the drawing of the vehicles.
+
+**Stays in code:** laws of force, the basic shapes, what moves and how, the three kinds (car, plane, boat) with their controls
+and instruments, the algorithm of the generator, the colours of the sky.
+
+### Decisions of M10
+
+| Topic | Decision | Why |
+|---|---|---|
+| Two files each | `X.toml` is what the physics sees, `X.look.toml` beside it is what is drawn; for vehicles and worlds alike | `sim` and `environment` must not learn about drawing; existing paths stay |
+| No look file | the look of the shipped vehicle of the same kind (or of the `endless` world), with an `info!` line | today's car files keep working |
+| Size of the look | metres, hull coordinates; the look states `drawn_for = [half extents]`. If the physics file has others, fixed parts are scaled by the ratio on each axis | drawing follows the physics; with equal values the ratio is exactly 1 |
+| Parts from the physics | wheels, struts, wings and tail, propeller and engine position, plan of the bow: read from the physics file, never repeated in the look, never scaled | one source of truth |
+| Names | `--vehicle` and `--world` take a name or a path. A name is `<assets>/vehicles/<name>.toml` or `<assets>/worlds/<name>.toml` on disk, else the copy built in, else an error that lists the names. New option `--assets`, default `assets` | editing a shipped file works at once; the binary also runs alone |
+| Defaults | vehicle physics: none, as today. Looks: optional tables. Worlds: **every key optional**, the default being today's number | a world file lists only what differs |
+| Wrong files | unknown keys refused, values checked, message with file, part number and key; never a panic | they are written by hand |
+| Same world | default config gives the same bits; `GENERATOR_VERSION` stays 1. A world is now seed + file + version | pinned tests |
+| Sea level | stays 0; more or less sea is `land.share_bias` and the heights of the land | `SEA_LEVEL` is used by physics, drawing and shore search |
+| Size of runways | stays in code; the file only says how common they are | markings, start and shoulders depend on it |
+| Not included | glTF, vehicles composed freely, reloading while playing, sky colours, obstacles on the generated world | not asked for, or for later |
+
+### The files
+
+**`car.look.toml`**
+
+```toml
+drawn_for = [0.85, 0.35, 1.9]
+
+[paints.body]
+colour = [0.75, 0.08, 0.06]      # sRGB
+roughness = 0.3
+metallic = 0.3
+
+[paints.brake_light]
+colour = [0.25, 0.02, 0.02]
+roughness = 0.3
+glow = [8.0, 0.1, 0.05]          # linear light
+lit = "braking"                  # or "always", "reversing"
+
+[[parts]]
+shape = "frustum"
+paint = "glass"
+bottom = [1.7, 1.7]
+top = [1.5, 1.16]
+height = 0.17
+shift = 0.05
+at = [0.0, 0.215, 0.35]
+
+[[parts]]
+shape = "box"
+paint = "brake_light"
+size = [0.32, 0.1, 0.03]
+at = [0.6, 0.0, 1.91]
+mirrored = true                  # the same again at -x
+
+[wheels]
+width = 0.22
+tyre = "rubber"
+cap = "alloy"
+spokes = "dark"
+
+[camera]
+behind = 7.5
+above = 2.8
+follow_slope = true
+
+[sound]
+pitch = 1.0
+
+[wake]
+width = 0.7                      # share of the hull
+```
+
+| Shape | Keys | Built with |
+|---|---|---|
+| `box` | `size` | `Cuboid` |
+| `frustum` | `bottom`, `top`, `height`, `shift` | `shape::frustum` |
+| `loft` | `sections = [[z, half_width, half_height, y], ...]`, `roundness`, `sides` | `shape::loft` |
+| `slab` | `from`, `to`, `low`, `high`, `across = "whole" / "sides" / "inside"`, `wall` | `slab` of `boat.rs`; follows the bow |
+| `keel` | `floor`, `rise` | bottom of `boat.rs`; follows the bow |
+| `blades` | `count`, `radius`, `hub`, `chord`, `pitch`, `thickness`, `camber` | `shape::wing`, as `propeller` of `plane.rs` |
+| `cone` | `radius`, `length` | the spinner; points forwards |
+
+Every part may have `mount`: `"hull"` (default), `"engine"` (origin at the engine; on a boat x and z of the outboard at height 0, and it
+turns with the helm) or `"propeller"` (origin at the hub, spins). On a plane the blur disc takes the radius of the `blades`.
+Optional tables: `[surfaces]` (`paint`, `moving`, `hinged`, `wing_thickness`, `tail_thickness`, `tip_lights = [left, right]`) draws the strips
+of the physics file; without it they are not drawn, as on the boat. `[struts]` (`paint`, `size`, `inset`, `rise`).
+
+**World files.** `kind = "generated"` or `"flat"`.
+
+| Table (generated) | Keys, with today's number |
+|---|---|
+| `land` | `size` 5000, `share_bias` 0.08, `warp` 700, `warp_size` 1800, `shore` 2, `plains` 60, `sea_slope` 150, `sea_depth` 40 |
+| `mountains` | `height` 320, `size` 1100, `region` 3000, `from` 0.0, `to` 0.3 (region noise where they begin and are full) |
+| `hills` | `height` 18, `size` 260, `least` 0.25, `region` 1400 |
+| `bumps` | `height` 0.12, `size` 9, `pebble_height` 0.03, `pebble_size` 2.3 |
+| `airstrips` | `one_in` 3 (0: only home) |
+| `ground` | `sand_below` 1.2, `rock_slope` 0.65, `gravel_slope` 0.45, `snow_above` 190, `snow_edge` 25, `dry_below` -0.17, `gravel_over` 0.36 |
+| `friction` | one number per `SurfaceKind` |
+| `conditions` | `wind` 0, `waves` 0.3; the options `--wind` and `--waves` win |
+
+A flat world has `base`, `[[patches]]` (`surface`, `x = [from, to]`, `z = [from, to]`; the first that holds a point wins), `start`,
+`friction`, and `[[obstacles]]` (`name`, `kind = "box"` or `"ramp"`, sizes, `at`, `heading`, `surface`, optional `friction`, `count` and `step` for rows).
+The look of a world has `hour` (option `--time` wins), `[ground]` with two colours per material and two for the sea bed, `[sea]` (`colour`, `opacity`, `deep`,
+`clear`, `fade`), `[obstacles]` with a colour for each `name`.
+
+### Steps of M10
+
+**Progress:** steps 0 to 3 are built. Next: step 4.
+
+`scripts/check.sh` passes at the end of each. **No reference file of the lab and no pinned value may change.** Commits, when asked for:
+after 0, 2, 4, 6 and 7. Before step 1, build the release game and keep the binary in the scratchpad: it is the "before" of every comparison.
+
+0. **Plan.** Put this milestone in `docs/plan.md` (row "M10", state next; M6 after it), and correct M6: step 4 puts `Bends` on every part
+   with `mount = "hull"`, whatever the vehicle; its decision record becomes 0016.
+
+1. **Reading a look.** New `crates/game/src/look.rs`; add `serde` and `toml` to `crates/game/Cargo.toml` from the workspace.
+   - `Look { drawn_for, paints, parts, wheels, struts, surfaces, camera, sound, wake }`, `Part { paint, at, mount, mirrored, shape }`, `Look::from_toml`,
+     `Look::standard(kind)` from `include_str!`, `LookError`.
+   - `serde(flatten)` does not work with `deny_unknown_fields`: read a part with `#[serde(try_from = "toml::Table")]`, take out the common
+     keys, and give the rest to `#[serde(tag = "shape", deny_unknown_fields)] enum Shape`.
+   - Checks: paints exist; sizes positive and finite; at least two sections, z increasing; 3 to 64 sides; `slab` and `keel` only with a boat.
+   - Write the three look files with the numbers now in the code.
+
+   Tests: the three files are valid; each kind of mistake is refused with a message that names the part and the key.
+
+2. **Drawing from the look.** `view/parts.rs` turns a `Look` and a `VehicleConfig` into entities; `Look` is a resource given to `ViewPlugin`.
+   - `slab` and `keel` move to `shape.rs`; `surfaces`, `with_middles`, `Flap` to `view/surfaces.rs`; struts to `view/gear.rs`; blades, disc and
+     both spinning rules to `view/propeller.rs`; lights to `view/lights.rs`, switched through `lit`. `car.rs`, `plane.rs`, `boat.rs` go away.
+   - `water.rs::dry_hull` takes `RISE` from the `keel` part. `tyre_width` becomes `look.wheels.width` (used by `effects/skid.rs` too).
+   - `camera.rs`, `audio.rs`, `effects/wake.rs` read their numbers from the look. Which follow system runs, HUD and controls still go by kind.
+   - Scaling by `half_extents / drawn_for` on the vertices and `at`, followed by flat normals; skipped when the ratio is 1.
+
+   Tests: **while both exist**, one that compares the triangles of old and new parts of each vehicle within 1e-4 m, removed with the old code; the tests of
+   `view/*.rs` carried over (inside the hull box, roof at its top, cabin closed, floor above water, propeller, helm); a hull twice as long gives parts twice as long.
+   Screenshots old and new of the three vehicles, side and three quarters, by day and with lights on.
+
+3. **Finding files.** `crates/game/src/library.rs`: name or path to `(physics, look)`, by the rule above; `--assets`; `main.rs` uses it.
+   Tests: disk before built in, path, missing look, unknown name listing the known ones.
+   Proof: `assets/vehicles/van.toml` and `van.look.toml`, a tall van made only of files. A `sim` test: at rest it stands level, and it drives 5 s without turning over.
+   **Stop and show the user** the van and the three vehicles.
+
+4. **The generator from numbers.** `crates/environment/src/config.rs`: `WorldConfig` with `Default`, `from_toml`, checks; add `serde` and `toml` to the crate.
+   - `EndlessWorld::from_config(seed, &WorldConfig)`; `new(seed)` is that with the default. `conditions` are applied by the game through `with_wind` and
+     `with_waves`, so `new` stays calm. Replace constants one for one and **keep the order of every operation**, or bits change.
+   - `find_home`: if no place is dry and flat, relax (`continent > 0.03`, then any land) before falling back to the origin.
+   - `assets/worlds/endless.toml` lists every key with its default and a comment. `examples/map.rs` takes a world file as a fourth argument.
+   - Checks: sizes positive; heights not negative; `mountains.height / size <= 0.6`, `hills.height / size <= 0.15`, bumps `<= 0.03`; friction 0.05 to 1.5.
+
+   Tests: pinned values unchanged; `endless.toml` equals `WorldConfig::default()`; property test over random accepted configs: finite, no steps, dry level home.
+   Benchmarks within budget (height 4 µs, fine tile 70 ms). If the slope limits let steps through, tighten them and write down the new ones.
+
+5. **The colours of a world.** `crates/game/src/world_look.rs`; `terrain.rs::colour` and `under_water` take a palette passed to `tile_mesh` (copied into the task);
+   `water.rs::sea_material` takes colour and opacity; the hour goes to `SkyPlugin`. `--wind`, `--waves`, `--time` become optional.
+   Tests: the shipped look gives today's colours to the bit.
+   Proof: `archipelago`, `desert`, `alps`, each a short file with its look. Tune with `examples/map.rs`, then screenshots from the ground and from 400 m.
+   A boat in a world where `open_water` finds nothing is refused with a clear message, as on the proving ground today.
+   **Stop and show the user**: these are matters of taste.
+
+6. **The proving ground from a file.** `FlatConfig` and `FlatWorld: Environment` in `environment`; `Obstacle::from` a description in `sim`, reusing `Obstacle::ramp` and `turned`;
+   `Scene::Proving` becomes `Scene::Flat(Arc<..>)`; `proving.rs` only draws. Patches must lie inside the textured square (512 m, centre z = -80).
+   Tests: against the old `TestGround` and `obstacles()` while both exist: same surface at the middle of every texel, same obstacles within 1e-12. Proof: a second course, `slalom`.
+
+7. **Documents.** New `docs/assets.md`: how to make a vehicle and a world, every key, one worked example of each. Decision `0015` (two files, shapes in text rather than glTF, scaling).
+   Update `architecture.md`, `world.md`, `car.md`, `airplane.md`, `boat.md`, `testing.md`, README (`--assets`, names), `CLAUDE.md` if it names moved files, and `docs/plan.md`: M10 to one line, M6 next.
+
+**Stop and go back to planning** if a pinned value or a reference moves, or if a shipped vehicle cannot be described without a shape made for it alone.
+
+### Verification of M10
+
+- `sh scripts/check.sh`; `git diff --stat -- crates/lab/reference` empty; `cargo bench` for height, tile and vehicle steps against `docs/testing.md`.
+- Before and after screenshots at the same seed, place and hour: three vehicles, coast, mountains, proving ground.
+- By hand, **with one binary and no rebuild**: change the colour and the roof of the car in `car.look.toml` and start the game; run `--vehicle van`, `--world desert`, `--world archipelago --vehicle boat`, `--world slalom`;
+  copy `car.toml` alone elsewhere, make it longer, and see the shipped look stretched over it; misspell a key and read the message.
 
 ## M6. Bodywork that deforms
 
@@ -194,7 +386,7 @@ when asked for: after 2, 4 and 6.
    wheels reports none; reading or not reading leaves the path the same to the bit; the list never grows beyond one entry
    a collider; `place` empties it.
 4. **The dents as drawn.** New `view/dents.rs`: `Bends { rest positions and normals in hull coordinates, transform of the
-   part }` on each mesh of the body of the three vehicles (not wheels, wings, tail or propellers).
+   part }` on every part of the look with `mount = "hull"`, whatever the vehicle (so not wheels, wings, tail or propellers).
    When the counter changes, each vertex moves by the displacement of the lattice, interpolated in the box of nodes around it;
    a vertex outside the hull box takes the nearest point of the box. Normals follow the inverse transpose of the
    gradient of the same interpolation. `R` puts everything back. `--rigid` in `main.rs`; `R` calls `repair`.
@@ -211,7 +403,7 @@ when asked for: after 2, 4 and 6.
 
    Tests: the function from impact to amount; the dials are silent while driving, flying and floating; a full crash
    does not clip.
-6. **Documents.** New `docs/bodywork.md` (core and shell, values, what the trial showed, limits), decision `0015` (core and
+6. **Documents.** New `docs/bodywork.md` (core and shell, values, what the trial showed, limits), decision `0016` (core and
    shell instead of a soft hull), `architecture.md` (division of work, telemetry), `rapier-spike.md` (point to the new
    page), `physics.md`, `car.md`, `testing.md`, README (`--rigid`, `R`, status), and this plan.
 
@@ -242,7 +434,7 @@ How far the nose crushes and at what speed, whether light knocks should leave a 
 
 ## Small things left open
 
-None of them is in the way of M6.
+None of them is in the way of M10 or M6.
 
 - No scenario of the lab drives on the generated world, or in the wind.
 - Colliders of the ground are built under an aircraft at any height; above some 50 m they could be skipped.
