@@ -5,8 +5,8 @@ use std::sync::Arc;
 use bevy::prelude::*;
 use triphibian_sim::{DVec3, EndlessWorld, FlatWorld};
 
+use crate::files::world_look::WorldLook;
 use crate::physics::Physics;
-use crate::world_look::WorldLook;
 
 /// Beyond this distance from the origin, along x or z, the drawing moves it.
 const DRIFT: f64 = 1024.0;

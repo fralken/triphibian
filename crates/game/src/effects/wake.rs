@@ -16,10 +16,10 @@ use bevy::{
 };
 use triphibian_sim::{DVec3, SEA_LEVEL};
 
-use crate::look::Look;
+use crate::files::vehicle_look::VehicleLook;
 use crate::physics::Physics;
 use crate::scene::{Origin, Scene};
-use crate::textures::{mipmapped, noise};
+use crate::world::textures::{mipmapped, noise};
 
 /// Metres travelled between two points.
 const SPACING: f64 = 0.5;
@@ -258,7 +258,7 @@ fn stern(physics: &Physics, share: f64) -> Option<Stern> {
 
 fn lay(
     scene: Res<Scene>,
-    (physics, look): (Res<Physics>, Res<Look>),
+    (physics, look): (Res<Physics>, Res<VehicleLook>),
     origin: Res<Origin>,
     fixed: Res<Time<Fixed>>,
     wake: Option<ResMut<HullWake>>,

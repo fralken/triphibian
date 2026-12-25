@@ -168,7 +168,7 @@ The shadows of the clouds are made by the sun itself: its light is given the pat
 as a texture (Bevy's `DirectionalLightTexture`), projected along the rays, so every place is lit
 through the cloud that is really between it and the sun, whatever the hour. It dims only the direct
 light, on ground and vehicles alike. The projection takes its axes from the sun, which turn with its
-azimuth, so the drawn sheet turns its pattern the same way (`cloud_light` in `clouds.rs`, with a test
+azimuth, so the drawn sheet turns its pattern the same way (`cloud_light` in `world/clouds.rs`, with a test
 that a shadow lies under its cloud). Not in the flat worlds, which have no clouds. `--time` sets the hour and `N` moves it on by two; time
 does not pass by itself. Nights are dark until vehicles get headlights.
 

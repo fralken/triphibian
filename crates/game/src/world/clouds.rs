@@ -10,10 +10,10 @@ use bevy::{
     shader::ShaderRef,
 };
 
+use super::sky::{self, Look, Sun, TimeOfDay, look, smooth};
+use super::textures::{mipmapped, noise};
 use crate::camera::CameraPlaced;
 use crate::scene::{Origin, Scene};
-use crate::sky::{self, Look, Sun, TimeOfDay, look, smooth};
-use crate::textures::{mipmapped, noise};
 
 /// Height of the clouds above the sea.
 const CLOUDS: f32 = 700.0;

@@ -4,9 +4,9 @@
 use bevy::{mesh::VertexAttributeValues, prelude::*};
 use triphibian_sim::{Environment, FlatWorld, Obstacle, ObstacleShape, SurfaceKind};
 
+use super::textures::mipmapped;
+use crate::files::world_look::WorldLook;
 use crate::scene::Scene;
-use crate::textures::mipmapped;
-use crate::world_look::WorldLook;
 
 pub struct FlatPlugin;
 

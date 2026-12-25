@@ -11,7 +11,7 @@ The ground is a quadtree of tiles, finer near the camera
 ([decision 0009](decisions/0009-quadtree-and-floating-origin.md)). A tile changes level without a
 visible jump, because its vertices slide to the shape of the coarser level before the change
 ([decision 0011](decisions/0011-geomorphed-tiles.md)). `tile.rs` in `environment` has the rules,
-`terrain_material.rs` and `terrain.wesl` in `game` the drawing.
+`world/terrain_material.rs` and `world/terrain.wesl` in `game` the drawing.
 
 **Selection.** A tile of level L, of side `S_L` (128 m to 2048 m), splits while the camera is closer
 than `k_L` times its side: `k` is 1 for level 1 and 2 for levels 2 to 4. The distance is in space,
@@ -67,7 +67,7 @@ close to with triangles much larger than what is seen.**
 ## Clouds
 
 One flat sheet, 20 km wide, 700 m above the sea, that follows the camera while its pattern stays over
-the ground and drifts at 6 m/s (`clouds.rs`, `clouds.wesl`). The pattern repeats every 4 km. The haze
+the ground and drifts at 6 m/s (`world/clouds.rs`, `world/clouds.wesl`). The pattern repeats every 4 km. The haze
 does not touch it.
 
 **Shadows on the ground** come from the light of the sun, which is given the pattern as a texture
@@ -104,13 +104,13 @@ camera, and in a level view the sea was drawn over the clouds.
 
 A `depth_bias` on the sea puts it first. In Bevy that number is also the hardware's bias on the depth of
 every pixel, and there it hid the sea behind its own floor wherever the water was shallow. The
-material of the sea (`SeaSurface` in `water.rs`) therefore clears the hardware bias in `specialize` and
+material of the sea (`SeaSurface` in `world/water.rs`) therefore clears the hardware bias in `specialize` and
 keeps the number for the sorting.
 
 - **Rule:** never give a large `depth_bias` to a big or ground-level surface without taking it out of the
   pipeline, and check a change to depth or order for what it hides, not only for what it fixes.
 - **After an upgrade of Bevy,** look at a coast from the air. The fix depends on how Bevy packs the bias
-  into the key of the material, and the test in `water.rs` cannot see that change.
+  into the key of the material, and the test in `world/water.rs` cannot see that change.
 - **The sea writes no depth.** Anything blended that lies below it is drawn over it, untinted.
 
 **Dropped.** An opaque sea needs none of this but does not look like water. Bevy's transmissive
@@ -119,7 +119,7 @@ band along the coasts.
 
 ## The sea
 
-`water.rs` and `water.wesl` draw the waves of the physics
+`world/water.rs` and `world/water.wesl` draw the waves of the physics
 ([decision 0014](decisions/0014-drawing-the-sea.md)).
 
 - **Shape.** A disc centred under the camera: 256 sectors, rings growing by 2.5 % from 0.5 m to
@@ -136,10 +136,10 @@ band along the coasts.
 - **Cockpit.** The fragment stage drops the sea inside the hull of a boat, following its bow and
   the V of its bottom.
 - **Clear water.** No depth of the scene is read: the floor is tinted by its depth under the mean
-  level (`under_water` in `terrain.rs`, red fading fastest), and the sea has one opacity, 0.5.
+  level (`under_water` in `world/terrain.rs`, red fading fastest), and the sea has one opacity, 0.5.
   At 0.7 the shore hardly changed, so 0.5 stayed.
 - **Shadows on the deep floor.** A hull cast a dark shape on the floor far below it. Tiles lying
-  wholly more than 3 m under the sea do not receive shadows (`SUNK` in `terrain.rs`). Tiles that
+  wholly more than 3 m under the sea do not receive shadows (`SUNK` in `world/terrain.rs`). Tiles that
   also reach shallow water still do.
 - **Foam on the shore.** The sea does not know how deep it is, the ground does: the fragment stage
   of the terrain whitens the ground near the line of the water, with the same wave formula, torn

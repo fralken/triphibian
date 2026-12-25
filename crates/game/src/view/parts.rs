@@ -14,7 +14,7 @@ use super::{
     lights::Lights,
     propeller, surfaces,
 };
-use crate::look::{Across, Lit, Look, Mount, Paint, Part, Shape};
+use crate::files::vehicle_look::{Across, Lit, Mount, Paint, Part, Shape, VehicleLook};
 use crate::physics::Physics;
 
 /// The materials of the paints of a look, by name.
@@ -179,7 +179,7 @@ fn pieces(part: &Part, scale: Vec3, plan: Plan) -> Vec<(Mesh, Transform)> {
 pub(super) fn build(
     mut commands: Commands,
     physics: Res<Physics>,
-    look: Res<Look>,
+    look: Res<VehicleLook>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
@@ -277,7 +277,7 @@ mod tests {
     use super::*;
 
     /// The corners of a part, in the coordinates of its mount.
-    fn corners(part: &Part, look: &Look, vehicle: &VehicleConfig) -> Vec<Vec3> {
+    fn corners(part: &Part, look: &VehicleLook, vehicle: &VehicleConfig) -> Vec<Vec3> {
         pieces(part, look.scale, plan(vehicle))
             .iter()
             .flat_map(|(mesh, transform)| {
@@ -293,7 +293,7 @@ mod tests {
 
     /// The parts on the hull, each with its corners.
     fn on_hull(vehicle: &VehicleConfig) -> Vec<(Part, Vec<Vec3>)> {
-        let look = Look::standard(vehicle);
+        let look = VehicleLook::standard(vehicle);
         let parts = look.parts.iter().filter(|p| p.mount == Mount::Hull);
         parts
             .map(|part| (part.clone(), corners(part, &look, vehicle)))
@@ -378,7 +378,10 @@ mod tests {
         let before = VehicleConfig::Plane(config.clone());
         config.body.half_extents[2] *= 2.0;
         let after = VehicleConfig::Plane(config);
-        let (one, two) = (Look::standard(&before), Look::standard(&after));
+        let (one, two) = (
+            VehicleLook::standard(&before),
+            VehicleLook::standard(&after),
+        );
         assert_eq!(two.scale, Vec3::new(1.0, 1.0, 2.0));
         for (a, b) in one.parts.iter().zip(&two.parts) {
             let stretch = if a.mount == Mount::Hull {

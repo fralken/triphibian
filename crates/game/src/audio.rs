@@ -14,7 +14,7 @@ use bevy::{
 use triphibian_sim::{GRAVITY, Impact};
 
 use crate::effects::is_loose;
-use crate::look::Look;
+use crate::files::vehicle_look::VehicleLook;
 use crate::physics::{self, Physics};
 
 const RATE: u32 = 44_100;
@@ -452,7 +452,7 @@ fn start(mut commands: Commands, mut sounds: ResMut<Assets<CarSound>>) {
 
 fn listen(
     physics: Res<Physics>,
-    look: Res<Look>,
+    look: Res<VehicleLook>,
     time: Res<Time<Virtual>>,
     keys: Res<ButtonInput<KeyCode>>,
     sound: Res<Sound>,

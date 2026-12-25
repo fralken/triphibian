@@ -93,9 +93,9 @@ None of this acts on the physics. How the sea is drawn and what it costs is in
 
 | What | How | Where |
 |---|---|---|
-| sea | the six waves of the physics lift a disc round the camera; short ripples only tilt the light; the sky is mirrored at low angles | `water.rs`, `water.wesl` |
-| clear shallows | the sea floor is tinted towards deep blue with depth; the sea has one opacity | `terrain.rs` |
-| foam on the shore | a ragged white band where the water meets the land, moving with the waves | `terrain.wesl` |
+| sea | the six waves of the physics lift a disc round the camera; short ripples only tilt the light; the sky is mirrored at low angles | `world/water.rs`, `world/water.wesl` |
+| clear shallows | the sea floor is tinted towards deep blue with depth; the sea has one opacity | `world/terrain.rs` |
+| foam on the shore | a ragged white band where the water meets the land, moving with the waves | `world/terrain.wesl` |
 | wake | a strip laid behind a hull faster than 1.5 m/s: a churned middle and two arms opening in a V, gone in 8 s | `effects/wake.rs` |
 | spray | streaks of water thrown from the bow of a hull under way, and a burst where the water slams it; none from a hull at rest | `effects/spray.rs` |
 | sound | a rush that grows with the speed of a wet hull, and a low thump when the water hits hard | `audio.rs` |

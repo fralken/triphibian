@@ -4,10 +4,10 @@ use bevy::{camera::visibility::NoFrustumCulling, prelude::*};
 use triphibian_sim::SurfaceKind;
 
 use super::ribbon::Ribbon;
-use crate::look::Look;
+use crate::files::vehicle_look::VehicleLook;
+use crate::files::world_look::WorldLook;
 use crate::physics::Physics;
 use crate::scene::{Origin, OriginMoved};
-use crate::world_look::WorldLook;
 
 const WHEELS: usize = 4;
 /// Quads shared by the four wheels: some hundreds of metres of marks.
@@ -58,7 +58,7 @@ fn lay(
     origin: Res<Origin>,
     mut moved: MessageReader<OriginMoved>,
     mut skids: ResMut<Skids>,
-    (look, world_look): (Res<Look>, Res<WorldLook>),
+    (look, world_look): (Res<VehicleLook>, Res<WorldLook>),
     mut meshes: ResMut<Assets<Mesh>>,
 ) {
     for shift in moved.read() {

@@ -11,12 +11,12 @@ mod surfaces;
 
 use bevy::prelude::*;
 
-use crate::look::{Look, WheelsLook};
+use crate::files::vehicle_look::{VehicleLook, WheelsLook};
 use crate::physics::Physics;
 use crate::scene::Origin;
 
 pub struct ViewPlugin {
-    pub look: Look,
+    pub look: VehicleLook,
 }
 
 impl Plugin for ViewPlugin {

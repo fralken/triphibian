@@ -6,7 +6,7 @@ use triphibian_sim::{DVec3, FoilControl, FoilSpec, VehicleConfig};
 
 use super::parts::Paints;
 use super::shape::{self, Profile};
-use crate::look::SurfacesLook;
+use crate::files::vehicle_look::SurfacesLook;
 use crate::physics::Physics;
 
 /// Strips whose ends are closer than this, in metres, are one surface: no face between them.

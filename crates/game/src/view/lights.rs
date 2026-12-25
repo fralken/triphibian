@@ -2,7 +2,7 @@
 
 use bevy::prelude::*;
 
-use crate::look::Lit;
+use crate::files::vehicle_look::Lit;
 use crate::physics::Physics;
 
 /// The materials to switch, when each is lit, and how brightly.

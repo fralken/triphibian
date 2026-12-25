@@ -11,7 +11,7 @@ use serde::Serialize;
 use triphibian_sim::{SEA_LEVEL, SurfaceKind};
 
 /// The look of the world shipped with the simulator, which is also the default of every key.
-pub const ENDLESS: &str = include_str!("../../../assets/worlds/endless.look.toml");
+pub const ENDLESS: &str = include_str!("../../../../assets/worlds/endless.look.toml");
 
 /// Sand lower than this, in metres from the level of the sea, has the colour of the sea bed.
 const WET: f64 = -0.3;

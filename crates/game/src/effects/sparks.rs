@@ -8,9 +8,9 @@ use bevy_hanabi::prelude::*;
 use triphibian_sim::{GRAVITY, Impact, SurfaceKind, VehicleConfig};
 
 use super::particles::{self, dust_colour, puff_texture};
+use crate::files::world_look::WorldLook;
 use crate::physics::{self, Physics};
 use crate::scene::{Origin, OriginMoved};
-use crate::world_look::WorldLook;
 
 /// Places sparks, or dust, can start from in one frame.
 const EMITTERS: usize = 4;

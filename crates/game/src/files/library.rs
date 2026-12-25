@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 use bevy::log::info;
 use triphibian_sim::{VehicleConfig, WorldFile};
 
-use crate::look::{self, Look};
-use crate::world_look::{self, WorldLook};
+use super::vehicle_look::{self, VehicleLook};
+use super::world_look::{self, WorldLook};
 
 /// A file that is also part of the program: its name, what the physics reads, how it is drawn if it
 /// says.
@@ -19,31 +19,31 @@ type BuiltIn = (&'static str, &'static str, Option<&'static str>);
 const VEHICLES: [BuiltIn; 3] = [
     (
         "car",
-        include_str!("../../../assets/vehicles/car.toml"),
-        Some(look::CAR),
+        include_str!("../../../../assets/vehicles/car.toml"),
+        Some(vehicle_look::CAR),
     ),
     (
         "plane",
-        include_str!("../../../assets/vehicles/plane.toml"),
-        Some(look::PLANE),
+        include_str!("../../../../assets/vehicles/plane.toml"),
+        Some(vehicle_look::PLANE),
     ),
     (
         "boat",
-        include_str!("../../../assets/vehicles/boat.toml"),
-        Some(look::BOAT),
+        include_str!("../../../../assets/vehicles/boat.toml"),
+        Some(vehicle_look::BOAT),
     ),
 ];
 
 const WORLDS: [BuiltIn; 2] = [
     (
         "endless",
-        include_str!("../../../assets/worlds/endless.toml"),
+        include_str!("../../../../assets/worlds/endless.toml"),
         Some(world_look::ENDLESS),
     ),
     (
         "proving",
-        include_str!("../../../assets/worlds/proving.toml"),
-        Some(include_str!("../../../assets/worlds/proving.look.toml")),
+        include_str!("../../../../assets/worlds/proving.toml"),
+        Some(include_str!("../../../../assets/worlds/proving.look.toml")),
     ),
 ];
 
@@ -119,17 +119,17 @@ fn find(asked: &str, folder: &Path, built_in: &[BuiltIn]) -> Result<Found, Strin
 }
 
 /// The vehicle of this name or path, and how it is drawn.
-pub fn vehicle(asked: &str, assets: &Path) -> Result<(VehicleConfig, Look), Box<dyn Error>> {
+pub fn vehicle(asked: &str, assets: &Path) -> Result<(VehicleConfig, VehicleLook), Box<dyn Error>> {
     let found = find(asked, &assets.join("vehicles"), &VEHICLES)?;
     let vehicle =
         VehicleConfig::from_toml(&found.text).map_err(|e| format!("{}: {e}", found.from))?;
     let look = match found.look {
         Some((text, from)) => {
-            Look::from_toml(&text, &vehicle).map_err(|e| format!("{from}: {e}"))?
+            VehicleLook::from_toml(&text, &vehicle).map_err(|e| format!("{from}: {e}"))?
         }
         None => {
             info!("{} has no look: drawn as the shipped vehicle", found.from);
-            Look::standard(&vehicle)
+            VehicleLook::standard(&vehicle)
         }
     };
     Ok((vehicle, look))
@@ -291,7 +291,10 @@ mod tests {
     fn what_is_wrong_and_where_is_said() {
         let folder = Folder::new("mistakes");
         folder.write("van.toml", VEHICLES[0].1);
-        folder.write("van.look.toml", &look::CAR.replace("roughness", "ruffness"));
+        folder.write(
+            "van.look.toml",
+            &vehicle_look::CAR.replace("roughness", "ruffness"),
+        );
         let said = |asked: &str| vehicle(asked, &folder.0).expect_err(asked).to_string();
         // The names are those of vehicles, not of looks.
         assert!(

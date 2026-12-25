@@ -4,23 +4,15 @@
 mod audio;
 mod awake;
 mod camera;
-mod clouds;
 mod effects;
-mod flat;
+mod files;
 mod hud;
 mod input;
-mod library;
-mod look;
 mod physics;
 mod scene;
 mod screenshot;
-mod sky;
-mod terrain;
-mod terrain_material;
-mod textures;
 mod view;
-mod water;
-mod world_look;
+mod world;
 
 use std::path::PathBuf;
 use std::process::{ExitCode, Termination};
@@ -30,6 +22,7 @@ use bevy::prelude::*;
 use clap::Parser;
 use triphibian_sim::{EndlessWorld, FlatWorld, VehicleConfig, WorldFile, open_water};
 
+use crate::files::library;
 use crate::scene::Scene;
 
 /// Where to start: a point in metres and, if given, a heading in degrees to the left of north.
@@ -208,13 +201,9 @@ fn play() -> Result<AppExit, Box<dyn std::error::Error>> {
             demo: options.demo,
             steer_time: options.steer_time,
         },
-        sky::SkyPlugin {
+        world::WorldPlugin {
             hour: options.time.unwrap_or(world_look.hour),
         },
-        clouds::CloudsPlugin,
-        flat::FlatPlugin,
-        terrain::TerrainPlugin,
-        water::WaterPlugin,
         view::ViewPlugin { look },
         camera::CameraPlugin {
             msaa: match options.msaa.as_str() {

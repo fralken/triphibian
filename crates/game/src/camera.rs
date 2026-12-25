@@ -8,10 +8,10 @@ use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseSc
 use bevy::{pbr::DistanceFog, pbr::FogFalloff, prelude::*};
 use triphibian_sim::DVec3;
 
-use crate::look::{CameraLook, Look};
+use crate::files::vehicle_look::{CameraLook, VehicleLook};
 use crate::physics::Physics;
 use crate::scene::{Origin, OriginMoved, Scene};
-use crate::terrain::REACH;
+use crate::world::terrain::REACH;
 
 /// How quickly the camera catches up, per second.
 const STIFFNESS: f32 = 6.0;
@@ -194,7 +194,7 @@ fn spawn(
     physics: Res<Physics>,
     origin: Res<Origin>,
     smoothing: Res<Smoothing>,
-    look: Res<Look>,
+    look: Res<VehicleLook>,
 ) {
     // The haze hides where the drawn ground ends. Its colour follows the sky.
     let (start, end) = match *scene {
@@ -226,7 +226,7 @@ struct Watched<'w> {
     fixed: Res<'w, Time<Fixed>>,
     origin: Res<'w, Origin>,
     orbit: Res<'w, Orbit>,
-    look: Res<'w, Look>,
+    look: Res<'w, VehicleLook>,
 }
 
 /// Keeps the camera above the ground, however steep it is behind the vehicle.

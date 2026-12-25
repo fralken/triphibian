@@ -12,9 +12,9 @@ use serde::Deserialize;
 use triphibian_sim::VehicleConfig;
 
 /// The looks that are part of the program.
-pub const CAR: &str = include_str!("../../../assets/vehicles/car.look.toml");
-pub const PLANE: &str = include_str!("../../../assets/vehicles/plane.look.toml");
-pub const BOAT: &str = include_str!("../../../assets/vehicles/boat.look.toml");
+pub const CAR: &str = include_str!("../../../../assets/vehicles/car.look.toml");
+pub const PLANE: &str = include_str!("../../../../assets/vehicles/plane.look.toml");
+pub const BOAT: &str = include_str!("../../../../assets/vehicles/boat.look.toml");
 
 /// Why the look of a vehicle was refused.
 #[derive(Debug, PartialEq, Eq)]
@@ -273,7 +273,7 @@ struct File {
 
 /// How a vehicle is drawn, heard and followed.
 #[derive(Resource, Clone, Debug)]
-pub struct Look {
+pub struct VehicleLook {
     /// How much larger than the hull this was drawn for the hull of the vehicle is, on each axis.
     pub scale: Vec3,
     pub paints: BTreeMap<String, Paint>,
@@ -286,7 +286,7 @@ pub struct Look {
     pub wake: WakeLook,
 }
 
-impl Look {
+impl VehicleLook {
     /// Reads and checks the look of `vehicle`.
     pub fn from_toml(text: &str, vehicle: &VehicleConfig) -> Result<Self, LookError> {
         let file: File = toml::from_str(text).map_err(|e| LookError(e.to_string()))?;
@@ -587,7 +587,7 @@ mod tests {
     #[test]
     fn the_shipped_looks_are_valid_and_drawn_for_the_shipped_hulls() {
         for vehicle in [car(), VehicleConfig::Plane(PlaneConfig::standard()), boat()] {
-            assert_eq!(Look::standard(&vehicle).scale, Vec3::ONE);
+            assert_eq!(VehicleLook::standard(&vehicle).scale, Vec3::ONE);
         }
     }
 
@@ -630,7 +630,9 @@ mod tests {
         for (wrong, right, said) in mistakes {
             assert!(CAR.contains(right), "{right:?} is not in the file");
             let text = CAR.replacen(right, wrong, 1);
-            let error = Look::from_toml(&text, &car()).expect_err(wrong).to_string();
+            let error = VehicleLook::from_toml(&text, &car())
+                .expect_err(wrong)
+                .to_string();
             for word in said {
                 assert!(
                     error.contains(word),
@@ -639,7 +641,7 @@ mod tests {
             }
         }
         // The look of another kind of vehicle does not fit.
-        assert!(Look::from_toml(BOAT, &car()).is_err());
-        assert!(Look::from_toml(CAR, &boat()).is_err());
+        assert!(VehicleLook::from_toml(BOAT, &car()).is_err());
+        assert!(VehicleLook::from_toml(CAR, &boat()).is_err());
     }
 }

@@ -9,9 +9,9 @@ use bevy_hanabi::prelude::*;
 use triphibian_sim::SurfaceKind;
 
 use super::is_loose;
+use crate::files::world_look::WorldLook;
 use crate::physics::Physics;
 use crate::scene::{Origin, OriginMoved};
-use crate::world_look::WorldLook;
 
 const WHEELS: usize = 4;
 

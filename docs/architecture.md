@@ -31,6 +31,20 @@ A vehicle is put together from forces that do not know it, so `vehicles` uses `f
 other way round. A new vehicle is a file in `vehicles`, with one in `forces` only if it needs a law that is
 not there. All public names are at the root of the crate, whatever folder they come from.
 
+### Inside the game
+
+```text
+game/src/
+  main, physics, scene                 the program, the simulation in it, where things are drawn
+  input, camera, hud, audio            the player
+  files/       library, vehicle_look, world_look      finding and reading the files
+  world/       terrain, water, sky, clouds, flat, and their shaders
+  view/        the vehicle as drawn
+  effects/     what follows from the telemetry: marks, smoke, trails, wake, spray, sparks
+```
+
+`world`, `view` and `effects` read the simulation and never write to it.
+
 ## Division of work
 
 | Rapier | triphibian |
@@ -155,12 +169,12 @@ the game reads:
 
 ```text
 assets/vehicles/van.toml       -> VehicleConfig (sim)          -> force models
-assets/vehicles/van.look.toml  -> Look (game)                  -> parts, camera, sound
+assets/vehicles/van.look.toml  -> VehicleLook (game)           -> parts, camera, sound
 assets/worlds/desert.toml      -> WorldConfig (environment)    -> EndlessWorld
 assets/worlds/slalom.toml      -> FlatConfig (environment)     -> FlatWorld, obstacles
 assets/worlds/desert.look.toml -> WorldLook (game)             -> colours, hour
 ```
 
-`library.rs` in the game finds them by name or path. `view/parts.rs` turns a look into meshes, and takes
+`files/library.rs` in the game finds them by name or path. `view/parts.rs` turns a look into meshes, and takes
 from the vehicle's configuration what the physics already knows. How to write them is in
 [assets.md](assets.md), why they are so in [decision 0015](decisions/0015-vehicles-and-worlds-from-files.md).

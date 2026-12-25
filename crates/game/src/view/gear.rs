@@ -4,7 +4,7 @@ use bevy::prelude::*;
 use triphibian_sim::VehicleConfig;
 
 use super::parts::Paints;
-use crate::look::StrutsLook;
+use crate::files::vehicle_look::StrutsLook;
 use crate::physics::Physics;
 
 /// A landing gear leg, from the fuselage to the hub of a wheel.

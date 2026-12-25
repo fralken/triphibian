@@ -17,12 +17,12 @@ use bevy::{
 };
 use triphibian_sim::{DVec3, SEA_LEVEL, VehicleConfig, WAVE_COUNT, WaveComponent};
 
+use super::sky::{TimeOfDay, sky_colours};
 use crate::camera::CameraPlaced;
-use crate::look::Look;
+use crate::files::vehicle_look::VehicleLook;
+use crate::files::world_look::{SeaLook, WorldLook};
 use crate::physics::Physics;
 use crate::scene::{Origin, Scene};
-use crate::sky::{TimeOfDay, sky_colours};
-use crate::world_look::{SeaLook, WorldLook};
 
 /// Radius of the disc of water, in metres: past where the haze hides everything.
 const RADIUS: f32 = 11_000.0;
@@ -253,7 +253,7 @@ fn dry_hull(config: &VehicleConfig) -> (Vec4, f32) {
 /// Brings the waves, the sky and the dry hull up to date.
 fn ripple(
     scene: Res<Scene>,
-    (physics, look): (Res<Physics>, Res<Look>),
+    (physics, look): (Res<Physics>, Res<VehicleLook>),
     origin: Res<Origin>,
     fixed: Res<Time<Fixed>>,
     hour: Res<TimeOfDay>,
@@ -426,7 +426,7 @@ mod tests {
 
     #[test]
     fn the_shader_is_found_where_the_material_looks_for_it() {
-        assert_eq!(shader_path(), "embedded://triphibian_game/water.wesl");
+        assert_eq!(shader_path(), "embedded://triphibian_game/world/water.wesl");
     }
 
     #[test]

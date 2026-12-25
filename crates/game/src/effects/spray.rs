@@ -15,7 +15,7 @@ use triphibian_sim::{BowConfig, DVec3, GRAVITY, Splash, VehicleConfig, VehicleSt
 use super::particles::packed;
 use crate::physics::{self, Physics};
 use crate::scene::{Origin, OriginMoved};
-use crate::sky::{TimeOfDay, sky_colours};
+use crate::world::sky::{TimeOfDay, sky_colours};
 
 /// Emitters, and so the places drops can start from in one frame.
 const EMITTERS: usize = 8;

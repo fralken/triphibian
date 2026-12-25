@@ -16,16 +16,16 @@ use triphibian_sim::{
     TileKey, grid_triangles, morph_band, select_tiles,
 };
 
-use crate::camera::CameraPlaced;
-use crate::physics::Physics;
-use crate::scene::{Origin, OriginMoved, Scene};
-use crate::terrain_material::{
+use super::terrain_material::{
     Foam, MORPH_COLOUR, MORPH_HEIGHT, MORPH_NORMAL, TerrainMaterial, TerrainMaterialPlugin,
     TerrainMorph,
 };
-use crate::textures::{mipmapped, noise, speck};
-use crate::water::at_origin;
-use crate::world_look::{SeaLook, WorldLook};
+use super::textures::{mipmapped, noise, speck};
+use super::water::at_origin;
+use crate::camera::CameraPlaced;
+use crate::files::world_look::{SeaLook, WorldLook};
+use crate::physics::Physics;
+use crate::scene::{Origin, OriginMoved, Scene};
 
 /// Ground is drawn at least this far from the camera, in metres.
 pub const REACH: f64 = 3500.0;

@@ -141,7 +141,10 @@ mod tests {
 
     #[test]
     fn the_shader_is_found_where_the_material_looks_for_it() {
-        assert_eq!(shader_path(), "embedded://triphibian_game/terrain.wesl");
+        assert_eq!(
+            shader_path(),
+            "embedded://triphibian_game/world/terrain.wesl"
+        );
     }
 
     #[test]
@@ -151,7 +154,7 @@ mod tests {
         // crow flies.
         let start = f64::from(TerrainMorph::new(0).morph.x);
         assert!(
-            start > 1.15 * f64::from(crate::sky::SHADOW_DISTANCE),
+            start > 1.15 * f64::from(crate::world::sky::SHADOW_DISTANCE),
             "{start}"
         );
     }
