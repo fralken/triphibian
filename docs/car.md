@@ -143,8 +143,9 @@ adds speed, gear, rpm, controls and, per wheel, load, slip ratio, slip angle and
 ## In the game
 
 The game starts in the [generated world](world.md); `--world proving` gives a flat proving ground
-with a ramp, a slalom, speed bumps, a few solid blocks and patches of gravel and sand. Keys are
-listed on screen. `--vehicle` loads another vehicle file without rebuilding, `--demo` drives a short
+with a ramp, a slalom, speed bumps, a few solid blocks and patches of gravel and sand, and
+`--world slalom` a course to weave through. Keys are listed on screen. `--vehicle` takes another vehicle,
+such as `van`, or a [file of your own](assets.md#vehicles), `--demo` drives a short
 stunt, `F` or `--arrows` shows the forces on the wheels, with a legend: load in green, grip in red,
 or yellow when the tyre is sliding, and the velocity of the car in blue.
 
@@ -155,7 +156,7 @@ brake engages reverse is in the game's input code.
 
 One line at the bottom left: speed in km/h along the nose of the car (it does not show a sign: in
 reverse the gear says `R`), the gear, engine speed in rpm, the height above the sea in metres, the
-seed of the world and `PAUSED` when time is stopped. In the proving ground there is no height and
+seed of the world and `PAUSED` when time is stopped. In a flat world there is no height and
 no seed. In the water `T` takes the car to dry land, as the help says. The car floats, low,
 and stops quickly; how, is in [water.md](water.md).
 
@@ -174,7 +175,7 @@ The viewer can look round the car with the mouse or the right stick and return w
 ### How it is drawn
 
 Blocks of the size of the hull, with a cabin whose glass leans in from the sides of the body to a
-crowned roof (`view/car.rs`), four wheels, and brake and reverse lights that switch with the
+crowned roof (listed in [`car.look.toml`](../assets/vehicles/car.look.toml)), four wheels, and brake and reverse lights that switch with the
 telemetry.
 
 Nothing of the cabin is drawn above the hull box the physics collides with: the top of the roof is

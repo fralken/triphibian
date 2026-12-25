@@ -1,0 +1,278 @@
+# Making vehicles and worlds
+
+Vehicles and worlds are text files, in [TOML](https://toml.io). A new one needs no change to the code and no new
+build: write the file, start the game. This page says which files there are, what can be written in
+them, and goes through an example of each.
+
+## Which file is what
+
+Everything has two files, side by side:
+
+| File | Read by | Content |
+|---|---|---|
+| `X.toml` | the simulation | what a vehicle weighs and how it pushes; what a world is made of |
+| `X.look.toml` | the game | colours, shapes, camera and sound; it changes nothing in the physics |
+
+They are in [`assets/vehicles`](../assets/vehicles) and [`assets/worlds`](../assets/worlds):
+
+| Vehicles | Worlds |
+|---|---|
+| `car`, `plane`, `boat`, `van` | generated: `endless`, `archipelago`, `desert`, `alps`; flat: `proving`, `slalom` |
+
+`--vehicle` and `--world` take a **name** or a **path**:
+
+- A name, such as `van`, is `vehicles/van.toml` in the folder of the assets: `assets` in the current
+  directory, or the one given with `--assets`. If there is no such file, `car`, `plane`, `boat`, `endless` and
+  `proving` are also part of the program, which therefore runs by itself too.
+- Anything with a folder or `.toml` in it is the path of a file.
+
+Without an `X.look.toml` the game uses the shipped look: that of the car, plane or boat for a vehicle,
+that of `endless` for a world.
+
+**Mistakes are refused**, with the file, the place and the key: a key that does not exist, a paint that is not
+defined, a wheel of negative width. Nothing is guessed.
+
+```text
+Error: my.toml: invalid world: obstacle 1 (ramp): unknown field `widht`, expected one of `length`, `width`, `angle`
+```
+
+Units are metres, kilograms and seconds, angles in degrees. `x` points right, `y` up and `-z`
+forwards. Colours are `[red, green, blue]` from 0 to 1, in sRGB unless said otherwise.
+
+## Vehicles
+
+### The physics
+
+A file is a car, a plane or a boat; its keys say which. All of them are needed, so **start from a
+copy** of the shipped file closest to what you want: [car.toml](../assets/vehicles/car.toml),
+[plane.toml](../assets/vehicles/plane.toml) or [boat.toml](../assets/vehicles/boat.toml). What the
+numbers do is in [car.md](car.md), [airplane.md](airplane.md), [boat.md](boat.md) and, for
+`[buoyancy]`, [water.md](water.md).
+
+### Example: a long car
+
+1. Copy `assets/vehicles/car.toml` to `assets/vehicles/limo.toml`, and change
+
+   ```toml
+   [body]
+   mass = 1700.0
+   half_extents = [0.85, 0.35, 2.6]
+   ```
+
+   and the `position` of the two axles, from -1.35 and 1.35 to `-1.95` and `1.95`.
+
+2. Drive it: `cargo run --release -p triphibian-game -- --vehicle limo`. It has the look of the car,
+   stretched to the new hull.
+
+3. To give it a look of its own, copy `car.look.toml` to `limo.look.toml` and change the colour
+   under `[paints.body]`:
+
+   ```toml
+   [paints.body]
+   colour = [0.05, 0.05, 0.07]
+   roughness = 0.15
+   metallic = 0.5
+   ```
+
+The van is the same idea taken further: [van.look.toml](../assets/vehicles/van.look.toml) has parts of
+its own.
+
+### The look
+
+| Table | Keys |
+|---|---|
+| `drawn_for` | half extents of the hull the parts were drawn for; needed |
+| `[paints.NAME]` | `colour`; optional `roughness` (0.5), `metallic` (0), `glow` (linear light, may pass 1) and `lit`: `"always"`, `"braking"` or `"reversing"` |
+| `[[parts]]` | the pieces, below |
+| `[wheels]` | `width`, and the paints `tyre`, `cap`, `spokes`; needed with wheels |
+| `[struts]` | legs of a landing gear: `paint`, `size` (width and depth), `inset`, `rise`; planes only |
+| `[surfaces]` | wings and tail: `paint`, `moving`, `hinged`, `wing_thickness`, `tail_thickness`, optional `tip_lights` (left, right); not for cars |
+| `[camera]` | `behind` (7.5), `above` (2.8), `follow_slope` (true) |
+| `[sound]` | `pitch` of the engine (1, that of the car) |
+| `[wake]` | `width` as a share of the hull (0.7) |
+
+**What the physics knows is not repeated.** Wheels, legs, wings, tail, engine, propeller and the plan of a
+bow are drawn where the physics file has them. So the two files cannot disagree, and moving an axle
+moves the wheels that are seen.
+
+**Size.** Parts are written in metres, for a hull of `drawn_for`. If the physics file has another hull,
+those on the hull are stretched by the ratio, axis by axis. When you draw parts for a new hull, set
+`drawn_for` to its `half_extents`.
+
+Every part has a `shape`, a `paint` and, if needed:
+
+| Key | Meaning |
+|---|---|
+| `at` | where its middle is; for a frustum also the middle of its height. `[0, 0, 0]` if left out |
+| `mirrored` | `true` draws it again on the other side |
+| `mount` | what it moves with: `"hull"`; `"engine"`, whose place is the origin of the part and which turns with the helm of a boat; `"propeller"`, which spins |
+
+| `shape` | Keys | What it is |
+|---|---|---|
+| `box` | `size` | a block |
+| `frustum` | `bottom`, `top` (width, length), `height`, optional `shift` of the top backwards | a block with leaning sides: a cabin, a roof |
+| `loft` | `sections` (each `[z, half width, half height, y]`, front to back), `roundness` (1 is an ellipse, less has corners), `sides` | a body through cross sections: a fuselage |
+| `cone` | `radius`, `length` | points forwards: a spinner |
+| `blades` | `count`, `radius`, `hub`, `chord`, `pitch`, `thickness`, `camber` | a propeller |
+| `slab` | `from`, `to` (along z), `low`, `high`, `across`: `"whole"`, `"sides"` or `"inside"`, and the thickness of the `wall` | a piece as wide as the hull of a boat is there: sides, deck, floor |
+| `keel` | `floor`, `rise` | the V bottom of a boat |
+
+Keep the parts inside the hull box, and the roof at its top: the box is what collides
+([why](car.md#how-it-is-drawn)).
+
+## Worlds
+
+`kind` says how a world is made: `"generated"`, which is meant if it is left out, or `"flat"`.
+
+### Generated worlds
+
+**Every key is optional**, so a file lists only what differs from the usual world.
+[endless.toml](../assets/worlds/endless.toml) lists them all, with their values and what they do;
+[world.md](world.md#shape-of-the-land) explains the layers they belong to. The land also depends on
+`--seed`: a world is a seed and a file.
+
+| Table | What it sets |
+|---|---|
+| `[land]` | size of the continents, how much sea, how high the plains, how deep the bed |
+| `[mountains]`, `[hills]`, `[bumps]` | how high, how far apart, and where |
+| `[airstrips]` | how common runways are |
+| `[ground]` | where sand, rock, snow and gravel begin |
+| `[friction]` | the grip of each material |
+| `[conditions]` | wind and waves, unless `--wind` and `--waves` say otherwise |
+
+The sea is always at height 0: for more of it, lower `share_bias`. Heights are limited by the size of what
+rises to them, because the ratio is the slope: without a limit there would be walls.
+
+Look at a world from above before driving in it:
+
+```sh
+cargo run --release -p triphibian-environment --example map -- 42 map.ppm 20 assets/worlds/alps.toml
+```
+
+### Example: islands
+
+`assets/worlds/islands.toml`:
+
+```toml
+[land]
+share_bias = -0.12     # more sea
+size = 2500.0          # smaller lands
+
+[mountains]
+height = 220.0
+
+[conditions]
+waves = 0.5
+```
+
+`assets/worlds/islands.look.toml`:
+
+```toml
+hour = 17.0            # late in the afternoon
+
+[ground]
+sand = [[0.93, 0.88, 0.74], [0.86, 0.79, 0.62]]
+
+[sea]
+colour = [0.03, 0.30, 0.38]
+clear = 9.0            # see the bed further down
+```
+
+```sh
+cargo run --release -p triphibian-game -- --world islands --vehicle boat
+```
+
+A boat needs open water within 30 km of the start, or the game refuses to begin.
+
+### The look of a world
+
+Every key is optional here too, and [endless.look.toml](../assets/worlds/endless.look.toml) lists them all but the last:
+
+| Table | What it sets |
+|---|---|
+| `hour` | time at the start, unless `--time` says otherwise |
+| `[ground]` | two colours for each material, and for the `sea_bed`: the ground goes from one to the other from place to place. Dust and ruts follow them |
+| `[sea]` | `colour` and `opacity` of the surface; `deep`, `clear` and `fade`, how the bed is lost with depth |
+| `[obstacles]` | a colour for the obstacles of each name, in a flat world |
+
+The colours of the sky are the same in every world.
+
+### Flat worlds
+
+A flat world is level ground, dry, with patches of other surfaces and solid things on it.
+[proving.toml](../assets/worlds/proving.toml) uses every key.
+
+| Key | Meaning |
+|---|---|
+| `kind = "flat"` | the only one that is needed |
+| `base` | the ground outside the patches: `asphalt`, `grass`, `gravel`, `sand`, `rock` or `snow` |
+| `[start]` | `x`, `z` and `heading`, to the left of `-z` |
+| `[[patches]]` | `surface`, `x = [from, to]`, `z = [from, to]`; the first that holds a point wins |
+| `[friction]` | as in a generated world |
+| `[[obstacles]]` | `name`, `kind`, `at` (the middle of the base, or of the foot of a ramp), `surface`; optional `heading`, `friction`, and `count` with `step` for a row |
+
+| `kind` of obstacle | Keys |
+|---|---|
+| `box` | `size` |
+| `ramp` | `length` along the slope, `width`, `angle`; with a heading of 0 it rises towards `-z` |
+
+Patches lie within 255 m of the middle along `x`, and from -335 to 175 along `z`, the part of the ground
+that is drawn in detail. Obstacles do not move, whatever hits them.
+
+### Example: a jump
+
+`assets/worlds/jump.toml`:
+
+```toml
+kind = "flat"
+base = "sand"
+
+[[patches]]
+surface = "asphalt"
+x = [-5.0, 5.0]
+z = [-250.0, 20.0]
+
+[[obstacles]]
+name = "ramp"
+kind = "ramp"
+length = 12.0
+width = 8.0
+angle = 14.0
+at = [0.0, 0.0, -90.0]
+surface = "metal"
+
+[[obstacles]]          # posts on both sides of the track
+name = "post"
+kind = "box"
+size = [0.3, 1.5, 0.3]
+at = [-5.5, 0.0, 0.0]
+surface = "metal"
+count = 12
+step = [0.0, 0.0, -20.0]
+
+[[obstacles]]
+name = "post"
+kind = "box"
+size = [0.3, 1.5, 0.3]
+at = [5.5, 0.0, 0.0]
+surface = "metal"
+count = 12
+step = [0.0, 0.0, -20.0]
+```
+
+`assets/worlds/jump.look.toml`:
+
+```toml
+[obstacles]
+ramp = [0.42, 0.47, 0.55]
+post = [0.95, 0.42, 0.08]
+```
+
+## What stays in the code
+
+- The laws of force, and the three kinds of vehicle with their controls and instruments.
+- The basic shapes, and what moves and how.
+- How a generated world is computed, the size of its runways, the colours of the sky.
+- Files are read when the game starts: to see a change, start it again.
+
+Why it is done this way is in [decision 0015](decisions/0015-vehicles-and-worlds-from-files.md).

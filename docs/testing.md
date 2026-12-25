@@ -29,6 +29,14 @@ to a file to listen to:
 SAMPLE=/tmp/boat.wav cargo test --release -p triphibian-game -- sample_of_a_boat --ignored
 ```
 
+## Files
+
+The shipped files are data, but they are tested like code: all of them must be read without a
+complaint, the file of the usual world must list every key with its default, and random worlds
+within the limits must have no walls and a dry, level start. For each kind of file a list of mistakes is
+tried, and the message must name the key. Tests also drive the van, and the slalom both weaving and straight on.
+How a new vehicle or world looks and drives is judged by hand.
+
 ## Reference results
 
 The `lab` has a scenario for every situation the vehicles have been tuned on (free fall, slope,

@@ -16,6 +16,8 @@ Educational, production-quality simulator of vehicles on land, air and water, in
 - No `unsafe` code. Library crates warn on missing documentation.
 - Run `scripts/check.sh` before calling a change done.
 - Notes, documentation and decision records carry no calendar dates: the history in git has them.
+- Vehicles and worlds are files (`docs/assets.md`): what is drawn goes in `X.look.toml`, never in the file
+  the libraries read. A new key needs a default that changes nothing, a check, and a line in the docs.
 - Record design decisions in `docs/decisions/`.
 - The work plan is `docs/plan.md`: follow the milestone planned there and keep its state up to date.
 

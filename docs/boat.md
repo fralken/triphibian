@@ -1,7 +1,7 @@
 # The boat
 
 A small open motorboat with an outboard engine, 5 m long and 900 kg. It is driven with
-`--vehicle boat`; its values are in `assets/vehicles/boat.toml`.
+`--vehicle boat`; its values are in [`assets/vehicles/boat.toml`](../assets/vehicles/boat.toml).
 
 ## What it is made of
 
@@ -57,8 +57,8 @@ few g. The tests in `crates/sim/tests/boat.rs` hold these limits: 14 to 19 m/s, 
 ## In the game
 
 - It starts in the open water nearest to the usual start, or to `--at`. On some seeds that is
-  nearly 2 km from the airstrip. The proving ground has no water, so the boat cannot be taken
-  there.
+  nearly 2 km from the airstrip. Flat worlds have no water, and a generated one may have none nearby, such as
+  `desert`: the boat cannot be taken there, and the game says so.
 - **Controls** are the pedals of a car: `W` for throttle, `S` to take it off and, pressed again
   when nearly stopped, to go astern. `A` and `D` move the helm.
 - `T` puts it upright. If it is not in open water, aground or in the shallows, it is taken to the
@@ -67,7 +67,7 @@ few g. The tests in `crates/sim/tests/boat.rs` hold these limits: 14 to 19 m/s, 
   hull, or the view would nod with every wave.
 - **Wake, spray and sound** of the water follow the hull ([water.md](water.md#what-the-game-draws-and-plays)).
 - **Instruments:** speed, throttle, gear (`F` or `R`), engine speed and the seed.
-- **Drawn** (`crates/game/src/view/boat.rs`): the hull follows the plan shape the physics floats
+- **Drawn** ([`boat.look.toml`](../assets/vehicles/boat.look.toml)): the hull follows the plan shape the physics floats
   and stays inside the collision box; a low cabin, from the end of the foredeck to the open cockpit aft, is shut off from the cockpit by a
   bulkhead and has its roof at the top of the box, so it adds nothing to what collides or floats; the floor of the cockpit is above the water line, since the
   sea would be seen through anything open below it. The engine hangs outside the box, turns with

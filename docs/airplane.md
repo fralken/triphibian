@@ -187,7 +187,8 @@ strip that has stalled, **white** for thrust.
 ### How it is drawn
 
 The fuselage is lofted through a few cross sections, and wings, tail and fin are drawn from the
-same strips the simulation uses (`view/plane.rs`, `view/shape.rs`). Each strip has a profile of the
+same strips the simulation uses (`view/surfaces.rs`, `view/shape.rs`). Sections, colours and thicknesses
+are in [`plane.look.toml`](../assets/vehicles/plane.look.toml). Each strip has a profile of the
 classic four digit family: the wing 12 % thick with the camber that gives its angle of zero lift
 (-2 degrees, about 2 %), tail and fin 9 % thick and symmetric, as their angle of zero lift is 0. A
 control surface is the back 30 % of the same profile and turns about the hinge on its mean line.

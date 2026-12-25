@@ -8,6 +8,7 @@ documented and tested.
 
 A car can be driven, and a light aeroplane flown, across a world without edges, made from a seed:
 coasts, hills, mountains and airstrips, under a sky with a time of day, and with a wind if asked.
+Vehicles and worlds are text files: [make your own](docs/assets.md) without building anything.
 A motorboat can be taken out on a sea with waves, and a car or a plane that reaches the water floats.
 Skid marks, smoke, dust, wing-tip trails, mist over the wing, wake, spray and sound follow from the
 physics.
@@ -31,12 +32,14 @@ cargo run --release -p triphibian-game -- --vehicle plane --altitude 300 --wind 
 cargo run --release -p triphibian-game -- --vehicle boat               # on the sea
 cargo run --release -p triphibian-game -- --vehicle boat --waves 1     # higher waves (0 to 2 m)
 cargo run --release -p triphibian-game -- --seed 7                     # another world, optimised
-cargo run -p triphibian-game -- --world proving                        # ramp, slalom and obstacles
+cargo run --release -p triphibian-game -- --world alps --vehicle plane # also archipelago, desert
+cargo run -p triphibian-game -- --world proving                        # ramp and obstacles; also slalom
 cargo run -p triphibian-game -- --at 5000,-2000,90 --time 18           # elsewhere, at sunset
 cargo run -p triphibian-game -- --msaa 1                               # for slower graphics cards
 cargo run --release -p triphibian-game -- --no-vsync                  # as many frames as it can, to measure
 cargo run -p triphibian-game -- --demo --arrows                        # a short stunt, with forces
-cargo run -p triphibian-game -- --vehicle assets/vehicles/car.toml     # a vehicle file of your own
+cargo run --release -p triphibian-game -- --vehicle van                # any file in assets/vehicles
+cargo run -p triphibian-game -- --vehicle my/truck.toml                # or anywhere else
 cargo run -p triphibian-game -- --demo --screenshot car.png --after 4  # capture one frame and exit
 cargo run -p triphibian-lab -- car-brake --seconds 6 --out brake.csv   # without graphics
 cargo run -p triphibian-lab -- plane-takeoff --out takeoff.csv         # the same for the plane
@@ -134,7 +137,8 @@ the desktop cannot be asked, the game says so in the log and goes on.
 | `crates/miniphysics` | a small physics core of our own, as a learning exercise |
 | `crates/lab` | headless scenarios |
 | `crates/game` | the game, built on Bevy |
-| `assets/vehicles` | vehicle descriptions |
+| `assets/vehicles` | vehicles: physics and look |
+| `assets/worlds` | worlds: what they are made of and their look |
 | `docs` | how it works, and why |
 
 See [docs/architecture.md](docs/architecture.md).

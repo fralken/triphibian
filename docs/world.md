@@ -9,7 +9,11 @@ look at, and what was left out.
 position of the home airstrip. Every question (height, material, water) is answered by computing it
 afresh, so it does not matter which places were visited first, or how far away they are.
 
-The same seed gives the same world as long as `GENERATOR_VERSION` does not change. A test pins the
+The numbers below are those of the usual world. Any of them can be changed in a
+[file](assets.md#generated-worlds), as `archipelago`, `desert` and `alps` do; flat courses are
+[another kind of file](assets.md#flat-worlds).
+
+The same seed and file give the same world as long as `GENERATOR_VERSION` does not change. A test pins the
 heights of a few places: when it fails, the generator has changed, and the version must be raised.
 
 The guarantee holds on any machine, to the last bit. The noise uses only integer arithmetic,
@@ -165,13 +169,14 @@ as a texture (Bevy's `DirectionalLightTexture`), projected along the rays, so ev
 through the cloud that is really between it and the sun, whatever the hour. It dims only the direct
 light, on ground and vehicles alike. The projection takes its axes from the sun, which turn with its
 azimuth, so the drawn sheet turns its pattern the same way (`cloud_light` in `clouds.rs`, with a test
-that a shadow lies under its cloud). Not on the proving ground, which has no clouds. `--time` sets the hour and `N` moves it on by two; time
+that a shadow lies under its cloud). Not in the flat worlds, which have no clouds. `--time` sets the hour and `N` moves it on by two; time
 does not pass by itself. Nights are dark until vehicles get headlights.
 
 ## Looking at it
 
 ```sh
 cargo run -p triphibian-game -- --seed 7                      # another world
+cargo run -p triphibian-game -- --world desert                # of another kind
 cargo run -p triphibian-game -- --at 80000,-60000             # start far away
 cargo run -p triphibian-game -- --at 990,1100,-90 --time 18   # heading east, at sunset
 cargo run -p triphibian-environment --example map -- 42 map.ppm 20   # 20 km seen from above

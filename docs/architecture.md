@@ -3,7 +3,8 @@
 This describes the intended design. So far the three interfaces, the simulation loop, rigid hulls,
 the generated world with its wind and waves, the car, the airplane, the boat, the lab and the game
 exist: see [physics.md](physics.md), [car.md](car.md), [airplane.md](airplane.md),
-[boat.md](boat.md), [water.md](water.md) and [world.md](world.md). Bodywork that deforms comes next: see the [plan](plan.md).
+[boat.md](boat.md), [water.md](water.md) and [world.md](world.md). Vehicles and worlds are
+described in files: see [assets.md](assets.md). Bodywork that deforms comes next: see the [plan](plan.md).
 
 ## Crates
 
@@ -128,5 +129,22 @@ meshes built from `Environment::height` ([decision 0003](decisions/0003-terrain-
 loaded around every vehicle, not around the camera. Physics always uses the finest grid, whatever
 is drawn.
 
-Several world styles share one interface: the endless world and the proving ground now, finite
-courses later.
+Several world styles share one interface: generated worlds without edges (`EndlessWorld`) and flat
+courses with obstacles (`FlatWorld`). A `WorldFile` says which of the two a file describes.
+
+## Descriptions
+
+Vehicles and worlds are data. Each has a file that the libraries read and, beside it, one that only
+the game reads:
+
+```text
+assets/vehicles/van.toml       -> VehicleConfig (sim)          -> force models
+assets/vehicles/van.look.toml  -> Look (game)                  -> parts, camera, sound
+assets/worlds/desert.toml      -> WorldConfig (environment)    -> EndlessWorld
+assets/worlds/slalom.toml      -> FlatConfig (environment)     -> FlatWorld, obstacles
+assets/worlds/desert.look.toml -> WorldLook (game)             -> colours, hour
+```
+
+`library.rs` in the game finds them by name or path. `view/parts.rs` turns a look into meshes, and takes
+from the vehicle's configuration what the physics already knows. How to write them is in
+[assets.md](assets.md), why they are so in [decision 0015](decisions/0015-vehicles-and-worlds-from-files.md).
