@@ -1,12 +1,13 @@
-//! Aircraft described in text files: a hull, lifting surfaces, a propeller and landing gear.
+//! Aircraft described in text files: a hull, lifting surfaces, a propeller, and landing gear or
+//! floats.
 
 use glam::{DMat3, DQuat, DVec3};
 use serde::Deserialize;
 
 use crate::{
-    BuoyancyConfig, ConfigError, Drag, Floating, Foil, FoilControl, FoilSpec, GRAVITY, Gear,
-    GroundSteeringConfig, HullPart, LegConfig, Propeller, PropellerConfig, Section, ShellConfig,
-    TyreConfig, VehicleSpec, WheelConfig,
+    BuoyancyConfig, ConfigError, Drag, FloatPiece, Floating, FloatsConfig, Foil, FoilControl,
+    FoilSpec, ForceModel, GRAVITY, Gear, GroundSteeringConfig, HullPart, LegConfig, Propeller,
+    PropellerConfig, Section, ShellConfig, TyreConfig, VehicleSpec, WheelConfig,
 };
 
 /// The aircraft shipped with the simulator, also used by the tests.
@@ -145,14 +146,21 @@ pub struct PlaneConfig {
     pub engine: PropellerConfig,
     /// Travel of the control surfaces.
     pub travel: TravelConfig,
-    /// The steered nose wheel.
-    pub steering: GroundSteeringConfig,
+    /// The steered nose wheel. This and the next two go with the landing gear.
+    #[serde(default)]
+    pub steering: Option<GroundSteeringConfig>,
     /// Size of the wheels, all alike.
-    pub wheel: WheelConfig,
+    #[serde(default)]
+    pub wheel: Option<WheelConfig>,
     /// Tyres, all alike.
-    pub tyre: TyreConfig,
-    /// The legs of the landing gear.
+    #[serde(default)]
+    pub tyre: Option<TyreConfig>,
+    /// The legs of the landing gear. None on a seaplane, which needs floats.
+    #[serde(default)]
     pub gear: Vec<LegConfig>,
+    /// Floats, for an aircraft that lives on the water.
+    #[serde(default)]
+    pub floats: Option<FloatsConfig>,
     /// Wing, tailplane and fin.
     pub surfaces: Vec<SurfaceConfig>,
     /// How the fuselage floats. Without it the aircraft sinks.
@@ -208,9 +216,24 @@ impl PlaneConfig {
                 "the engine needs positive power and thrust, 0 < efficiency <= 1 and no negative drag",
             ),
             (
-                positive(&[self.wheel.radius, self.wheel.inertia])
-                    && positive(&[self.steering.rate, self.steering.fade_speed])
-                    && not_negative(&[self.steering.max_angle]),
+                !self.gear.is_empty() || self.floats.is_some(),
+                "an aircraft needs landing gear or floats",
+            ),
+            (
+                [
+                    self.steering.is_some(),
+                    self.wheel.is_some(),
+                    self.tyre.is_some(),
+                ] == [!self.gear.is_empty(); 3],
+                "steering, wheel and tyre go with landing gear: all of them or none",
+            ),
+            (
+                self.wheel
+                    .is_none_or(|wheel| positive(&[wheel.radius, wheel.inertia]))
+                    && self.steering.is_none_or(|steering| {
+                        positive(&[steering.rate, steering.fade_speed])
+                            && not_negative(&[steering.max_angle])
+                    }),
                 "wheels and steering need positive values",
             ),
             (
@@ -226,8 +249,8 @@ impl PlaneConfig {
                             leg.brake_torque,
                             leg.handbrake_torque,
                         ])
-                }) && legs().any(|z| z < centre)
-                    && legs().any(|z| z >= centre),
+                }) && (self.gear.is_empty()
+                    || (legs().any(|z| z < centre) && legs().any(|z| z >= centre))),
                 "the gear needs legs both ahead of and behind the centre of mass",
             ),
             (
@@ -239,14 +262,23 @@ impl PlaneConfig {
                 "surfaces need a positive size and a stall above their angle of no lift, and no helm",
             ),
             (
-                positive(&[
-                    self.tyre.grip,
-                    self.tyre.peak_slip_ratio,
-                    self.tyre.peak_slip_angle,
-                    self.tyre.relaxation_long,
-                    self.tyre.relaxation_lat,
-                    self.tyre.reference_load,
-                ]),
+                !self
+                    .surfaces
+                    .iter()
+                    .any(|s| s.mirrored && s.control == Some(FoilControl::Rudder)),
+                "a mirrored rudder would push both ways: write a surface for each side",
+            ),
+            (
+                self.tyre.is_none_or(|tyre| {
+                    positive(&[
+                        tyre.grip,
+                        tyre.peak_slip_ratio,
+                        tyre.peak_slip_angle,
+                        tyre.relaxation_long,
+                        tyre.relaxation_lat,
+                        tyre.reference_load,
+                    ])
+                }),
                 "tyre values must be positive",
             ),
         ];
@@ -254,6 +286,9 @@ impl PlaneConfig {
             Some((_, what)) => Err(ConfigError::Invalid(what)),
             None => Ok(()),
         }?;
+        if let Some(floats) = &self.floats {
+            floats.check(self.body.mass)?;
+        }
         self.shell.map_or(Ok(()), |shell| {
             let body = &self.body;
             shell.check(
@@ -281,8 +316,22 @@ impl PlaneConfig {
         })
     }
 
-    /// Half the widest track and half the distance between the front and back wheels.
+    /// The engine, as the model that pushes the aircraft.
+    fn propulsion(&self) -> Box<dyn ForceModel> {
+        Box::new(Propeller::new(self.engine))
+    }
+
+    /// Where the engine pushes, in hull coordinates.
+    pub fn engine_position(&self) -> DVec3 {
+        DVec3::from_array(self.engine.position)
+    }
+
+    /// Half the widest track and half the distance between the front and back wheels, or the same
+    /// of the floats.
     pub fn footprint(&self) -> (f64, f64) {
+        if let (true, Some(floats)) = (self.gear.is_empty(), &self.floats) {
+            return (floats.track, (floats.back - floats.front) / 2.0);
+        }
         let half_track = self
             .gear
             .iter()
@@ -294,8 +343,14 @@ impl PlaneConfig {
         (half_track, (back - front) / 2.0)
     }
 
-    /// Height of the centre of the fuselage above level ground when the aircraft is at rest.
+    /// Height of the centre of the fuselage above level ground, or above calm water for an aircraft
+    /// without landing gear, when it is at rest.
     pub fn ride_height(&self) -> f64 {
+        let Some(wheel) = &self.wheel else {
+            return self.floats.map_or(0.0, |floats| {
+                -floats.bottom - floats.draught(self.body.mass)
+            });
+        };
         let centre = self.body.centre_of_mass[2];
         let group = |ahead: bool| {
             let legs: Vec<&LegConfig> = self
@@ -315,7 +370,7 @@ impl PlaneConfig {
             legs.iter()
                 .map(|leg| {
                     let s = leg.suspension;
-                    self.wheel.radius + s.rest_length - each / s.stiffness - leg.position[1]
+                    wheel.radius + s.rest_length - each / s.stiffness - leg.position[1]
                 })
                 .sum::<f64>()
                 / legs.len() as f64
@@ -323,7 +378,7 @@ impl PlaneConfig {
         (height(&front, on_front) + height(&back, 1.0 - on_front)) / 2.0
     }
 
-    /// The boxes of the surfaces, so that a wing tip or the tail can touch the ground.
+    /// The boxes of the surfaces and floats, so that a wing tip or the tail can touch the ground.
     fn parts(&self) -> Vec<HullPart> {
         self.strips()
             .iter()
@@ -336,25 +391,47 @@ impl PlaneConfig {
                     rotation: DQuat::from_mat3(&DMat3::from_cols(across, strip.normal, DVec3::Z)),
                 }
             })
+            .chain(self.floats.iter().flat_map(FloatsConfig::parts))
             .collect()
     }
 
-    /// The aircraft standing on `ground`, turned by `rotation`. It heads towards -z when
-    /// unturned.
+    /// All that keeps the aircraft on the water, if anything does.
+    fn floating(&self) -> Option<Floating> {
+        let half = DVec3::from_array(self.body.half_extents);
+        let Some(floats) = &self.floats else {
+            return self
+                .buoyancy
+                .as_ref()
+                .map(|buoyancy| Floating::new(half, buoyancy));
+        };
+        let fuselage = self.buoyancy.map(|config| FloatPiece {
+            centre: DVec3::ZERO,
+            half_extents: half,
+            tilt: 0.0,
+            config,
+            behind_step: false,
+        });
+        Some(Floating::joined(
+            floats.pieces().into_iter().chain(fuselage),
+        ))
+    }
+
+    /// The aircraft standing on `ground`, turned by `rotation`; without landing gear it floats
+    /// there, `ground` being a point of the water surface. It heads towards -z when unturned.
     pub fn vehicle(&self, ground: DVec3, rotation: DQuat) -> VehicleSpec {
         let body = &self.body;
         let centre_of_mass = DVec3::from_array(body.centre_of_mass);
-        let mut models: Vec<Box<dyn crate::ForceModel>> = vec![
-            Box::new(Gear::new(&self.gear, self.steering, self.wheel, self.tyre)),
-            Box::new(Propeller::new(self.engine)),
-            Box::new(Drag::new(body.drag_area, centre_of_mass)),
-        ];
+        let mut models: Vec<Box<dyn ForceModel>> = Vec::new();
+        if let (Some(steering), Some(wheel), Some(tyre)) = (self.steering, self.wheel, self.tyre) {
+            models.push(Box::new(Gear::new(&self.gear, steering, wheel, tyre)));
+        }
+        models.push(self.propulsion());
+        models.push(Box::new(Drag::new(body.drag_area, centre_of_mass)));
         for strip in self.strips() {
             models.push(Box::new(Foil::new(strip)));
         }
-        if let Some(buoyancy) = &self.buoyancy {
-            let half = DVec3::from_array(body.half_extents);
-            models.push(Box::new(Floating::new(half, buoyancy)));
+        if let Some(floating) = self.floating() {
+            models.push(Box::new(floating));
         }
         VehicleSpec {
             centre_of_mass,

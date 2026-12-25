@@ -12,6 +12,7 @@ use triphibian_sim::{
     VehicleSpec, Waves,
 };
 
+const SEAPLANE: &str = include_str!("../../../assets/vehicles/seaplane.toml");
 const HALF: DVec3 = DVec3::new(0.9, 0.35, 2.0);
 const MASS: f64 = 1000.0;
 const FRICTION: f64 = 0.5;
@@ -59,6 +60,8 @@ pub enum Scenario {
     PlaneTakeoff,
     /// A plane gliding with the engine off from 300 m.
     PlaneGlide,
+    /// A seaplane taking off from a flat sea at full throttle.
+    SeaplaneTakeoff,
     /// A box dropped, heeled, into a flat sea. Water scenarios run in the simulator only.
     FloatCalm,
     /// A box floating on waves of half a metre.
@@ -160,6 +163,7 @@ impl Scenario {
             | Self::RoofSlide
             | Self::PlaneTakeoff
             | Self::PlaneGlide
+            | Self::SeaplaneTakeoff
             | Self::BoatRun
             | Self::BoatTurn
             | Self::BoatWaves => level,
@@ -180,6 +184,7 @@ impl Scenario {
             | Self::BoatRun
             | Self::BoatTurn
             | Self::BoatWaves => 20.0,
+            Self::SeaplaneTakeoff => 30.0,
         }
     }
 
@@ -196,7 +201,10 @@ impl Scenario {
     }
 
     pub fn is_plane(self) -> bool {
-        matches!(self, Self::PlaneTakeoff | Self::PlaneGlide)
+        matches!(
+            self,
+            Self::PlaneTakeoff | Self::PlaneGlide | Self::SeaplaneTakeoff
+        )
     }
 
     pub fn is_boat(self) -> bool {
@@ -229,7 +237,9 @@ pub fn run(
     }
     let fits = match vehicle {
         Some(VehicleConfig::Car(_)) => scenario.is_car(),
-        Some(VehicleConfig::Plane(_)) => scenario.is_plane(),
+        Some(file @ VehicleConfig::Plane(_)) => {
+            scenario.is_plane() && file.afloat() == (scenario == Scenario::SeaplaneTakeoff)
+        }
         Some(VehicleConfig::Boat(_)) => scenario.is_boat(),
         None => true,
     };
@@ -256,6 +266,9 @@ pub fn run(
         Engine::Rapier if scenario.is_plane() => {
             let plane = match vehicle {
                 Some(VehicleConfig::Plane(plane)) => plane.clone(),
+                _ if scenario == Scenario::SeaplaneTakeoff => {
+                    PlaneConfig::from_toml(SEAPLANE).expect("the shipped seaplane is valid")
+                }
                 _ => PlaneConfig::standard(),
             };
             Ok(flying::run(scenario, &plane, steps))

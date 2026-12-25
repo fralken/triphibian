@@ -1,0 +1,167 @@
+# A light single-engined seaplane: the wings and tail of plane.toml on two floats, with a stronger
+# engine. It has no wheels, so it starts on the water. SI units; angles in degrees. Coordinates:
+# x right, y up, z towards the tail.
+
+[body]
+mass = 1000.0
+# Fuselage only; the surfaces below add their own shape for collisions.
+half_extents = [0.55, 0.55, 2.4]
+# Lower than without the floats.
+centre_of_mass = [0.0, -0.23, 0.0]
+# Pitch, yaw, roll.
+inertia = [1730.0, 2500.0, 1430.0]
+drag_area = 0.75
+friction = 0.4
+
+# How the fuselage floats. See docs/water.md.
+[buoyancy]
+share = 0.3
+cells = [3, 2, 5]
+damping = 0.3
+
+# The bodywork, which is dented by what it hits: nodes across, up and along the hull, share of the
+# mass that is in them, stiffness of the springs between them in Hz, the share of its length by
+# which a spring gives before it stays bent, and by which it can be bent at most.
+[shell]
+nodes = [3, 2, 7]
+mass_share = 0.15
+stiffness = 110.0
+yield_strain = 0.03
+crush = 0.5
+
+[engine]
+power = 260000.0
+static_thrust = 5000.0
+efficiency = 0.8
+idle_rpm = 800.0
+max_rpm = 2500.0
+position = [0.0, 0.0, -2.5]
+# With the throttle closed the air turns the propeller, which brakes the aircraft as a flat plate
+# of this area would. A propeller of 1.9 m has a disc of 2.8 m².
+idle_drag_area = 0.2
+
+[travel]
+aileron = 22.0
+elevator = 20.0
+rudder = 25.0
+
+# Two floats. The bottom of each is cut across at a step just behind the centre of mass: at speed the
+# seaplane slides on the part in front of it, which is what lets it leave the water. See
+# docs/water.md.
+[floats]
+# From the middle to the middle of each float.
+track = 1.1
+# Height of the bottom at the step, where the step is, and the two ends.
+bottom = -1.8
+step = 0.15
+front = -3.4
+back = 2.4
+width = 0.7
+height = 0.6
+# Behind the step the bottom is this much higher, and rises backwards; in front it rises forwards.
+step_height = 0.1
+front_angle = 2.0
+back_angle = 5.0
+# These as in [buoyancy]; the cells are those of each half of a float.
+share = 0.8
+cells = [2, 2, 4]
+damping = 0.3
+deadrise = 30.0
+skin = 0.003
+bow = { length = 1.2, width = 0.2 }
+
+# Wing: three strips a side, 15 m² in all. The outer strips carry the ailerons.
+[[surfaces]]
+position = [1.35, 0.72, -0.2]
+span = 1.7
+chord = 1.5
+dihedral = 3.0
+incidence = 2.0
+zero_lift = -2.0
+stall = 16.0
+drag = 0.01
+aspect = 7.3
+mirrored = true
+
+[[surfaces]]
+position = [3.0, 0.81, -0.2]
+span = 1.6
+chord = 1.5
+dihedral = 3.0
+incidence = 2.0
+zero_lift = -2.0
+stall = 16.0
+drag = 0.01
+aspect = 7.3
+mirrored = true
+
+[[surfaces]]
+position = [4.65, 0.89, -0.2]
+span = 1.7
+chord = 1.5
+dihedral = 3.0
+incidence = 2.0
+zero_lift = -2.0
+stall = 16.0
+drag = 0.01
+aspect = 7.3
+mirrored = true
+control = "aileron"
+effectiveness = 0.6
+
+# Tailplane with elevator.
+[[surfaces]]
+position = [0.9, 0.15, 4.3]
+span = 1.6
+chord = 0.9
+dihedral = 0.0
+incidence = 0.25
+zero_lift = 0.0
+stall = 15.0
+drag = 0.01
+aspect = 4.0
+mirrored = true
+control = "elevator"
+effectiveness = 0.65
+
+# Fin with rudder.
+[[surfaces]]
+position = [0.0, 0.85, 4.1]
+span = 1.4
+chord = 1.0
+dihedral = 90.0
+incidence = 0.0
+zero_lift = 0.0
+stall = 18.0
+drag = 0.01
+aspect = 1.8
+control = "rudder"
+effectiveness = 0.6
+
+# A small rudder in the water behind each float, moved with the one on the fin. They are high enough
+# to leave the water once the floats slide on it: lower, their drag would hold the seaplane back.
+[[surfaces]]
+position = [1.1, -1.5, 2.4]
+span = 0.35
+chord = 0.25
+dihedral = 90.0
+incidence = 0.0
+zero_lift = 0.0
+stall = 20.0
+drag = 0.02
+aspect = 1.5
+control = "rudder"
+effectiveness = 1.0
+
+[[surfaces]]
+position = [-1.1, -1.5, 2.4]
+span = 0.35
+chord = 0.25
+dihedral = 90.0
+incidence = 0.0
+zero_lift = 0.0
+stall = 20.0
+drag = 0.02
+aspect = 1.5
+control = "rudder"
+effectiveness = 1.0

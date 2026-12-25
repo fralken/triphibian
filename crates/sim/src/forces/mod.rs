@@ -17,7 +17,7 @@ mod wheel;
 
 pub use drag::Drag;
 pub use drivetrain::{Drivetrain, EngineConfig, EngineOutput, GearboxConfig};
-pub use floating::{BowConfig, BuoyancyConfig, Floating};
+pub use floating::{BowConfig, BuoyancyConfig, FloatPiece, Floating};
 pub use foil::{Foil, FoilControl, FoilSpec, Section};
 pub use gear::{Gear, GroundSteeringConfig, LegConfig};
 pub use model::{ForceModel, Step};

@@ -1,7 +1,8 @@
 //! Aeroplane scenarios: a script for its controls and what to record.
 
 use triphibian_sim::{
-    Controls, DQuat, DVec3, PlaneConfig, PlaneWorld, Simulation, Surface, SurfaceKind, VehicleId,
+    Controls, DQuat, DVec3, PlaneConfig, PlaneWorld, SeaWorld, Simulation, Surface, SurfaceKind,
+    VehicleId, Waves,
 };
 
 use crate::scenario::{Sample, Scenario};
@@ -20,14 +21,21 @@ pub struct PlaneSample {
     pub controls: Controls,
 }
 
-/// The plane starts at the origin heading towards -z: on the ground for a take-off, level at
-/// 300 m for a glide.
+/// The plane starts at the origin heading towards -z: on the ground for a take-off, on
+/// calm water for that of a seaplane, level at 300 m for a glide.
 pub fn run(scenario: Scenario, plane: &PlaneConfig, steps: usize) -> Vec<Sample> {
     let surface = Surface {
         friction: 1.0,
         kind: SurfaceKind::Asphalt,
     };
-    let mut sim = Simulation::new(PlaneWorld::flat(surface));
+    let mut sim = if scenario == Scenario::SeaplaneTakeoff {
+        Simulation::new(SeaWorld {
+            depth: 20.0,
+            waves: Waves::CALM,
+        })
+    } else {
+        Simulation::new(PlaneWorld::flat(surface))
+    };
     let mut spec = plane.vehicle(DVec3::ZERO, DQuat::IDENTITY);
     if scenario == Scenario::PlaneGlide {
         spec.position.y += 300.0;
@@ -42,6 +50,12 @@ pub fn run(scenario: Scenario, plane: &PlaneConfig, steps: usize) -> Vec<Sample>
             Scenario::PlaneTakeoff => Controls {
                 throttle: 1.0,
                 pitch: if airspeed > 25.0 { 0.35 } else { 0.0 },
+                ..Controls::default()
+            },
+            // Off the water at some 38 m/s; before that the stick is held back half way.
+            Scenario::SeaplaneTakeoff => Controls {
+                throttle: 1.0,
+                pitch: if airspeed < 39.0 { 0.5 } else { 0.25 },
                 ..Controls::default()
             },
             Scenario::PlaneGlide => Controls::default(),

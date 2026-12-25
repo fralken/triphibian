@@ -2,7 +2,21 @@
 
 use glam::{DQuat, DVec3};
 
-use crate::{BoatConfig, CarConfig, ConfigError, PlaneConfig, ShellConfig, VehicleSpec};
+use crate::{
+    BoatConfig, BowConfig, BuoyancyConfig, CarConfig, ConfigError, PlaneConfig, ShellConfig,
+    VehicleSpec,
+};
+
+/// The outline of a hull that meets the water, in the coordinates of the vehicle.
+#[derive(Clone, Copy, Debug)]
+pub struct HullShape {
+    /// Centre of the box around it.
+    pub centre: DVec3,
+    /// Half width, half height and half length of that box, in metres.
+    pub half_extents: DVec3,
+    /// How its front narrows, if it does.
+    pub bow: Option<BowConfig>,
+}
 
 /// A vehicle described in a text file.
 #[derive(Clone, Debug)]
@@ -16,11 +30,13 @@ pub enum VehicleConfig {
 }
 
 impl VehicleConfig {
-    /// Reads and checks a vehicle file. A file with an outboard engine is a boat; one with
-    /// lifting surfaces and no outboard is an aircraft.
+    /// Reads and checks a vehicle file. A file with axles is a car; one with an outboard engine is
+    /// a boat; one with lifting surfaces is an aircraft.
     pub fn from_toml(text: &str) -> Result<Self, ConfigError> {
         let table: toml::Table = toml::from_str(text).map_err(ConfigError::Parse)?;
-        if table.contains_key("outboard") {
+        if table.contains_key("axles") {
+            CarConfig::from_toml(text).map(Self::Car)
+        } else if table.contains_key("outboard") {
             BoatConfig::from_toml(text).map(Self::Boat)
         } else if table.contains_key("surfaces") {
             PlaneConfig::from_toml(text).map(Self::Plane)
@@ -66,6 +82,39 @@ impl VehicleConfig {
         }
     }
 
+    /// Whether the vehicle lives on the water and has nothing to stand on land with.
+    pub fn afloat(&self) -> bool {
+        match self {
+            Self::Car(_) => false,
+            Self::Plane(plane) => plane.gear.is_empty(),
+            Self::Boat(_) => true,
+        }
+    }
+
+    /// Whether the vehicle has wheels.
+    pub fn has_wheels(&self) -> bool {
+        !self.afloat()
+    }
+
+    /// The hulls that the vehicle rides the water on: the floats of a seaplane, or else the hull.
+    pub fn hulls(&self) -> Vec<HullShape> {
+        let buoyancy: Option<&BuoyancyConfig> = match self {
+            Self::Car(car) => car.buoyancy.as_ref(),
+            Self::Plane(plane) => {
+                if let Some(floats) = &plane.floats {
+                    return floats.outlines().to_vec();
+                }
+                plane.buoyancy.as_ref()
+            }
+            Self::Boat(boat) => Some(&boat.buoyancy),
+        };
+        vec![HullShape {
+            centre: DVec3::ZERO,
+            half_extents: DVec3::from_array(self.half_extents()),
+            bow: buoyancy.and_then(|buoyancy| buoyancy.bow),
+        }]
+    }
+
     /// Half the widest track and half the distance between the front and back wheels.
     pub fn footprint(&self) -> (f64, f64) {
         match self {
@@ -75,8 +124,8 @@ impl VehicleConfig {
         }
     }
 
-    /// Height of the centre of the hull above level ground, or above calm water for a boat,
-    /// when the vehicle is at rest.
+    /// Height of the centre of the hull above level ground, or above calm water for a vehicle that
+    /// is [`afloat`](Self::afloat), when it is at rest.
     pub fn ride_height(&self) -> f64 {
         match self {
             Self::Car(car) => car.ride_height(),
@@ -85,8 +134,8 @@ impl VehicleConfig {
         }
     }
 
-    /// The vehicle standing on `ground`, turned by `rotation`; a boat floats there, `ground`
-    /// being a point of the water surface. It heads towards -z when unturned.
+    /// The vehicle standing on `ground`, turned by `rotation`; one that is
+    /// [`afloat`](Self::afloat) floats there, `ground` being a point of the water surface. It heads towards -z when unturned.
     pub fn vehicle(&self, ground: DVec3, rotation: DQuat) -> VehicleSpec {
         match self {
             Self::Car(car) => car.vehicle(ground, rotation),

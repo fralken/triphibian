@@ -9,6 +9,9 @@
 //! water, with `1/2 rho A |v| v_n` along its normal, and feels skin friction along itself. Drag,
 //! planing, slamming, leeway and leaning into a turn all come from this one law. A face moving away
 //! from the water feels only the friction: there is no suction.
+//!
+//! Several hulls that belong to one vehicle, such as a fuselage and two floats, are joined in one
+//! model, so that they share the limit that keeps the step stable.
 
 use glam::{DMat3, DQuat, DVec3};
 use serde::Deserialize;
@@ -105,6 +108,23 @@ impl BuoyancyConfig {
     }
 }
 
+/// One of the hulls that [`Floating::joined`] puts together.
+#[derive(Clone, Copy, Debug)]
+pub struct FloatPiece {
+    /// Centre of the box, in the coordinates of the whole hull.
+    pub centre: DVec3,
+    /// Half width, half height and half length of the box, in metres.
+    pub half_extents: DVec3,
+    /// How much the front of the box is raised, in radians.
+    pub tilt: f64,
+    /// How it floats.
+    pub config: BuoyancyConfig,
+    /// Whether it follows a step in the bottom. The water parts from the edge of the step and does
+    /// not reach the front of what is behind it, so that end feels nothing. The parting itself is
+    /// not computed.
+    pub behind_step: bool,
+}
+
 /// A face of a cell on the outside of the hull, in hull coordinates.
 #[derive(Clone, Copy, Debug)]
 struct Face {
@@ -127,6 +147,8 @@ struct Cell {
     lift: f64,
     /// Vertical damping of the whole cell, in N s/m.
     damping: f64,
+    /// Friction coefficient of its faces.
+    skin: f64,
     mount: Option<MountId>,
 }
 
@@ -135,8 +157,7 @@ pub struct Floating {
     cells: Vec<Cell>,
     /// No point of a cell, or of a face of it, is further from the centre of the cell than this.
     reach: f64,
-    skin: f64,
-    /// The centre of the box, where the slope of the water is sampled.
+    /// The centre of the whole hull, where the slope of the water is sampled.
     middle: Option<MountId>,
     /// Face forces of the current step: entry of the telemetry, point, force. Kept here so that a
     /// step allocates nothing.
@@ -216,6 +237,7 @@ fn cell(index: [usize; 3], half_extents: DVec3, config: &BuoyancyConfig) -> Cell
             * (GRAVITY * half_extents.y).sqrt()
             * config.share
             / count[1] as f64,
+        skin: config.skin,
         mount: None,
     }
 }
@@ -261,10 +283,38 @@ impl Floating {
         Self {
             cells,
             reach: reach + MIN_FACE_HALF,
-            skin: config.skin,
             middle: None,
             loads: Vec::new(),
         }
+    }
+
+    /// Several hulls that move as one.
+    pub fn joined(pieces: impl IntoIterator<Item = FloatPiece>) -> Self {
+        let mut whole = Self {
+            cells: Vec::new(),
+            reach: 0.0,
+            middle: None,
+            loads: Vec::new(),
+        };
+        for piece in pieces {
+            let turn = DQuat::from_rotation_x(piece.tilt);
+            let hull = Self::new(piece.half_extents, &piece.config);
+            whole.reach = whole.reach.max(hull.reach);
+            whole.cells.extend(hull.cells.into_iter().map(|mut cell| {
+                if piece.behind_step {
+                    cell.faces.retain(|face| face.normal.z > -0.5);
+                }
+                cell.centre = piece.centre + turn * cell.centre;
+                cell.halves = cell.halves.map(|half| turn * half);
+                for face in &mut cell.faces {
+                    face.offset = turn * face.offset;
+                    face.halves = face.halves.map(|half| turn * half);
+                    face.normal = turn * face.normal;
+                }
+                cell
+            }));
+        }
+        whole
     }
 }
 
@@ -334,7 +384,7 @@ impl ForceModel for Floating {
                 let into = velocity.dot(normal);
                 let along = velocity - normal * into;
                 let pressure = 0.5 * WATER_DENSITY * face.area * wet;
-                let mut push = -along * (pressure * self.skin * along.length());
+                let mut push = -along * (pressure * cell.skin * along.length());
                 if into > 0.0 {
                     push -= normal * (pressure * speed * into);
                 }
@@ -373,7 +423,7 @@ mod tests {
     use triphibian_environment::{SeaWorld, Waves};
 
     use super::*;
-    use crate::{STEP, Simulation, VehicleSpec};
+    use crate::{STEP, Simulation, VehicleSpec, VehicleState};
 
     const CONFIG: BuoyancyConfig = BuoyancyConfig {
         share: 0.5,
@@ -415,6 +465,63 @@ mod tests {
             "{apart} m apart after {} m",
             halved.length()
         );
+    }
+
+    /// Where a hull of 900 kg with this model is after three seconds in waves.
+    fn adrift(model: Floating) -> VehicleState {
+        let mut simulation = Simulation::new(SeaWorld {
+            depth: 20.0,
+            waves: Waves::new(1, 0.5, DVec3::X),
+        });
+        let mut spec = VehicleSpec::cuboid(DVec3::new(0.9, 0.35, 2.0), 900.0);
+        spec.velocity = DVec3::new(2.0, 0.0, -8.0);
+        spec.models = vec![Box::new(model)];
+        let hull = simulation.spawn(spec);
+        for _ in 0..(3.0 / STEP).round() as usize {
+            simulation.step();
+        }
+        simulation.state(hull)
+    }
+
+    #[test]
+    fn one_piece_in_the_middle_is_the_hull_itself() {
+        let half = DVec3::new(0.9, 0.35, 2.0);
+        let piece = FloatPiece {
+            centre: DVec3::ZERO,
+            half_extents: half,
+            tilt: 0.0,
+            config: CONFIG,
+            behind_step: false,
+        };
+        let (alone, joined) = (
+            adrift(Floating::new(half, &CONFIG)),
+            adrift(Floating::joined([piece])),
+        );
+        assert!(alone.position.distance(joined.position) < 1e-9);
+        assert!(alone.velocity.distance(joined.velocity) < 1e-9);
+    }
+
+    #[test]
+    fn behind_a_step_only_the_front_end_is_missing() {
+        let half = DVec3::new(0.3, 0.2, 1.0);
+        let faces = |behind_step| -> Vec<Face> {
+            let piece = FloatPiece {
+                centre: DVec3::new(1.0, -1.0, 0.5),
+                half_extents: half,
+                tilt: -0.1,
+                config: BuoyancyConfig {
+                    bow: None,
+                    ..CONFIG
+                },
+                behind_step,
+            };
+            let hull = Floating::joined([piece]);
+            hull.cells.into_iter().flat_map(|cell| cell.faces).collect()
+        };
+        let area = |faces: &[Face]| faces.iter().map(|face| face.area).sum::<f64>();
+        let (whole, cut) = (faces(false), faces(true));
+        assert!((area(&whole) - area(&cut) - 4.0 * half.x * half.y).abs() < 1e-9);
+        assert!(cut.iter().all(|face| face.normal.z > -0.5));
     }
 
     #[test]

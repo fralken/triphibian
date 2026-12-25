@@ -260,7 +260,9 @@ pub(super) fn build(
         let (count, radius) = match vehicle {
             // Two on each axle.
             VehicleConfig::Car(car) => (2 * car.axles.len(), car.wheel.radius),
-            VehicleConfig::Plane(plane) => (plane.gear.len(), plane.wheel.radius),
+            VehicleConfig::Plane(plane) => {
+                (plane.gear.len(), plane.wheel.map_or(0.0, |w| w.radius))
+            }
             VehicleConfig::Boat(_) => (0, 0.0),
         };
         let wheels = Wheels::new(&mut meshes, &paints, wheels, radius as f32);
