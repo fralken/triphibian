@@ -11,6 +11,7 @@ use triphibian_sim::SurfaceKind;
 use super::is_loose;
 use crate::physics::Physics;
 use crate::scene::{Origin, OriginMoved};
+use crate::world_look::WorldLook;
 
 const WHEELS: usize = 4;
 
@@ -200,6 +201,7 @@ pub(super) fn packed_with_opacity(red: u8, green: u8, blue: u8, opacity: f32) ->
 
 fn steer_emitters(
     physics: Res<Physics>,
+    look: Res<WorldLook>,
     origin: Res<Origin>,
     mut moved: MessageReader<OriginMoved>,
     mut emitters: Query<(&mut Emitter, &mut Transform, &mut EffectProperties)>,
@@ -241,14 +243,18 @@ fn steer_emitters(
             continue;
         }
         transform.translation = origin.drawn(contact.point + contact.normal * 0.2);
-        let colour = match (emitter.puff, kind) {
-            (Puff::Smoke, _) => packed(215, 215, 220),
-            (_, SurfaceKind::Grass) => packed(146, 126, 86),
-            (_, SurfaceKind::Sand) => packed(236, 214, 164),
-            (_, SurfaceKind::Snow) => packed(245, 247, 252),
-            _ => packed(212, 198, 174),
+        let usual: [u8; 3] = match (emitter.puff, kind) {
+            (Puff::Smoke, _) => [215, 215, 220],
+            (_, SurfaceKind::Grass) => [146, 126, 86],
+            (_, SurfaceKind::Sand) => [236, 214, 164],
+            (_, SurfaceKind::Snow) => [245, 247, 252],
+            _ => [212, 198, 174],
         };
-        properties.set("colour", colour.into());
+        // Smoke comes from paved ground, which gives it no colour.
+        let [red, green, blue] = look
+            .tinted(kind, usual.map(|v| f32::from(v) / 255.0))
+            .map(|v| (v * 255.0).round() as u8);
+        properties.set("colour", packed(red, green, blue).into());
         // Some of the motion of the car is left in the air behind it.
         properties.set("drift", (state.velocity.as_vec3() * 0.12).into());
     }

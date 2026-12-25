@@ -1,0 +1,38 @@
+# Dunes and bare rock, and hardly any water. See endless.toml for every key.
+
+[land]
+share_bias = 0.6
+plains = 90.0
+
+[mountains]
+height = 260.0
+size = 900.0
+region = 2600.0
+from = 0.12
+to = 0.4
+
+[hills]                # the dunes
+height = 34.0
+size = 240.0
+least = 0.45
+region = 1800.0
+
+[bumps]
+height = 0.1
+size = 6.0
+
+[airstrips]
+one_in = 6
+
+[ground]
+rock_slope = 0.6
+gravel_slope = 0.5
+snow_above = 3000.0
+dry_below = 1.0        # sand wherever nothing else is
+gravel_over = 1.0
+
+[friction]
+sand = 0.6
+
+[conditions]
+wind = 3.0

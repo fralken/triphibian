@@ -1,0 +1,27 @@
+# Many small islands in a warm sea, each with a runway if it has the room. See endless.toml for
+# every key.
+
+[land]
+size = 2600.0
+share_bias = -0.1
+warp = 500.0
+warp_size = 1300.0
+plains = 35.0
+sea_slope = 130.0
+
+[mountains]
+height = 230.0
+size = 800.0
+region = 1800.0
+from = 0.05
+to = 0.35
+
+[airstrips]
+one_in = 1
+
+[ground]
+sand_below = 2.6
+
+[conditions]
+wind = 4.0
+waves = 0.4

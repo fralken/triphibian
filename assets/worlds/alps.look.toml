@@ -1,0 +1,12 @@
+# Deep green meadows, grey rock, cold lakes. See endless.look.toml for every key.
+
+hour = 9.0
+
+[ground]
+grass = [[0.24, 0.43, 0.17], [0.37, 0.52, 0.21]]
+rock = [[0.52, 0.52, 0.53], [0.40, 0.40, 0.42]]
+sand = [[0.66, 0.62, 0.54], [0.57, 0.54, 0.47]]
+
+[sea]
+colour = [0.04, 0.24, 0.30]
+deep = [0.003, 0.035, 0.06]

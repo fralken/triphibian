@@ -1,0 +1,9 @@
+# Orange sand and red rock. See endless.look.toml for every key.
+
+hour = 8.5
+
+[ground]
+sand = [[0.88, 0.62, 0.38], [0.79, 0.52, 0.30]]
+gravel = [[0.66, 0.46, 0.33], [0.57, 0.39, 0.28]]
+rock = [[0.60, 0.37, 0.27], [0.46, 0.29, 0.23]]
+sea_bed = [[0.60, 0.46, 0.32], [0.50, 0.38, 0.28]]

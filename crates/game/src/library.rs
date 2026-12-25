@@ -10,6 +10,7 @@ use bevy::log::info;
 use triphibian_sim::{VehicleConfig, WorldConfig};
 
 use crate::look::{self, Look};
+use crate::world_look::{self, WorldLook};
 
 /// A file that is also part of the program: its name, what the physics reads, how it is drawn if it
 /// says.
@@ -40,7 +41,7 @@ const WORLDS: [BuiltIn; 2] = [
     (
         "endless",
         include_str!("../../../assets/worlds/endless.toml"),
-        None,
+        Some(world_look::ENDLESS),
     ),
     // Here for its name only, so that it is listed with the others.
     (PROVING, "", None),
@@ -134,10 +135,18 @@ pub fn vehicle(asked: &str, assets: &Path) -> Result<(VehicleConfig, Look), Box<
     Ok((vehicle, look))
 }
 
-/// The generated world of this name or path.
-pub fn world(asked: &str, assets: &Path) -> Result<WorldConfig, Box<dyn Error>> {
+/// The generated world of this name or path, and how it is drawn.
+pub fn world(asked: &str, assets: &Path) -> Result<(WorldConfig, WorldLook), Box<dyn Error>> {
     let found = find(asked, &assets.join("worlds"), &WORLDS)?;
-    Ok(WorldConfig::from_toml(&found.text).map_err(|e| format!("{}: {e}", found.from))?)
+    let world = WorldConfig::from_toml(&found.text).map_err(|e| format!("{}: {e}", found.from))?;
+    let look = match found.look {
+        Some((text, from)) => WorldLook::from_toml(&text).map_err(|e| format!("{from}: {e}"))?,
+        None => {
+            info!("{} has no look: drawn as the shipped world", found.from);
+            WorldLook::default()
+        }
+    };
+    Ok((world, look))
 }
 
 #[cfg(test)]
@@ -224,13 +233,16 @@ mod tests {
         let nowhere = Path::new("/nowhere");
         assert_eq!(
             world("endless", nowhere).expect("built in"),
-            WorldConfig::default()
+            (WorldConfig::default(), WorldLook::default())
         );
         let path = folder.write_in("worlds", "flatter.toml", "[mountains]\nheight = 0.0");
         for asked in ["flatter", &path] {
-            let config = world(asked, &folder.0).expect("found");
+            let (config, look) = world(asked, &folder.0).expect("found");
             assert_eq!(config.mountains.height, 0.0);
+            assert_eq!(look, WorldLook::default());
         }
+        folder.write_in("worlds", "flatter.look.toml", "hour = 6.5");
+        assert_eq!(world("flatter", &folder.0).expect("found").1.hour, 6.5);
         let said = world("mars", &folder.0).expect_err("unknown").to_string();
         assert!(said.ends_with("endless, flatter, proving"), "{said}");
         folder.write_in("worlds", "bad.toml", "[land]\nsize = 0.0");

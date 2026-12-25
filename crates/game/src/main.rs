@@ -20,6 +20,7 @@ mod terrain_material;
 mod textures;
 mod view;
 mod water;
+mod world_look;
 
 use std::path::PathBuf;
 use std::process::{ExitCode, Termination};
@@ -30,6 +31,7 @@ use clap::Parser;
 use triphibian_sim::{EndlessWorld, VehicleConfig, open_water};
 
 use crate::scene::Scene;
+use crate::world_look::WorldLook;
 
 /// Where to start: a point in metres and, if given, a heading in degrees to the left of north.
 #[derive(Clone, Copy)]
@@ -87,9 +89,9 @@ struct Options {
     /// Samples per pixel to smooth the edges: 1, 2 or 4. Fewer are faster.
     #[arg(long, default_value = "2", value_parser = ["1", "2", "4"])]
     msaa: String,
-    /// Time of day in hours.
-    #[arg(long, default_value_t = 10.0)]
-    time: f32,
+    /// Time of day in hours, instead of that in the file of the world's look.
+    #[arg(long)]
+    time: Option<f32>,
     /// `car`, `plane`, `boat`, another file in the `vehicles` folder of the assets, without
     /// `.toml`, or the path of a vehicle description.
     #[arg(long, default_value = "car")]
@@ -143,14 +145,14 @@ fn play() -> Result<AppExit, Box<dyn std::error::Error>> {
     let options = Options::parse();
     let (vehicle, look) = library::vehicle(&options.vehicle, &options.assets)?;
 
-    let scene = if options.world == library::PROVING {
-        Scene::Proving
+    let (scene, world_look) = if options.world == library::PROVING {
+        (Scene::Proving, WorldLook::default())
     } else {
-        let config = library::world(&options.world, &options.assets)?;
+        let (config, look) = library::world(&options.world, &options.assets)?;
         let world = EndlessWorld::from_config(options.seed, &config)
             .with_wind(options.wind.unwrap_or(config.conditions.wind))
             .with_waves(options.waves.unwrap_or(config.conditions.waves));
-        Scene::Endless(Arc::new(world))
+        (Scene::Endless(Arc::new(world)), look)
     };
     if matches!(vehicle, VehicleConfig::Boat(_)) {
         let afloat = match &scene {
@@ -186,6 +188,7 @@ fn play() -> Result<AppExit, Box<dyn std::error::Error>> {
     .add_plugins((
         scene::ScenePlugin {
             scene: scene.clone(),
+            look: world_look,
         },
         physics::PhysicsPlugin {
             vehicle,
@@ -199,7 +202,9 @@ fn play() -> Result<AppExit, Box<dyn std::error::Error>> {
             demo: options.demo,
             steer_time: options.steer_time,
         },
-        sky::SkyPlugin { hour: options.time },
+        sky::SkyPlugin {
+            hour: options.time.unwrap_or(world_look.hour),
+        },
         clouds::CloudsPlugin,
         proving::ProvingPlugin,
         terrain::TerrainPlugin,

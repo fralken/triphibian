@@ -22,6 +22,7 @@ use crate::look::Look;
 use crate::physics::Physics;
 use crate::scene::{Origin, Scene};
 use crate::sky::{TimeOfDay, sky_colours};
+use crate::world_look::{SeaLook, WorldLook};
 
 /// Radius of the disc of water, in metres: past where the haze hides everything.
 const RADIUS: f32 = 11_000.0;
@@ -57,6 +58,7 @@ struct Sea;
 fn build(
     mut commands: Commands,
     scene: Res<Scene>,
+    look: Res<WorldLook>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<SeaMaterial>>,
 ) {
@@ -67,7 +69,7 @@ fn build(
         Sea,
         Mesh3d(meshes.add(disc())),
         MeshMaterial3d(materials.add(SeaMaterial {
-            base: sea_material(),
+            base: sea_material(&look.sea),
             extension: SeaSurface::default(),
         })),
         // The waves move the surface away from where the mesh was measured.
@@ -140,11 +142,12 @@ fn without_depth_bias(descriptor: &mut RenderPipelineDescriptor) {
     }
 }
 
-fn sea_material() -> StandardMaterial {
+fn sea_material(sea: &SeaLook) -> StandardMaterial {
+    let [red, green, blue] = sea.colour;
     StandardMaterial {
         // Clear enough to see the floor in the shallows, which carries the colour of the depth
         // (see `terrain.rs`).
-        base_color: Color::srgba(0.05, 0.22, 0.34, 0.5),
+        base_color: Color::srgba(red, green, blue, sea.opacity),
         perceptual_roughness: 0.18,
         alpha_mode: AlphaMode::Blend,
         // Blended surfaces are drawn farthest first, judged by the distance of the *middle* of
@@ -307,7 +310,7 @@ mod tests {
         };
         // What the standard material makes of its `depth_bias`: the same number, as the bias of
         // the depth test.
-        let material = sea_material();
+        let material = sea_material(&SeaLook::default());
         let mut descriptor = RenderPipelineDescriptor {
             depth_stencil: Some(DepthStencilState {
                 format: TextureFormat::Depth32Float,
@@ -429,7 +432,7 @@ mod tests {
     #[test]
     fn the_sea_is_drawn_before_anything_that_is_blended_over_it() {
         // The middle of a blended sheet is at most a few kilometres from the camera.
-        let material = sea_material();
+        let material = sea_material(&SeaLook::default());
         assert!(matches!(material.alpha_mode, AlphaMode::Blend));
         assert!(material.depth_bias <= -4.0 * RADIUS);
     }

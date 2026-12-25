@@ -1,0 +1,29 @@
+# High mountains with snow, green valleys and a few lakes. See endless.toml for every key.
+
+[land]
+size = 8000.0
+share_bias = 0.3
+plains = 160.0
+
+[mountains]
+height = 900.0
+size = 1900.0
+region = 4500.0
+from = -0.25
+to = 0.3
+
+[hills]
+height = 30.0
+size = 420.0
+
+[ground]
+rock_slope = 0.75
+gravel_slope = 0.6
+snow_above = 430.0
+snow_edge = 60.0
+dry_below = -1.0       # no dry land
+gravel_over = 0.5
+
+[conditions]
+wind = 2.0
+waves = 0.1

@@ -25,6 +25,7 @@ use crate::terrain_material::{
 };
 use crate::textures::{mipmapped, noise, speck};
 use crate::water::at_origin;
+use crate::world_look::{SeaLook, WorldLook};
 
 /// Ground is drawn at least this far from the camera, in metres.
 pub const REACH: f64 = 3500.0;
@@ -59,6 +60,7 @@ impl Plugin for TerrainPlugin {
 #[derive(Resource)]
 struct Ground {
     world: Arc<EndlessWorld>,
+    look: WorldLook,
     /// One for each level of tile: each has its own distances for sliding to the parent tile.
     materials: Vec<Handle<TerrainMaterial>>,
     /// Height of the camera above the ground that tiles were last chosen and slid by.
@@ -76,6 +78,7 @@ struct TileAt(TileKey);
 fn build(
     mut commands: Commands,
     scene: Res<Scene>,
+    look: Res<WorldLook>,
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<TerrainMaterial>>,
 ) {
@@ -108,6 +111,7 @@ fn build(
         .collect();
     commands.insert_resource(Ground {
         world: world.clone(),
+        look: *look,
         materials,
         above: f64::NAN,
         shown: HashMap::new(),
@@ -181,8 +185,8 @@ fn stream(
     missing.sort_by(|a, b| far(a).total_cmp(&far(b)));
     let free = BUILDING.saturating_sub(ground.building.len());
     for key in missing.into_iter().take(free) {
-        let world = ground.world.clone();
-        let task = AsyncComputeTaskPool::get().spawn(async move { tile_mesh(&world, key) });
+        let (world, look) = (ground.world.clone(), ground.look);
+        let task = AsyncComputeTaskPool::get().spawn(async move { tile_mesh(&world, &look, key) });
         ground.building.insert(key, task);
     }
 
@@ -293,16 +297,8 @@ fn shift(
 }
 
 /// The colour of the ground of a kind at a height, varied from place to place.
-fn colour(kind: SurfaceKind, height: f64, x: f64, z: f64) -> [f32; 4] {
-    let (one, other) = match kind {
-        SurfaceKind::Grass => ([0.33, 0.50, 0.19], [0.50, 0.57, 0.25]),
-        SurfaceKind::Sand if height < -0.3 => ([0.52, 0.49, 0.36], [0.42, 0.42, 0.33]),
-        SurfaceKind::Sand => ([0.86, 0.75, 0.52], [0.78, 0.66, 0.44]),
-        SurfaceKind::Gravel => ([0.58, 0.53, 0.45], [0.50, 0.45, 0.38]),
-        SurfaceKind::Rock => ([0.50, 0.47, 0.44], [0.39, 0.38, 0.37]),
-        SurfaceKind::Snow => ([0.97, 0.98, 1.0], [0.89, 0.92, 0.97]),
-        _ => ([0.33, 0.34, 0.36], [0.30, 0.31, 0.33]),
-    };
+fn colour(look: &WorldLook, kind: SurfaceKind, height: f64, x: f64, z: f64) -> [f32; 4] {
+    let [one, other] = look.pair(kind, height);
     let broad = noise(x / 90.0, z / 90.0, None);
     let fine = 0.9 + 0.2 * noise(x / 7.0, z / 7.0, None);
     let channel = |c: usize| {
@@ -312,26 +308,19 @@ fn colour(kind: SurfaceKind, height: f64, x: f64, z: f64) -> [f32; 4] {
     let dry = Color::srgb(channel(0), channel(1), channel(2))
         .to_linear()
         .to_f32_array();
-    under_water(dry, height - SEA_LEVEL)
+    under_water(&look.sea, dry, height - SEA_LEVEL)
 }
-
-/// Depth in metres over which the sea floor fades towards [`DEEP`].
-const CLEAR: f64 = 6.0;
-/// How much faster than that each colour fades: red first, as in real water.
-const FADE: [f64; 3] = [1.8, 0.8, 0.7];
-/// What is left of the sea floor where it is very deep, in linear light.
-const DEEP: [f32; 3] = [0.004, 0.04, 0.09];
 
 /// The colour of the ground seen through the water above it, `height` metres from the level of the
 /// sea. The sea itself has one opacity everywhere: the floor is tinted instead, so that the shallows
 /// stay clear and the deep water turns blue without the sea having to know how deep it is.
-fn under_water(colour: [f32; 4], height: f64) -> [f32; 4] {
+fn under_water(sea: &SeaLook, colour: [f32; 4], height: f64) -> [f32; 4] {
     if height >= 0.0 {
         return colour;
     }
-    std::array::from_fn(|c| match DEEP.get(c) {
+    std::array::from_fn(|c| match sea.deep.get(c) {
         Some(&deep) => {
-            let left = (height * FADE[c] / CLEAR).exp() as f32;
+            let left = (height * sea.fade[c] / sea.clear).exp() as f32;
             deep + (colour[c] - deep) * left
         }
         None => colour[c],
@@ -471,7 +460,7 @@ impl Parts {
 }
 
 /// The mesh of a tile, in coordinates from its corner.
-fn tile_mesh(world: &EndlessWorld, key: TileKey) -> Mesh {
+fn tile_mesh(world: &EndlessWorld, look: &WorldLook, key: TileKey) -> Mesh {
     let tile = Tile::sample(world, key);
     let (cells, spacing) = (key.cells(), key.spacing());
     let (west, north) = key.corner();
@@ -487,7 +476,7 @@ fn tile_mesh(world: &EndlessWorld, key: TileKey) -> Mesh {
                     west + (k % wide) as f64 * step,
                     north + (k / wide) as f64 * step,
                 );
-                colour(coarse.kinds[k], coarse.heights[k], x, z)
+                colour(look, coarse.kinds[k], coarse.heights[k], x, z)
             })
             .collect();
         (coarse, colours)
@@ -512,7 +501,7 @@ fn tile_mesh(world: &EndlessWorld, key: TileKey) -> Mesh {
         parts.vertex(
             [x as f32, height as f32, z as f32],
             tile.normals[k],
-            colour(kind, height, west + x, north + z),
+            colour(look, kind, height, west + x, north + z),
             slides_to,
         );
     }
@@ -584,9 +573,10 @@ mod tests {
     fn the_sea_floor_turns_to_deep_water_with_depth() {
         use SurfaceKind::*;
         for kind in [Asphalt, Grass, Gravel, Sand, Rock, Ice, Snow] {
-            let at = |height| colour(kind, height, 12.0, -34.0);
+            let look = WorldLook::default();
+            let at = |height| colour(&look, kind, height, 12.0, -34.0);
             // Dry ground keeps its own colour, and there is no jump at the water's edge.
-            let dry = under_water([0.5, 0.4, 0.3, 1.0], 0.0);
+            let dry = under_water(&look.sea, [0.5, 0.4, 0.3, 1.0], 0.0);
             assert_eq!(dry, [0.5, 0.4, 0.3, 1.0]);
             for c in 0..3 {
                 assert!((at(-1.0e-6)[c] - at(0.0)[c]).abs() < 1.0e-5, "{kind:?}");
@@ -597,7 +587,7 @@ mod tests {
             for step in 1..=200 {
                 let below = at(-0.25 * f64::from(step));
                 for c in 0..3 {
-                    let (now, before) = (below[c] - DEEP[c], above[c] - DEEP[c]);
+                    let (now, before) = (below[c] - look.sea.deep[c], above[c] - look.sea.deep[c]);
                     // The sand under water is of another, darker, colour than the beach, so
                     // only the distance counts, not the side it comes from.
                     assert!(now.abs() <= before.abs() + 1.0e-6, "{kind:?} {step} {c}");
@@ -623,7 +613,7 @@ mod tests {
             x: (home.x / 128.0).floor() as i32,
             z: (home.z / 128.0).floor() as i32,
         };
-        let mesh = tile_mesh(&world, key);
+        let mesh = tile_mesh(&world, &WorldLook::default(), key);
         let positions = mesh
             .attribute(Mesh::ATTRIBUTE_POSITION)
             .and_then(|a| a.as_float3())
@@ -684,7 +674,10 @@ mod tests {
             },
         ] {
             let parent = child.parent().expect("parent");
-            let (mine, theirs) = (tile_mesh(&world, child), tile_mesh(&world, parent));
+            let (mine, theirs) = (
+                tile_mesh(&world, &WorldLook::default(), child),
+                tile_mesh(&world, &WorldLook::default(), parent),
+            );
             let (positions, targets) = heights_and_targets(&mine);
             let (above, _) = heights_and_targets(&theirs);
             let Some(Indices::U32(indices)) = theirs.indices() else {
@@ -731,7 +724,8 @@ mod tests {
             x: 0,
             z: 0,
         };
-        let (positions, targets) = heights_and_targets(&tile_mesh(&world, top));
+        let (positions, targets) =
+            heights_and_targets(&tile_mesh(&world, &WorldLook::default(), top));
         assert!(positions.iter().zip(&targets).all(|(p, t)| p[1] == *t));
         let home = world.home();
         let key = TileKey {
@@ -739,7 +733,7 @@ mod tests {
             x: (home.x / 128.0).floor() as i32,
             z: (home.z / 128.0).floor() as i32,
         };
-        let mesh = tile_mesh(&world, key);
+        let mesh = tile_mesh(&world, &WorldLook::default(), key);
         let (positions, targets) = heights_and_targets(&mesh);
         let n = 129 * 129 + 4 * 128;
         assert!(positions.len() > n, "no lines");

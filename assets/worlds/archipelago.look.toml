@@ -1,0 +1,14 @@
+# Pale beaches and a turquoise sea. See endless.look.toml for every key.
+
+hour = 11.0
+
+[ground]
+grass = [[0.22, 0.46, 0.16], [0.40, 0.56, 0.22]]
+sand = [[0.95, 0.89, 0.74], [0.90, 0.82, 0.64]]
+sea_bed = [[0.80, 0.78, 0.62], [0.66, 0.70, 0.56]]
+
+[sea]
+colour = [0.02, 0.36, 0.44]
+opacity = 0.42
+deep = [0.003, 0.065, 0.12]
+clear = 11.0

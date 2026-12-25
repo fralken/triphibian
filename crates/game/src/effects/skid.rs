@@ -7,6 +7,7 @@ use super::ribbon::Ribbon;
 use crate::look::Look;
 use crate::physics::Physics;
 use crate::scene::{Origin, OriginMoved};
+use crate::world_look::WorldLook;
 
 const WHEELS: usize = 4;
 /// Quads shared by the four wheels: some hundreds of metres of marks.
@@ -57,7 +58,7 @@ fn lay(
     origin: Res<Origin>,
     mut moved: MessageReader<OriginMoved>,
     mut skids: ResMut<Skids>,
-    look: Res<Look>,
+    (look, world_look): (Res<Look>, Res<WorldLook>),
     mut meshes: ResMut<Assets<Mesh>>,
 ) {
     for shift in moved.read() {
@@ -95,12 +96,14 @@ fn lay(
         }
         let alpha = 0.3 + 0.5 * strength as f32;
         let colour = match contact.surface.kind {
-            SurfaceKind::Grass => Color::srgba(0.16, 0.11, 0.05, alpha),
-            SurfaceKind::Gravel => Color::srgba(0.27, 0.23, 0.18, alpha),
-            SurfaceKind::Sand => Color::srgba(0.45, 0.36, 0.22, alpha),
-            SurfaceKind::Snow => Color::srgba(0.42, 0.48, 0.58, alpha),
-            _ => Color::srgba(0.015, 0.015, 0.015, alpha),
+            SurfaceKind::Grass => [0.16, 0.11, 0.05],
+            SurfaceKind::Gravel => [0.27, 0.23, 0.18],
+            SurfaceKind::Sand => [0.45, 0.36, 0.22],
+            SurfaceKind::Snow => [0.42, 0.48, 0.58],
+            _ => [0.015, 0.015, 0.015],
         };
+        let [red, green, blue] = world_look.tinted(contact.surface.kind, colour);
+        let colour = Color::srgba(red, green, blue, alpha);
         skids
             .ribbon
             .extend(track, [point - across, point + across], colour.to_linear());
