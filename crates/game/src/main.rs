@@ -4,6 +4,7 @@
 mod audio;
 mod awake;
 mod camera;
+mod clouds;
 mod effects;
 mod hud;
 mod input;
@@ -178,6 +179,7 @@ fn main() -> Result<AppExit, Box<dyn std::error::Error>> {
             steer_time: options.steer_time,
         },
         sky::SkyPlugin { hour: options.time },
+        clouds::CloudsPlugin,
         proving::ProvingPlugin,
         terrain::TerrainPlugin,
         water::WaterPlugin,

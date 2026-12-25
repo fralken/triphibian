@@ -425,7 +425,7 @@ fn listen(
     let hardest = physics.splashes.iter().map(|s| s.peak).fold(0.0, f64::max);
     dials
         .slam
-        .set(slam(hardest / (mass(&physics.config) * GRAVITY)));
+        .set(slam(hardest / (physics.config.mass() * GRAVITY)));
     let speed = velocity.length() as f32;
     let (mut squeal, mut gravel) = (0.0_f32, 0.0_f32);
     for wheel in &telemetry.wheels {
@@ -451,14 +451,6 @@ fn listen(
 /// of the weight of the vehicle.
 fn slam(load: f64) -> f32 {
     ((load - THUMP_FROM) / (THUMP_FULL - THUMP_FROM)).clamp(0.0, 1.0) as f32
-}
-
-fn mass(config: &VehicleConfig) -> f64 {
-    match config {
-        VehicleConfig::Car(car) => car.body.mass,
-        VehicleConfig::Plane(plane) => plane.body.mass,
-        VehicleConfig::Boat(boat) => boat.body.mass,
-    }
 }
 
 #[cfg(test)]

@@ -234,11 +234,6 @@ impl Physics {
                 stalled |= foil.stalled;
             }
         }
-        let mass = match &self.config {
-            VehicleConfig::Plane(plane) => plane.body.mass,
-            VehicleConfig::Car(car) => car.body.mass,
-            VehicleConfig::Boat(boat) => boat.body.mass,
-        };
         Flight {
             airspeed,
             angle_of_attack: if flying {
@@ -247,7 +242,7 @@ impl Physics {
                 0.0
             },
             above_ground: at.y - environment.height(at.x, at.z).max(SEA_LEVEL),
-            load_factor: lift / (mass * GRAVITY),
+            load_factor: lift / (self.config.mass() * GRAVITY),
             airborne,
             warning: self.wing_margin > -WARNING,
             stalled,

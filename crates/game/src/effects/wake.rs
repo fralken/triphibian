@@ -240,10 +240,11 @@ fn stern(physics: &Physics) -> Option<Stern> {
         return None;
     }
     // The end of the hull that is last: the bow when going astern.
-    let (half, share) = match &physics.config {
-        VehicleConfig::Boat(boat) => (boat.body.half_extents, 0.8),
-        VehicleConfig::Car(car) => (car.body.half_extents, 0.7),
-        VehicleConfig::Plane(plane) => (plane.body.half_extents, 0.6),
+    let half = physics.config.half_extents();
+    let share = match &physics.config {
+        VehicleConfig::Boat(_) => 0.8,
+        VehicleConfig::Car(_) => 0.7,
+        VehicleConfig::Plane(_) => 0.6,
     };
     let end = if physics.forward_speed() < 0.0 {
         -half[2]

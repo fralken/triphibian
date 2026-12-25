@@ -29,6 +29,15 @@ impl VehicleConfig {
         }
     }
 
+    /// Mass of the whole vehicle, in kilograms.
+    pub fn mass(&self) -> f64 {
+        match self {
+            Self::Car(car) => car.body.mass,
+            Self::Plane(plane) => plane.body.mass,
+            Self::Boat(boat) => boat.body.mass,
+        }
+    }
+
     /// Half width, half height and half length of the hull, in metres.
     pub fn half_extents(&self) -> [f64; 3] {
         match self {

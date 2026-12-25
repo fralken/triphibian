@@ -78,15 +78,13 @@ struct Hull {
 
 impl Hull {
     fn of(config: &VehicleConfig) -> Self {
-        let (mass, half, bow) = match config {
-            VehicleConfig::Car(car) => (car.body.mass, car.body.half_extents, None),
-            VehicleConfig::Plane(plane) => (plane.body.mass, plane.body.half_extents, None),
-            VehicleConfig::Boat(boat) => {
-                (boat.body.mass, boat.body.half_extents, boat.buoyancy.bow)
-            }
+        let half = config.half_extents();
+        let bow = match config {
+            VehicleConfig::Car(_) | VehicleConfig::Plane(_) => None,
+            VehicleConfig::Boat(boat) => boat.buoyancy.bow,
         };
         Self {
-            weight: mass * GRAVITY,
+            weight: config.mass() * GRAVITY,
             half_width: half[0],
             half_length: half[2],
             bow,

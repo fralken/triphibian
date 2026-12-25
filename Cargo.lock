@@ -6084,7 +6084,6 @@ name = "triphibian-lab"
 version = "0.1.0"
 dependencies = [
  "clap",
- "triphibian-environment",
  "triphibian-miniphysics",
  "triphibian-sim",
 ]

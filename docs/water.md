@@ -89,7 +89,7 @@ On a calm sea the car floats about 0.52 m deep out of 0.70 m, and the fuselage o
 ## What the game draws and plays
 
 None of this acts on the physics. How the sea is drawn and what it costs is in
-[graphics-notes.md](graphics-notes.md#4-the-sea).
+[graphics-notes.md](graphics-notes.md#the-sea).
 
 | What | How | Where |
 |---|---|---|
