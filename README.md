@@ -16,8 +16,7 @@ Suspension, tyres, drivetrain, wings and terrain are our own: [how the car works
 [the physics underneath](docs/physics.md), [water and floating](docs/water.md),
 [how it is tested](docs/testing.md).
 
-Planned, in order: ~~physics basics~~, ~~car~~, ~~infinite world~~, ~~airplane~~, ~~consolidation~~,
-~~water and boat~~, deformable body. Each vehicle comes with its visual effects, driven by the physics: skid marks,
+Next comes bodywork that deforms; the [work plan](docs/plan.md) has the details. Each vehicle comes with its visual effects, driven by the physics: skid marks,
 dust, wing-tip trails, spray.
 
 ## Running

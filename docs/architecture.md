@@ -3,7 +3,7 @@
 This describes the intended design. So far the three interfaces, the simulation loop, rigid hulls,
 the generated world with its wind and waves, the car, the airplane, the boat, the lab and the game
 exist: see [physics.md](physics.md), [car.md](car.md), [airplane.md](airplane.md),
-[boat.md](boat.md), [water.md](water.md) and [world.md](world.md). Soft bodies come next.
+[boat.md](boat.md), [water.md](water.md) and [world.md](world.md). Bodywork that deforms comes next: see the [plan](plan.md).
 
 ## Crates
 

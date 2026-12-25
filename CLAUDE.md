@@ -17,6 +17,7 @@ Educational, production-quality simulator of vehicles on land, air and water, in
 - Run `scripts/check.sh` before calling a change done.
 - Notes, documentation and decision records carry no calendar dates: the history in git has them.
 - Record design decisions in `docs/decisions/`.
+- The work plan is `docs/plan.md`: follow the milestone planned there and keep its state up to date.
 
 ## Physics pitfalls
 See `docs/rapier-spike.md`. In short: soft bodies need triangle meshes, vehicles need
