@@ -1,11 +1,7 @@
 //! Draws the flat worlds: the ground with its patches, painted on a texture, and the obstacles.
 //! What there is and where comes from the file of the world, which the physics reads too.
 
-use bevy::{
-    asset::RenderAssetUsages,
-    mesh::{Indices, PrimitiveTopology},
-    prelude::*,
-};
+use bevy::{mesh::VertexAttributeValues, prelude::*};
 use triphibian_sim::{Environment, FlatWorld, Obstacle, ObstacleShape, SurfaceKind};
 
 use crate::scene::Scene;
@@ -85,27 +81,30 @@ const CENTRE_Z: f32 = -80.0;
 /// Texels along each side.
 const TEXELS: u32 = 1024;
 
+/// Side of the whole ground in metres.
+const GROUND: f32 = 6000.0;
+/// It is cut into this many squares along each side, though it is flat. Across a triangle some
+/// kilometres long the graphics card loses so much precision that the texture jumps about by more
+/// than a pixel from frame to frame when driving fast. Squares of 50 m keep it still.
+const SQUARES: u32 = 120;
+
 /// A large square whose texture coordinates run from 0 to 1 over the textured part and beyond it
 /// repeat the edge.
 fn ground_mesh() -> Mesh {
-    let half = 3000.0;
-    let corners = [(-half, -half), (-half, half), (half, half), (half, -half)];
-    let positions: Vec<[f32; 3]> = corners
-        .iter()
-        .map(|&(x, z)| [x, 0.0, CENTRE_Z + z])
+    let mesh = Plane3d::default()
+        .mesh()
+        .size(GROUND, GROUND)
+        .subdivisions(SQUARES - 1)
+        .build();
+    let uvs: Vec<[f32; 2]> = mesh
+        .attribute(Mesh::ATTRIBUTE_POSITION)
+        .and_then(VertexAttributeValues::as_float3)
+        .into_iter()
+        .flatten()
+        .map(|&[x, _, z]| [x / TEXTURED + 0.5, z / TEXTURED + 0.5])
         .collect();
-    let uvs: Vec<[f32; 2]> = corners
-        .iter()
-        .map(|&(x, z)| [x / TEXTURED + 0.5, z / TEXTURED + 0.5])
-        .collect();
-    Mesh::new(
-        PrimitiveTopology::TriangleList,
-        RenderAssetUsages::default(),
-    )
-    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
-    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0, 1.0, 0.0]; 4])
-    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
-    .with_inserted_indices(Indices::U32(vec![0, 1, 2, 0, 2, 3]))
+    mesh.with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
+        .translated_by(Vec3::Z * CENTRE_Z)
 }
 
 /// A speckle from -1 to 1 that depends only on the texel.
@@ -158,6 +157,23 @@ mod tests {
         for (range, centre) in PATCHED.iter().zip([0.0, f64::from(CENTRE_Z)]) {
             assert!(*range.start() >= centre - half && *range.end() <= centre + half);
         }
+    }
+
+    /// Large triangles make the texture tremble: see `SQUARES`.
+    #[test]
+    fn the_ground_is_made_of_small_triangles_that_face_up() {
+        let mesh = ground_mesh();
+        let (mut area, mut longest) = (0.0, 0.0_f32);
+        for triangle in mesh.triangles().expect("a list of triangles") {
+            let [a, b, c] = triangle.vertices;
+            area += (b - a).cross(c - a).y / 2.0;
+            longest = longest
+                .max(a.distance(b))
+                .max(b.distance(c))
+                .max(c.distance(a));
+        }
+        assert!((area / GROUND.powi(2) - 1.0).abs() < 1e-3, "{area}");
+        assert!(longest < 100.0, "{longest}");
     }
 
     #[test]

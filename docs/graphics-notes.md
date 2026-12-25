@@ -55,6 +55,15 @@ and colour slide; x and z stay.
 **Dropped.** Cross-fading two tiles (draws the ground twice, and they fight for depth); coarse values
 read from a texture (one texture a tile, no batching); more haze to hide the change.
 
+## Flat ground
+
+The ground of a flat world is level, but it is cut into squares of 50 m. As two triangles 6 km long
+its texture jumped by up to a pixel and a half from frame to frame at 130 km/h, in a different direction each
+time, and the ground seemed to tremble: the card works out where a pixel lies in a triangle with
+limited precision, and the error grows with the size of the triangle. With squares of 250 m the
+largest jump was 0.12 of a pixel, and with 64 m 0.03. **Do not draw anything that the camera moves
+close to with triangles much larger than what is seen.**
+
 ## Clouds
 
 One flat sheet, 20 km wide, 700 m above the sea, that follows the camera while its pattern stays over
