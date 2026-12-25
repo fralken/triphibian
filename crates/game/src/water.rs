@@ -62,7 +62,7 @@ fn build(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<SeaMaterial>>,
 ) {
-    if matches!(*scene, Scene::Proving) {
+    if matches!(*scene, Scene::Flat(_)) {
         return;
     }
     commands.spawn((

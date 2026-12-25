@@ -1,10 +1,11 @@
 //! The world and its vehicles, advanced by fixed steps.
 
 use std::collections::HashMap;
+use std::f64::consts::FRAC_PI_2;
 
 use glam::{DQuat, DVec3};
 use rapier3d_f64::prelude::*;
-use triphibian_environment::{Environment, Surface, SurfaceKind};
+use triphibian_environment::{Environment, ObstacleConfig, ObstacleShape, Surface, SurfaceKind};
 
 use crate::body::{Body, RigidMounts};
 use crate::ground::RapierGround;
@@ -108,6 +109,40 @@ impl Obstacle {
             rotation,
             surface,
         }
+    }
+
+    /// The obstacles that one entry in the file of a flat world stands for, in the order of the row.
+    pub fn row(described: &ObstacleConfig, surface: Surface) -> impl Iterator<Item = Self> {
+        let ObstacleConfig {
+            at,
+            heading,
+            count,
+            step,
+            shape,
+            ..
+        } = *described;
+        let yaw = heading.to_radians();
+        (0..count).map(move |i| {
+            let at = at + step * f64::from(i);
+            match shape {
+                ObstacleShape::Box { size } => {
+                    let half_extents = DVec3::from_array(size) / 2.0;
+                    Self {
+                        half_extents,
+                        position: at + DVec3::Y * half_extents.y,
+                        rotation: DQuat::from_rotation_y(yaw),
+                        surface,
+                    }
+                }
+                // Unturned it rises towards +x, and with a heading of zero towards -z.
+                ObstacleShape::Ramp {
+                    length,
+                    width,
+                    angle,
+                } => Self::ramp(at, angle.to_radians(), length, width, surface)
+                    .turned(at, FRAC_PI_2 + yaw),
+            }
+        })
     }
 
     /// The same obstacle turned by `yaw` radians about the vertical through `pivot`.

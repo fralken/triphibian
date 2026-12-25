@@ -199,7 +199,7 @@ fn build(
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    if matches!(*scene, Scene::Proving) {
+    if matches!(*scene, Scene::Flat(_)) {
         return;
     }
     let mesh = meshes.add(Mesh::new(

@@ -2,11 +2,10 @@
 
 use bevy::prelude::*;
 use triphibian_sim::{
-    DQuat, DVec3, FoilSpec, GRAVITY, Ground, SEA_LEVEL, STEP, Simulation, Splash, Start, Telemetry,
-    VehicleConfig, VehicleId, VehicleState, dry_land, open_water,
+    DQuat, DVec3, FoilSpec, GRAVITY, Ground, Obstacle, SEA_LEVEL, STEP, Simulation, Splash, Start,
+    Telemetry, VehicleConfig, VehicleId, VehicleState, dry_land, open_water,
 };
 
-use crate::proving::{TestGround, obstacles};
 use crate::scene::{Origin, Scene};
 
 /// A vehicle this far below the ground has fallen through it.
@@ -113,17 +112,14 @@ impl Physics {
     ) -> Self {
         let (mut sim, mut start) = match scene {
             Scene::Endless(world) => (Simulation::new(world.clone()), world.start()),
-            Scene::Proving => {
-                let mut sim = Simulation::new(TestGround);
-                for (obstacle, _) in obstacles() {
-                    sim.add_obstacle(obstacle);
+            Scene::Flat(world) => {
+                let mut sim = Simulation::new(world.clone());
+                for described in &world.config().obstacles {
+                    for obstacle in Obstacle::row(described, world.surface_of(described)) {
+                        sim.add_obstacle(obstacle);
+                    }
                 }
-                let start = Start {
-                    x: 0.0,
-                    z: 0.0,
-                    yaw: 0.0,
-                };
-                (sim, start)
+                (sim, world.start())
             }
         };
         if let Some((x, z, yaw)) = at {
@@ -437,14 +433,23 @@ fn pose(state: &VehicleState) -> Pose {
 mod tests {
     use super::*;
     use std::sync::Arc;
-    use triphibian_sim::{BoatConfig, CarConfig, Controls, EndlessWorld, Environment, PlaneConfig};
+    use triphibian_sim::{
+        BoatConfig, CarConfig, Controls, EndlessWorld, Environment, FlatConfig, FlatWorld,
+        PlaneConfig,
+    };
 
     fn car() -> VehicleConfig {
         VehicleConfig::Car(CarConfig::standard())
     }
 
+    /// The car in the flat world of a file.
+    fn flat(text: &str) -> Physics {
+        let world = FlatWorld::new(FlatConfig::from_toml(text).expect("valid"));
+        Physics::new(car(), &Scene::Flat(Arc::new(world)), None, None)
+    }
+
     fn proving() -> Physics {
-        Physics::new(car(), &Scene::Proving, None, None)
+        flat(include_str!("../../../assets/worlds/proving.toml"))
     }
 
     fn drive(physics: &mut Physics, throttle: f64, seconds: f64, mut watch: impl FnMut(&Physics)) {
@@ -495,6 +500,59 @@ mod tests {
         );
         assert!(bounce > 0.05, "the bumps were not felt: {bounce}");
         assert!(lowest_upright > 0.97);
+    }
+
+    /// Drives the slalom at about 8 m/s along the line `path`, x for each z, and returns how far
+    /// it got in 45 s.
+    fn slalom(path: impl Fn(f64) -> f64) -> f64 {
+        let mut physics = flat(include_str!("../../../assets/worlds/slalom.toml"));
+        physics.place(path(30.0), 30.0, 0.0);
+        for _ in 0..(45.0 / STEP) as usize {
+            let state = physics.state();
+            let ahead = state.position.z - 6.0;
+            let aim = DVec3::new(path(ahead), state.position.y, ahead) - state.position;
+            let off = state.rotation.inverse() * aim;
+            let controls = Controls {
+                throttle: (0.5 * (8.0 - physics.forward_speed())).clamp(0.0, 1.0),
+                steering: (2.0 * off.x / -off.z).clamp(-1.0, 1.0),
+                ..Controls::default()
+            };
+            physics.sim.set_controls(physics.id, controls);
+            physics.step();
+            if physics.state().position.z < -235.0 {
+                break;
+            }
+        }
+        physics.state().position.z
+    }
+
+    #[test]
+    fn the_slalom_is_driven_by_weaving_and_not_by_going_straight() {
+        let weaving = slalom(|z| 1.6 * (std::f64::consts::PI * z.min(0.0) / 20.0).cos());
+        assert!(weaving < -235.0, "stopped at {weaving}");
+        for x in [-0.9, -0.5, 0.0, 0.5, 0.9] {
+            let straight = slalom(|_| x);
+            assert!(straight > -30.0, "from x = {x} it got to {straight}");
+        }
+    }
+
+    #[test]
+    fn the_jump_at_the_end_of_the_slalom_can_be_landed() {
+        let mut physics = flat(include_str!("../../../assets/worlds/slalom.toml"));
+        assert_eq!(physics.state().position.z, 30.0);
+        physics.place(0.0, -246.0, 0.0);
+        physics.sim.set_velocity(physics.id, DVec3::NEG_Z * 13.0);
+        let mut airborne = 0;
+        drive(&mut physics, 0.3, 3.5, |p| {
+            airborne += u32::from(p.telemetry().wheels.iter().all(|w| w.contact.is_none()));
+        });
+        assert!(f64::from(airborne) * STEP > 0.3, "never left the ground");
+        assert!(upright(&physics) > 0.9, "did not land on its wheels");
+        assert!(
+            physics.state().position.z < -287.0,
+            "{}",
+            physics.state().position
+        );
     }
 
     /// Speed of the car and whether all its wheels touch something.

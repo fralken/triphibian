@@ -184,8 +184,8 @@ The look of a world has `hour` (option `--time` wins), `[ground]` with two colou
 
 ### Steps of M10
 
-**Progress:** steps 0 to 5 are built. `--world` already takes a name or a path. Dust and ruts follow the
-colours of the ground, which the plan had not foreseen. Next: step 6.
+**Progress:** steps 0 to 6 are built. Dust and ruts follow the colours of the ground, which the plan had not
+foreseen. `proving.rs` is now `flat.rs`, since it draws any flat world. Next: step 7.
 
 `scripts/check.sh` passes at the end of each. **No reference file of the lab and no pinned value may change.** Commits, when asked for:
 after 0, 2, 4, 6 and 7. Before step 1, build the release game and keep the binary in the scratchpad: it is the "before" of every comparison.

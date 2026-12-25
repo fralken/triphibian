@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use bevy::prelude::*;
-use triphibian_sim::{DVec3, EndlessWorld};
+use triphibian_sim::{DVec3, EndlessWorld, FlatWorld};
 
 use crate::physics::Physics;
 use crate::world_look::WorldLook;
@@ -18,8 +18,8 @@ const SNAP: f64 = 512.0;
 pub enum Scene {
     /// The generated world.
     Endless(Arc<EndlessWorld>),
-    /// Flat ground with a ramp and obstacles.
-    Proving,
+    /// Flat ground with patches and obstacles, from a file.
+    Flat(Arc<FlatWorld>),
 }
 
 /// The point of the world that is drawn at zero. The simulation works in `f64`, the drawing in
@@ -46,7 +46,7 @@ pub struct ScenePlugin {
 impl Plugin for ScenePlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(self.scene.clone())
-            .insert_resource(self.look)
+            .insert_resource(self.look.clone())
             .init_resource::<Origin>()
             .add_message::<OriginMoved>()
             // Before anything is drawn in this frame.
@@ -67,8 +67,8 @@ fn follow(
     mut origin: ResMut<Origin>,
     mut messages: MessageWriter<OriginMoved>,
 ) {
-    // The proving ground is small, and drawn once where it is.
-    if matches!(*scene, Scene::Proving) {
+    // A flat world is small, and drawn once where it is.
+    if matches!(*scene, Scene::Flat(_)) {
         return;
     }
     if let Some(next) = moved(origin.0, physics.state().position) {

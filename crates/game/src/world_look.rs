@@ -1,6 +1,7 @@
 //! How a world is drawn, read from a file beside the one it is generated from: the colours of the
 //! ground and of the sea, and the hour of the start. See `docs/assets.md`.
 
+use std::collections::BTreeMap;
 use std::fmt;
 
 use bevy::prelude::*;
@@ -18,8 +19,11 @@ const WET: f64 = -0.3;
 /// Two colours in sRGB: the ground goes from one to the other from place to place.
 pub type Pair = [[f32; 3]; 2];
 
+/// Obstacles whose colour is not said.
+const CONCRETE: [f32; 3] = [0.55, 0.54, 0.5];
+
 /// The colours of a world. Every key is optional.
-#[derive(Resource, Clone, Copy, Debug, PartialEq, Deserialize)]
+#[derive(Resource, Clone, Debug, PartialEq, Deserialize)]
 #[cfg_attr(test, derive(Serialize))]
 #[serde(default, deny_unknown_fields)]
 pub struct WorldLook {
@@ -27,6 +31,8 @@ pub struct WorldLook {
     pub hour: f32,
     pub ground: GroundLook,
     pub sea: SeaLook,
+    /// The colour in sRGB of the obstacles of each name, in a flat world.
+    pub obstacles: BTreeMap<String, [f32; 3]>,
 }
 
 impl Default for WorldLook {
@@ -35,6 +41,7 @@ impl Default for WorldLook {
             hour: 10.0,
             ground: GroundLook::default(),
             sea: SeaLook::default(),
+            obstacles: BTreeMap::new(),
         }
     }
 }
@@ -144,6 +151,10 @@ impl WorldLook {
                 "the colours of ground must be from 0 to 1",
             ),
             (
+                self.obstacles.values().flatten().all(share),
+                "the colours of obstacles must be from 0 to 1",
+            ),
+            (
                 sea.colour.iter().chain(&sea.deep).all(share) && share(&sea.opacity),
                 "sea.colour, sea.deep and sea.opacity must be from 0 to 1",
             ),
@@ -176,6 +187,12 @@ impl WorldLook {
         }
     }
 
+    /// The colour of the obstacles of this name.
+    pub fn obstacle(&self, name: &str) -> Color {
+        let [red, green, blue] = *self.obstacles.get(name).unwrap_or(&CONCRETE);
+        Color::srgb(red, green, blue)
+    }
+
     /// The colour of something made of the ground itself, such as its dust, given the colour it
     /// has in the shipped world: it differs from that as the ground does. On grass it is the earth
     /// below that shows, so the colour stays.
@@ -186,8 +203,9 @@ impl WorldLook {
         ) {
             return usual;
         }
-        let here = self.pair(kind, f64::MAX)[0];
-        let there = Self::default().pair(kind, f64::MAX)[0];
+        let middle = |[a, b]: Pair| -> [f32; 3] { std::array::from_fn(|c| (a[c] + b[c]) / 2.0) };
+        let here = middle(self.pair(kind, f64::MAX));
+        let there = middle(Self::default().pair(kind, f64::MAX));
         std::array::from_fn(|c| (usual[c] * (here[c] / there[c])).min(1.0))
     }
 }
@@ -235,6 +253,7 @@ mod tests {
                 "[ground]\nsand = [[255.0, 0.0, 0.0], [1.0, 0.0, 0.0]]",
                 "ground",
             ),
+            ("[obstacles]\nramp = [1.0, 2.0, 0.0]", "obstacles"),
             ("[sea]\nopacity = 2.0", "sea.opacity"),
             ("[sea]\nclear = 0.0", "sea.clear"),
             ("[sea]\nfade = [nan, 1.0, 1.0]", "sea.fade"),

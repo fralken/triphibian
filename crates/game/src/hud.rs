@@ -252,7 +252,7 @@ fn dashboard(
     let paused = if time.is_paused() { "   PAUSED" } else { "" };
     let place = match &*scene {
         Scene::Endless(world) => format!("   seed {}", world.seed()),
-        Scene::Proving => String::new(),
+        Scene::Flat(_) => String::new(),
     };
     if physics.is_plane() {
         let flight = physics.flight();
@@ -309,7 +309,7 @@ fn dashboard(
     let speed = physics.forward_speed().abs() * 3.6;
     let altitude = match &*scene {
         Scene::Endless(_) => format!("   altitude {:.0} m", metres(physics.state().position.y)),
-        Scene::Proving => String::new(),
+        Scene::Flat(_) => String::new(),
     };
     text.0 = format!("{speed:3.0} km/h   gear {gear}   {rpm:4.0} rpm{altitude}{place}{paused}");
 }

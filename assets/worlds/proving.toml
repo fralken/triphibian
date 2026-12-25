@@ -1,0 +1,105 @@
+# The proving ground, and the list of everything a flat world can set. Every key is optional but
+# `kind` and those that describe a patch or an obstacle.
+# Lengths are in metres, angles in degrees. x points to the right of the start, z behind it.
+
+kind = "flat"
+base = "grass"         # the ground outside the patches: asphalt, grass, gravel, sand, rock or snow
+
+[start]
+x = 0.0
+z = 0.0
+heading = 0.0          # to the left of -z
+
+# Where the ground is made of something else. The first patch that holds a point wins.
+# They lie from -255 to 255 along x and from -335 to 175 along z.
+
+[[patches]]
+surface = "gravel"
+x = [14.0, 32.0]
+z = [-130.0, -20.0]
+
+[[patches]]
+surface = "sand"
+x = [-36.0, -18.0]
+z = [-120.0, -60.0]
+
+[[patches]]
+surface = "asphalt"
+x = [-40.0, 40.0]
+z = [-200.0, 40.0]
+
+[friction]             # from 0.05 to 1.5
+asphalt = 1.0
+grass = 0.7
+gravel = 0.65
+sand = 0.55
+rock = 0.85
+snow = 0.35
+metal = 0.8
+
+# Solid things, which do not move. `at` is the middle of the base, or of the foot of a ramp;
+# `heading` turns them to the left; `friction` replaces that of the surface; `count` and `step`
+# make a row. The name gives the colour, in the look of the world.
+
+# Straight ahead of the start, rising away from it.
+[[obstacles]]
+name = "ramp"
+kind = "ramp"
+length = 10.0                 # along the slope
+width = 6.0
+angle = 11.459155902616466    # a fifth of a radian
+at = [0.0, 0.0, -45.0]
+heading = 0.0                 # 0 rises towards -z
+surface = "metal"
+
+# A slalom on the left.
+[[obstacles]]
+name = "pylon"
+kind = "box"
+size = [0.4, 1.0, 0.4]
+at = [-10.0, 0.0, -20.0]
+surface = "metal"
+count = 8
+step = [0.0, 0.0, -12.0]
+
+# Speed bumps on the right, sunk a little.
+[[obstacles]]
+name = "bump"
+kind = "box"
+size = [4.0, 0.1, 0.4]
+at = [8.0, -0.02, -25.0]
+surface = "asphalt"
+count = 6
+step = [0.0, 0.0, -2.5]
+
+[[obstacles]]
+name = "crate"
+kind = "box"
+size = [1.2, 1.2, 1.2]
+at = [9.0, 0.0, -8.0]
+surface = "metal"
+friction = 0.6
+
+[[obstacles]]
+name = "crate"
+kind = "box"
+size = [1.8, 1.8, 1.8]
+at = [11.0, 0.0, -12.0]
+surface = "metal"
+friction = 0.6
+
+[[obstacles]]
+name = "crate"
+kind = "box"
+size = [1.2, 1.2, 1.2]
+at = [-9.0, 0.0, 6.0]
+surface = "metal"
+friction = 0.6
+
+# At the end of the asphalt.
+[[obstacles]]
+name = "wall"
+kind = "box"
+size = [40.0, 1.5, 1.0]
+at = [0.0, 0.0, -198.0]
+surface = "metal"

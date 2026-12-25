@@ -200,7 +200,7 @@ fn spawn(
     let (start, end) = match *scene {
         Scene::Endless(_) if physics.is_plane() => (1500.0, REACH as f32),
         Scene::Endless(_) => (400.0, REACH as f32),
-        Scene::Proving => (150.0, 900.0),
+        Scene::Flat(_) => (150.0, 900.0),
     };
     let (car, rotation) = physics.drawn_pose(&origin, 1.0);
     let CameraLook { behind, above, .. } = look.camera;

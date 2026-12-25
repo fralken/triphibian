@@ -1,0 +1,86 @@
+# A slalom that begins on asphalt and goes on over gravel and snow, with a jump at the end.
+# See proving.toml for every key of a flat world.
+
+kind = "flat"
+
+[start]
+z = 30.0
+
+[[patches]]
+surface = "asphalt"
+x = [-14.0, 14.0]
+z = [-85.0, 45.0]
+
+[[patches]]
+surface = "gravel"
+x = [-14.0, 14.0]
+z = [-165.0, -85.0]
+
+[[patches]]
+surface = "snow"
+x = [-14.0, 14.0]
+z = [-245.0, -165.0]
+
+[[patches]]            # run-up and landing
+surface = "asphalt"
+x = [-14.0, 14.0]
+z = [-334.0, -245.0]
+
+# The pylons to weave through, one each 20 m: almost in a line, a little to the left and to the
+# right in turn, too close to the middle for a car to go straight on between them.
+[[obstacles]]
+name = "left"
+kind = "box"
+size = [0.4, 1.2, 0.4]
+at = [-0.3, 0.0, 0.0]
+surface = "metal"
+count = 6
+step = [0.0, 0.0, -40.0]
+
+[[obstacles]]
+name = "right"
+kind = "box"
+size = [0.4, 1.2, 0.4]
+at = [0.3, 0.0, -20.0]
+surface = "metal"
+count = 6
+step = [0.0, 0.0, -40.0]
+
+# Low walls along both sides.
+[[obstacles]]
+name = "side"
+kind = "box"
+size = [0.5, 0.6, 12.0]
+at = [-14.5, 0.0, 30.0]
+surface = "metal"
+count = 14
+step = [0.0, 0.0, -20.0]
+
+[[obstacles]]
+name = "side"
+kind = "box"
+size = [0.5, 0.6, 12.0]
+at = [14.5, 0.0, 30.0]
+surface = "metal"
+count = 14
+step = [0.0, 0.0, -20.0]
+
+# The jump: two ramps back to back, with a gap.
+[[obstacles]]
+name = "ramp"
+kind = "ramp"
+length = 9.0
+width = 8.0
+angle = 12.0
+at = [0.0, 0.0, -262.0]
+surface = "metal"
+
+[[obstacles]]
+name = "ramp"
+kind = "ramp"
+length = 9.0
+width = 8.0
+angle = 12.0
+at = [0.0, 0.0, -287.0]
+heading = 180.0
+surface = "metal"

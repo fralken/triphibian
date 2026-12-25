@@ -6,12 +6,12 @@ mod awake;
 mod camera;
 mod clouds;
 mod effects;
+mod flat;
 mod hud;
 mod input;
 mod library;
 mod look;
 mod physics;
-mod proving;
 mod scene;
 mod screenshot;
 mod sky;
@@ -28,10 +28,9 @@ use std::sync::Arc;
 
 use bevy::prelude::*;
 use clap::Parser;
-use triphibian_sim::{EndlessWorld, VehicleConfig, open_water};
+use triphibian_sim::{EndlessWorld, FlatWorld, VehicleConfig, WorldFile, open_water};
 
 use crate::scene::Scene;
-use crate::world_look::WorldLook;
 
 /// Where to start: a point in metres and, if given, a heading in degrees to the left of north.
 #[derive(Clone, Copy)]
@@ -145,14 +144,15 @@ fn play() -> Result<AppExit, Box<dyn std::error::Error>> {
     let options = Options::parse();
     let (vehicle, look) = library::vehicle(&options.vehicle, &options.assets)?;
 
-    let (scene, world_look) = if options.world == library::PROVING {
-        (Scene::Proving, WorldLook::default())
-    } else {
-        let (config, look) = library::world(&options.world, &options.assets)?;
-        let world = EndlessWorld::from_config(options.seed, &config)
-            .with_wind(options.wind.unwrap_or(config.conditions.wind))
-            .with_waves(options.waves.unwrap_or(config.conditions.waves));
-        (Scene::Endless(Arc::new(world)), look)
+    let (world, world_look) = library::world(&options.world, &options.assets)?;
+    let scene = match world {
+        WorldFile::Generated(config) => {
+            let world = EndlessWorld::from_config(options.seed, &config)
+                .with_wind(options.wind.unwrap_or(config.conditions.wind))
+                .with_waves(options.waves.unwrap_or(config.conditions.waves));
+            Scene::Endless(Arc::new(world))
+        }
+        WorldFile::Flat(config) => Scene::Flat(Arc::new(FlatWorld::new(config))),
     };
     if matches!(vehicle, VehicleConfig::Boat(_)) {
         let afloat = match &scene {
@@ -161,7 +161,7 @@ fn play() -> Result<AppExit, Box<dyn std::error::Error>> {
                 let (x, z) = options.at.map_or((start.x, start.z), |p| (p.x, p.z));
                 open_water(&**world, x, z).is_some()
             }
-            Scene::Proving => false,
+            Scene::Flat(_) => false,
         };
         if !afloat {
             return Err(format!(
@@ -188,7 +188,7 @@ fn play() -> Result<AppExit, Box<dyn std::error::Error>> {
     .add_plugins((
         scene::ScenePlugin {
             scene: scene.clone(),
-            look: world_look,
+            look: world_look.clone(),
         },
         physics::PhysicsPlugin {
             vehicle,
@@ -206,7 +206,7 @@ fn play() -> Result<AppExit, Box<dyn std::error::Error>> {
             hour: options.time.unwrap_or(world_look.hour),
         },
         clouds::CloudsPlugin,
-        proving::ProvingPlugin,
+        flat::FlatPlugin,
         terrain::TerrainPlugin,
         water::WaterPlugin,
         view::ViewPlugin { look },

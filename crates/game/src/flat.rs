@@ -1,0 +1,170 @@
+//! Draws the flat worlds: the ground with its patches, painted on a texture, and the obstacles.
+//! What there is and where comes from the file of the world, which the physics reads too.
+
+use bevy::{
+    asset::RenderAssetUsages,
+    mesh::{Indices, PrimitiveTopology},
+    prelude::*,
+};
+use triphibian_sim::{Environment, FlatWorld, Obstacle, ObstacleShape, SurfaceKind};
+
+use crate::scene::Scene;
+use crate::textures::mipmapped;
+use crate::world_look::WorldLook;
+
+pub struct FlatPlugin;
+
+impl Plugin for FlatPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(Startup, build);
+    }
+}
+
+fn build(
+    mut commands: Commands,
+    scene: Res<Scene>,
+    look: Res<WorldLook>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut images: ResMut<Assets<Image>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let Scene::Flat(world) = &*scene else {
+        return;
+    };
+    let texture = images.add(ground_texture(world, &look));
+    commands.spawn((
+        Mesh3d(meshes.add(ground_mesh())),
+        MeshMaterial3d(materials.add(StandardMaterial {
+            base_color_texture: Some(texture),
+            perceptual_roughness: 0.95,
+            reflectance: 0.2,
+            ..default()
+        })),
+    ));
+    let mut paint = |colour| {
+        materials.add(StandardMaterial {
+            base_color: colour,
+            perceptual_roughness: 0.7,
+            ..default()
+        })
+    };
+    let stripe = paint(Color::srgb(0.9, 0.72, 0.08));
+    for described in &world.config().obstacles {
+        let material = paint(look.obstacle(&described.name));
+        for obstacle in Obstacle::row(described, world.surface_of(described)) {
+            let size = (obstacle.half_extents * 2.0).as_vec3();
+            let solid = commands
+                .spawn((
+                    Mesh3d(meshes.add(Cuboid::from_size(size))),
+                    MeshMaterial3d(material.clone()),
+                    Transform::from_translation(obstacle.position.as_vec3())
+                        .with_rotation(obstacle.rotation.as_quat()),
+                ))
+                .id();
+            if !matches!(described.shape, ObstacleShape::Ramp { .. }) {
+                continue;
+            }
+            // Stripes across a ramp, so that its slope can be read from behind.
+            let mut along = -size.x / 2.0 + 0.5;
+            while along < size.x / 2.0 {
+                commands.spawn((
+                    Mesh3d(meshes.add(Cuboid::new(0.25, 0.02, size.z - 0.3))),
+                    MeshMaterial3d(stripe.clone()),
+                    Transform::from_xyz(along, size.y / 2.0, 0.0),
+                    ChildOf(solid),
+                ));
+                along += 1.6;
+            }
+        }
+    }
+}
+
+/// Side of the textured square in metres, and its centre along z. It holds all of `PATCHED`.
+const TEXTURED: f32 = 512.0;
+const CENTRE_Z: f32 = -80.0;
+/// Texels along each side.
+const TEXELS: u32 = 1024;
+
+/// A large square whose texture coordinates run from 0 to 1 over the textured part and beyond it
+/// repeat the edge.
+fn ground_mesh() -> Mesh {
+    let half = 3000.0;
+    let corners = [(-half, -half), (-half, half), (half, half), (half, -half)];
+    let positions: Vec<[f32; 3]> = corners
+        .iter()
+        .map(|&(x, z)| [x, 0.0, CENTRE_Z + z])
+        .collect();
+    let uvs: Vec<[f32; 2]> = corners
+        .iter()
+        .map(|&(x, z)| [x / TEXTURED + 0.5, z / TEXTURED + 0.5])
+        .collect();
+    Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0, 1.0, 0.0]; 4])
+    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
+    .with_inserted_indices(Indices::U32(vec![0, 1, 2, 0, 2, 3]))
+}
+
+/// A speckle from -1 to 1 that depends only on the texel.
+fn speckle(x: u32, y: u32) -> f32 {
+    let mut h = x
+        .wrapping_mul(0x9E37_79B1)
+        .wrapping_add(y.wrapping_mul(0x85EB_CA77));
+    h ^= h >> 15;
+    h = h.wrapping_mul(0x2C1B_3C6D);
+    h ^= h >> 13;
+    (h & 0xFFFF) as f32 / 32767.5 - 1.0
+}
+
+/// Paints the surfaces of the ground, each speckled between its two colours, with a line every ten metres on the asphalt so that
+/// speed can be seen. Includes the smaller versions used at a distance.
+fn ground_texture(world: &FlatWorld, look: &WorldLook) -> Image {
+    let texel = TEXTURED / TEXELS as f32;
+    let level: Vec<[u8; 4]> = (0..TEXELS * TEXELS)
+        .map(|k| {
+            let (i, j) = (k % TEXELS, k / TEXELS);
+            let x = (i as f32 + 0.5) * texel - TEXTURED / 2.0;
+            let z = (j as f32 + 0.5) * texel - TEXTURED / 2.0 + CENTRE_Z;
+            let kind = world.surface(x.into(), z.into()).kind;
+            let [light, dark] = look.pair(kind, 0.0);
+            // From 0 to 1: single texels, and patches of 4 m.
+            let share = 0.5 + (speckle(i, j) + speckle(i / 8, j / 8) * 0.5) / 3.0;
+            let line = kind == SurfaceKind::Asphalt
+                && (x.rem_euclid(10.0) < texel || z.rem_euclid(10.0) < texel);
+            let shade = if line { 40.0 } else { 0.0 };
+            let channel = |c: usize| {
+                let mixed = dark[c] + (light[c] - dark[c]) * share;
+                (mixed * 255.0 + shade).clamp(0.0, 255.0) as u8
+            };
+            [channel(0), channel(1), channel(2), 255]
+        })
+        .collect();
+
+    mipmapped(TEXELS, level, false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use triphibian_sim::PATCHED;
+
+    #[test]
+    fn every_patch_there_can_be_lies_inside_the_texture() {
+        // The texels at the edge repeat for ever, so they too must be free of patches.
+        let half = f64::from(TEXTURED / 2.0) - f64::from(TEXTURED) / f64::from(TEXELS);
+        for (range, centre) in PATCHED.iter().zip([0.0, f64::from(CENTRE_Z)]) {
+            assert!(*range.start() >= centre - half && *range.end() <= centre + half);
+        }
+    }
+
+    #[test]
+    fn the_ground_texture_has_every_smaller_level() {
+        let image = ground_texture(&FlatWorld::default(), &WorldLook::default());
+        assert_eq!(image.texture_descriptor.mip_level_count, 11);
+        let texels: u32 = (0..11).map(|level| (TEXELS >> level).pow(2)).sum();
+        assert_eq!(image.data.unwrap().len(), texels as usize * 4);
+    }
+}

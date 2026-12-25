@@ -1,4 +1,4 @@
-//! Generated worlds described in text files.
+//! Worlds described in text files: which kind a file describes, and the numbers of a generated one.
 
 use std::fmt;
 
@@ -7,6 +7,7 @@ use serde::Deserialize;
 use serde::Serialize;
 
 use crate::SurfaceKind;
+use crate::flat::FlatConfig;
 
 /// The numbers a generated world is made from. Every one has a default, that of the world shipped
 /// with the simulator, so a file lists only what differs. See `assets/worlds/endless.toml`.
@@ -42,6 +43,34 @@ pub enum Kind {
     /// From a seed, without edges.
     #[default]
     Generated,
+    /// Level ground with patches and obstacles, all listed in the file.
+    Flat,
+}
+
+/// What the file of a world describes.
+#[derive(Clone, Debug, PartialEq)]
+pub enum WorldFile {
+    /// A world made from a seed.
+    Generated(WorldConfig),
+    /// Flat ground with obstacles.
+    Flat(FlatConfig),
+}
+
+impl WorldFile {
+    /// Reads and checks a world file of either kind.
+    pub fn from_toml(text: &str) -> Result<Self, WorldError> {
+        /// The only key that both kinds have.
+        #[derive(Deserialize)]
+        struct Header {
+            #[serde(default)]
+            kind: Kind,
+        }
+        let header: Header = toml::from_str(text).map_err(WorldError::Parse)?;
+        Ok(match header.kind {
+            Kind::Generated => Self::Generated(WorldConfig::from_toml(text)?),
+            Kind::Flat => Self::Flat(FlatConfig::from_toml(text)?),
+        })
+    }
 }
 
 /// Declares one table of a world file: its keys, what they mean and their defaults.
@@ -173,6 +202,8 @@ table! {
         rock: f64 = 0.85,
         /// High ground.
         snow: f64 = 0.35,
+        /// Built things, which only flat worlds have.
+        metal: f64 = 0.8,
     }
 }
 
@@ -188,16 +219,33 @@ table! {
 }
 
 impl FrictionConfig {
-    /// The friction of a material. The generator makes no others than those listed.
+    /// The friction of a material. No world has ice yet, which counts as snow.
     pub(crate) fn of(&self, kind: SurfaceKind) -> f64 {
         match kind {
-            SurfaceKind::Asphalt | SurfaceKind::Metal => self.asphalt,
+            SurfaceKind::Asphalt => self.asphalt,
+            SurfaceKind::Metal => self.metal,
             SurfaceKind::Grass => self.grass,
             SurfaceKind::Gravel => self.gravel,
             SurfaceKind::Sand => self.sand,
             SurfaceKind::Rock => self.rock,
             SurfaceKind::Ice | SurfaceKind::Snow => self.snow,
         }
+    }
+
+    /// Whether every one is a friction that things can have.
+    pub(crate) fn holds(&self) -> bool {
+        let Self {
+            asphalt,
+            grass,
+            gravel,
+            sand,
+            rock,
+            snow,
+            metal,
+        } = self;
+        [asphalt, grass, gravel, sand, rock, snow, metal]
+            .iter()
+            .all(|v| (0.05..=1.5).contains(*v))
     }
 }
 
@@ -207,7 +255,7 @@ pub enum WorldError {
     /// Not the expected TOML.
     Parse(toml::de::Error),
     /// A value that would not give a world to drive on.
-    Invalid(&'static str),
+    Invalid(String),
 }
 
 impl fmt::Display for WorldError {
@@ -241,7 +289,7 @@ impl WorldConfig {
     /// Files are checked when they are read; this is for numbers set in code.
     pub fn check(&self) -> Result<(), WorldError> {
         let Self {
-            kind: Kind::Generated,
+            kind,
             land,
             mountains,
             hills,
@@ -255,6 +303,7 @@ impl WorldConfig {
         let height = |values: &[f64]| values.iter().all(|v| (0.0..=TALLEST).contains(v));
         let finite = |values: &[f64]| values.iter().all(|v| v.is_finite());
         let rules = [
+            (*kind == Kind::Generated, "kind must be \"generated\""),
             (
                 size(&[land.size, land.warp_size]),
                 "land.size and land.warp_size must be from 0.1 to 100000 m",
@@ -338,19 +387,7 @@ impl WorldConfig {
                 ]),
                 "the values of ground must be finite",
             ),
-            (
-                [
-                    friction.asphalt,
-                    friction.grass,
-                    friction.gravel,
-                    friction.sand,
-                    friction.rock,
-                    friction.snow,
-                ]
-                .iter()
-                .all(|v| (0.05..=1.5).contains(v)),
-                "every friction must be from 0.05 to 1.5",
-            ),
+            (friction.holds(), "every friction must be from 0.05 to 1.5"),
             (
                 (0.0..=40.0).contains(&conditions.wind),
                 "conditions.wind must be from 0 to 40 m/s",
@@ -361,7 +398,7 @@ impl WorldConfig {
             ),
         ];
         match rules.into_iter().find(|(holds, _)| !holds) {
-            Some((_, what)) => Err(WorldError::Invalid(what)),
+            Some((_, what)) => Err(WorldError::Invalid(what.to_owned())),
             None => Ok(()),
         }
     }
@@ -396,11 +433,30 @@ mod tests {
     }
 
     #[test]
+    fn the_kind_says_what_the_rest_of_the_file_is() {
+        let read = |text| WorldFile::from_toml(text);
+        let usual = WorldFile::Generated(WorldConfig::default());
+        assert_eq!(read("").expect("valid"), usual);
+        assert_eq!(read(ENDLESS).expect("valid"), usual);
+        let flat = WorldFile::Flat(FlatConfig::default());
+        assert_eq!(read("kind = \"flat\"").expect("valid"), flat);
+        for (text, named) in [
+            ("kind = \"cubic\"", "flat"),
+            ("kind = \"flat\"\n[hills]\nheight = 3.0", "hills"),
+            ("base = \"grass\"", "base"),
+        ] {
+            let said = read(text).expect_err(text).to_string();
+            assert!(said.contains(named), "{text}: {said}");
+        }
+    }
+
+    #[test]
     fn a_mistake_is_refused_and_named() {
         for (text, named) in [
             ("[land]\nsise = 1.0", "sise"),
             ("[lands]\nsize = 1.0", "lands"),
             ("kind = \"cubic\"", "cubic"),
+            ("kind = \"flat\"", "kind"),
             ("[land]\nsize = 0.0", "land.size"),
             ("[land]\nsize = nan", "land.size"),
             ("[land]\nwarp = 5000.0", "land.warp"),

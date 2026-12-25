@@ -6,8 +6,8 @@ use std::sync::{Arc, Mutex};
 
 use triphibian_sim::{
     Body, CarConfig, Controls, DQuat, DVec3, ForceModel, GRAVITY, Ground, MountId, MountState,
-    Obstacle, PlaneWorld, STEP, Simulation, Step, Surface, SurfaceKind, VehicleId, VehicleSpec,
-    WheelTelemetry,
+    Obstacle, ObstacleConfig, ObstacleShape, PlaneWorld, STEP, Simulation, Step, Surface,
+    SurfaceKind, VehicleId, VehicleSpec, WheelTelemetry,
 };
 
 const HULL: DVec3 = DVec3::new(0.9, 0.35, 2.0);
@@ -636,4 +636,50 @@ fn moving_a_vehicle_clears_what_it_recorded() {
     assert!(sim.telemetry(car).wheels.is_empty());
     sim.step();
     assert!(!sim.telemetry(car).wheels.is_empty());
+}
+
+/// What a file says of an obstacle, for `heading` degrees.
+fn described(shape: ObstacleShape, heading: f64) -> ObstacleConfig {
+    ObstacleConfig {
+        name: "thing".into(),
+        at: DVec3::new(5.0, 0.0, -20.0),
+        heading,
+        surface: SurfaceKind::Metal,
+        friction: None,
+        count: 3,
+        step: DVec3::new(0.0, 0.0, -10.0),
+        shape,
+    }
+}
+
+#[test]
+fn a_row_stands_on_its_base_and_turns_to_its_heading() {
+    let surface = Surface {
+        friction: 0.8,
+        kind: SurfaceKind::Metal,
+    };
+    let size = [1.0, 2.0, 4.0];
+    let boxes: Vec<_> =
+        Obstacle::row(&described(ObstacleShape::Box { size }, 90.0), surface).collect();
+    let places: Vec<_> = boxes.iter().map(|b| b.position).collect();
+    let expected = [-20.0, -30.0, -40.0].map(|z| DVec3::new(5.0, 1.0, z));
+    assert_eq!(places, expected);
+    // Its length, along z in the file, now lies along x.
+    let along = boxes[0].rotation * DVec3::Z;
+    assert!(along.x.abs() > 0.999, "{along}");
+
+    let ramp = ObstacleShape::Ramp {
+        length: 10.0,
+        width: 4.0,
+        angle: 15.0,
+    };
+    for (heading, ahead) in [(0.0, DVec3::NEG_Z), (90.0, DVec3::NEG_X)] {
+        let ramp = Obstacle::row(&described(ramp, heading), surface)
+            .next()
+            .expect("there are three");
+        // Up the slope.
+        let up = ramp.rotation * DVec3::X;
+        assert!((up.dot(ahead) - 15.0_f64.to_radians().cos()).abs() < 1e-12);
+        assert!((up.y - 15.0_f64.to_radians().sin()).abs() < 1e-12);
+    }
 }

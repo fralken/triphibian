@@ -149,8 +149,8 @@ fn build(
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<CloudMaterial>>,
 ) {
-    // The proving ground is small and keeps a clear sky.
-    if matches!(*scene, Scene::Proving) {
+    // The flat worlds are small and keep a clear sky.
+    if matches!(*scene, Scene::Flat(_)) {
         return;
     }
     let cover = cloud_cover();

@@ -111,7 +111,7 @@ fn build(
         .collect();
     commands.insert_resource(Ground {
         world: world.clone(),
-        look: *look,
+        look: look.clone(),
         materials,
         above: f64::NAN,
         shown: HashMap::new(),
@@ -185,7 +185,7 @@ fn stream(
     missing.sort_by(|a, b| far(a).total_cmp(&far(b)));
     let free = BUILDING.saturating_sub(ground.building.len());
     for key in missing.into_iter().take(free) {
-        let (world, look) = (ground.world.clone(), ground.look);
+        let (world, look) = (ground.world.clone(), ground.look.clone());
         let task = AsyncComputeTaskPool::get().spawn(async move { tile_mesh(&world, &look, key) });
         ground.building.insert(key, task);
     }

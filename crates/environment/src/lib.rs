@@ -3,6 +3,7 @@
 
 mod config;
 mod endless;
+mod flat;
 mod noise;
 mod plane;
 mod sea;
@@ -14,12 +15,14 @@ mod wind;
 use std::sync::Arc;
 
 use glam::DVec3;
+use serde::Deserialize;
 
 pub use config::{
     AirstripsConfig, BumpsConfig, ConditionsConfig, FrictionConfig, GroundConfig, HillsConfig,
-    Kind, LandConfig, MountainsConfig, WorldConfig, WorldError,
+    Kind, LandConfig, MountainsConfig, WorldConfig, WorldError, WorldFile,
 };
 pub use endless::{Airstrip, EndlessWorld, GENERATOR_VERSION, SEA_LEVEL, Start};
+pub use flat::{FlatConfig, FlatWorld, ObstacleConfig, ObstacleShape, PATCHED, Patch, StartConfig};
 pub use plane::PlaneWorld;
 pub use sea::SeaWorld;
 pub use shore::{dry_land, nearest, open_water};
@@ -95,7 +98,8 @@ pub struct Surface {
 }
 
 /// The material of a [`Surface`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum SurfaceKind {
     /// Paved road or runway.

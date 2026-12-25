@@ -7,7 +7,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use bevy::log::info;
-use triphibian_sim::{VehicleConfig, WorldConfig};
+use triphibian_sim::{VehicleConfig, WorldFile};
 
 use crate::look::{self, Look};
 use crate::world_look::{self, WorldLook};
@@ -15,9 +15,6 @@ use crate::world_look::{self, WorldLook};
 /// A file that is also part of the program: its name, what the physics reads, how it is drawn if it
 /// says.
 type BuiltIn = (&'static str, &'static str, Option<&'static str>);
-
-/// The flat ground with obstacles, which is in the code and has no file.
-pub const PROVING: &str = "proving";
 
 const VEHICLES: [BuiltIn; 3] = [
     (
@@ -43,8 +40,11 @@ const WORLDS: [BuiltIn; 2] = [
         include_str!("../../../assets/worlds/endless.toml"),
         Some(world_look::ENDLESS),
     ),
-    // Here for its name only, so that it is listed with the others.
-    (PROVING, "", None),
+    (
+        "proving",
+        include_str!("../../../assets/worlds/proving.toml"),
+        Some(include_str!("../../../assets/worlds/proving.look.toml")),
+    ),
 ];
 
 /// The two texts found for a name or a path, and where they came from, for messages.
@@ -135,12 +135,26 @@ pub fn vehicle(asked: &str, assets: &Path) -> Result<(VehicleConfig, Look), Box<
     Ok((vehicle, look))
 }
 
-/// The generated world of this name or path, and how it is drawn.
-pub fn world(asked: &str, assets: &Path) -> Result<(WorldConfig, WorldLook), Box<dyn Error>> {
+/// Whether a world has an obstacle of this name.
+fn has(world: &WorldFile, name: &str) -> bool {
+    match world {
+        WorldFile::Generated(_) => false,
+        WorldFile::Flat(flat) => flat.obstacles.iter().any(|o| o.name == name),
+    }
+}
+
+/// The world of this name or path, and how it is drawn.
+pub fn world(asked: &str, assets: &Path) -> Result<(WorldFile, WorldLook), Box<dyn Error>> {
     let found = find(asked, &assets.join("worlds"), &WORLDS)?;
-    let world = WorldConfig::from_toml(&found.text).map_err(|e| format!("{}: {e}", found.from))?;
+    let world = WorldFile::from_toml(&found.text).map_err(|e| format!("{}: {e}", found.from))?;
     let look = match found.look {
-        Some((text, from)) => WorldLook::from_toml(&text).map_err(|e| format!("{from}: {e}"))?,
+        Some((text, from)) => {
+            let look = WorldLook::from_toml(&text).map_err(|e| format!("{from}: {e}"))?;
+            if let Some(name) = look.obstacles.keys().find(|name| !has(&world, name)) {
+                return Err(format!("{from}: the world has no obstacle called {name:?}").into());
+            }
+            look
+        }
         None => {
             info!("{} has no look: drawn as the shipped world", found.from);
             WorldLook::default()
@@ -152,6 +166,7 @@ pub fn world(asked: &str, assets: &Path) -> Result<(WorldConfig, WorldLook), Box
 #[cfg(test)]
 mod tests {
     use super::*;
+    use triphibian_sim::WorldConfig;
 
     /// A folder of assets of its own for a test, removed at the end of it.
     struct Folder(PathBuf);
@@ -233,11 +248,17 @@ mod tests {
         let nowhere = Path::new("/nowhere");
         assert_eq!(
             world("endless", nowhere).expect("built in"),
-            (WorldConfig::default(), WorldLook::default())
+            (
+                WorldFile::Generated(WorldConfig::default()),
+                WorldLook::default()
+            )
         );
         let path = folder.write_in("worlds", "flatter.toml", "[mountains]\nheight = 0.0");
         for asked in ["flatter", &path] {
             let (config, look) = world(asked, &folder.0).expect("found");
+            let WorldFile::Generated(config) = config else {
+                panic!("{asked} is not generated");
+            };
             assert_eq!(config.mountains.height, 0.0);
             assert_eq!(look, WorldLook::default());
         }
@@ -245,6 +266,19 @@ mod tests {
         assert_eq!(world("flatter", &folder.0).expect("found").1.hour, 6.5);
         let said = world("mars", &folder.0).expect_err("unknown").to_string();
         assert!(said.ends_with("endless, flatter, proving"), "{said}");
+        assert!(matches!(
+            world("proving", nowhere).expect("built in").0,
+            WorldFile::Flat(_)
+        ));
+        folder.write_in(
+            "worlds",
+            "flatter.look.toml",
+            "[obstacles]\nramp = [1, 0, 0]",
+        );
+        let said = world("flatter", &folder.0)
+            .expect_err("no ramp")
+            .to_string();
+        assert!(said.contains("\"ramp\""), "{said}");
         folder.write_in("worlds", "bad.toml", "[land]\nsize = 0.0");
         let said = world("bad", &folder.0).expect_err("wrong").to_string();
         assert!(
