@@ -3,6 +3,7 @@ name = "triphibian-game"
 description = "Interactive front end built with Bevy"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [lints]

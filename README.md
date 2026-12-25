@@ -145,4 +145,12 @@ See [docs/architecture.md](docs/architecture.md).
 
 ## Licence
 
-Not chosen yet.
+Licensed under either of
+
+- [MIT licence](LICENSE-MIT)
+- [Apache License, version 2.0](LICENSE-APACHE)
+
+at your option.
+
+Unless you say otherwise, any contribution you submit to be included in this project, as defined in
+the Apache-2.0 licence, is dual licensed as above, without any additional terms or conditions.

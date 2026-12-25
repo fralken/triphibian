@@ -3,6 +3,7 @@ name = "triphibian-sim"
 description = "Physics of land, air and water vehicles, built on Rapier"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [lints]

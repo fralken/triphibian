@@ -251,7 +251,6 @@ None of them is in the way of M6.
 - No scenario of the lab drives on the generated world, or in the wind.
 - Colliders of the ground are built under an aircraft at any height; above some 50 m they could be skipped.
 - A seaplane would need its own test of being in the air: today it is "has wheels and none touches".
-- A licence is to be chosen before the code is published (suggested: MIT or Apache-2.0).
 
 ## Quality
 
