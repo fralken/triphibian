@@ -98,6 +98,9 @@ struct Options {
     /// Folder of the descriptions of vehicles and worlds.
     #[arg(long, default_value = "assets")]
     assets: PathBuf,
+    /// Bodywork that does not dent, whatever the vehicle description says.
+    #[arg(long)]
+    rigid: bool,
     /// Let the car drive a short stunt by itself.
     #[arg(long)]
     demo: bool,
@@ -142,7 +145,10 @@ fn main() -> ExitCode {
 
 fn play() -> Result<AppExit, Box<dyn std::error::Error>> {
     let options = Options::parse();
-    let (vehicle, look) = library::vehicle(&options.vehicle, &options.assets)?;
+    let (mut vehicle, look) = library::vehicle(&options.vehicle, &options.assets)?;
+    if options.rigid {
+        vehicle.make_rigid();
+    }
 
     let (world, world_look) = library::world(&options.world, &options.assets)?;
     let scene = match world {

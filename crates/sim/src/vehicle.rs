@@ -48,6 +48,15 @@ impl VehicleConfig {
         }
     }
 
+    /// Leaves out the bodywork that can be dented.
+    pub fn make_rigid(&mut self) {
+        *match self {
+            Self::Car(car) => &mut car.shell,
+            Self::Plane(plane) => &mut plane.shell,
+            Self::Boat(boat) => &mut boat.shell,
+        } = None;
+    }
+
     /// Half width, half height and half length of the hull, in metres.
     pub fn half_extents(&self) -> [f64; 3] {
         match self {

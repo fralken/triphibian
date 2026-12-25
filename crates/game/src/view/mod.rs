@@ -1,6 +1,7 @@
 //! The vehicle as drawn: parts described by its look, and what the simulation moves: wheels that
-//! steer, spin and follow the suspension, control surfaces, propeller, lights.
+//! steer, spin and follow the suspension, control surfaces, propeller, lights, dents.
 
+mod dents;
 mod gear;
 mod lights;
 mod parts;
@@ -28,6 +29,7 @@ impl Plugin for ViewPlugin {
                 (
                     move_hull,
                     move_wheels,
+                    dents::bend,
                     lights::switch,
                     surfaces::move_flaps,
                     gear::move_struts,

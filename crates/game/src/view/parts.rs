@@ -7,7 +7,13 @@ use bevy::prelude::*;
 use triphibian_sim::VehicleConfig;
 
 use super::shape::{self, Plan, Profile, Section};
-use super::{Hull, Wheels, gear, lights::Lights, propeller, surfaces};
+use super::{
+    Hull, Wheels,
+    dents::{Bends, Grid},
+    gear,
+    lights::Lights,
+    propeller, surfaces,
+};
 use crate::look::{Across, Lit, Look, Mount, Paint, Part, Shape};
 use crate::physics::Physics;
 
@@ -215,6 +221,7 @@ pub(super) fn build(
         ))
         .id();
     let plan = plan(vehicle);
+    let grid = Grid::of(vehicle);
     for part in &look.parts {
         let parent = match part.mount {
             Mount::Hull => hull,
@@ -222,12 +229,22 @@ pub(super) fn build(
             Mount::Propeller => blades,
         };
         for (mesh, transform) in pieces(part, look.scale, plan) {
-            commands.spawn((
+            let bends = grid
+                .filter(|_| part.mount == Mount::Hull)
+                .map(|grid| Bends::new(&mesh, transform, grid));
+            let (bends, mesh) = match bends {
+                Some((bends, fine)) => (Some(bends), fine),
+                None => (None, mesh),
+            };
+            let mut drawn = commands.spawn((
                 Mesh3d(meshes.add(mesh)),
                 MeshMaterial3d(paints.get(&part.paint)),
                 transform,
                 ChildOf(parent),
             ));
+            if let Some(bends) = bends {
+                drawn.insert(bends);
+            }
         }
         if let (Shape::Blades { radius, .. }, VehicleConfig::Plane(_)) = (&part.shape, vehicle) {
             propeller::spawn_disc(&mut commands, &mut meshes, &mut materials, *radius, engine);

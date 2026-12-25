@@ -8,11 +8,13 @@ use rapier3d_f64::prelude::*;
 use triphibian_environment::{Environment, ObstacleConfig, ObstacleShape, Surface, SurfaceKind};
 
 use crate::body::{Body, RigidMounts};
-use crate::ground::RapierGround;
+use crate::ground::{RapierGround, vehicle_of};
+use crate::impact::pushes;
 use crate::shell::{Shell, box_inertia, core_box, core_groups};
 use crate::terrain::Terrain;
 use crate::{
-    Controls, Dents, ForceModel, GRAVITY, Ground, STEP, ShellConfig, Splash, Step, Telemetry,
+    Controls, Dents, ForceModel, GRAVITY, Ground, Impact, STEP, ShellConfig, Splash, Step,
+    Telemetry,
 };
 
 /// Identifies a vehicle of a [`Simulation`].
@@ -182,6 +184,8 @@ struct Vehicle {
     telemetry: Telemetry,
     /// Not yet taken; at most one for each cell of the hull.
     splashes: Vec<Splash>,
+    /// Not yet taken, with what was hit; at most one for each.
+    impacts: Vec<(ColliderHandle, Impact)>,
 }
 
 impl Vehicle {
@@ -346,6 +350,7 @@ impl Simulation {
             controls: Controls::default(),
             telemetry: Telemetry::default(),
             splashes: Vec::new(),
+            impacts: Vec::new(),
         });
         self.hulls.push(hull);
         self.shells.push(shell);
@@ -402,6 +407,7 @@ impl Simulation {
         }
         self.vehicles[vehicle.0].telemetry.clear();
         self.vehicles[vehicle.0].splashes.clear();
+        self.vehicles[vehicle.0].impacts.clear();
         self.stale_queries = true;
         self.prepare(true);
     }
@@ -409,19 +415,11 @@ impl Simulation {
     /// Takes the dents out of a vehicle, wherever it is and however it moves. Nothing happens to
     /// one without a shell.
     pub fn repair(&mut self, vehicle: VehicleId) {
-        let Some(shell) = &mut self.shells[vehicle.0] else {
-            return;
-        };
-        let mut skin = None;
-        for collider in shell.colliders(&self.world) {
-            skin = self.surfaces.remove(&collider).or(skin);
+        if let Some(shell) = &mut self.shells[vehicle.0] {
+            shell.repair(self.hulls[vehicle.0], &mut self.world);
+            self.stale_queries = true;
+            self.prepare(true);
         }
-        shell.repair(self.hulls[vehicle.0], &mut self.world);
-        for collider in shell.colliders(&self.world) {
-            self.surfaces.extend(skin.map(|skin| (collider, skin)));
-        }
-        self.stale_queries = true;
-        self.prepare(true);
     }
 
     /// Advances the world by [`STEP`] seconds.
@@ -471,6 +469,51 @@ impl Simulation {
         }
         self.world.step();
         self.steps += 1;
+        for (shell, hull) in self.shells.iter_mut().zip(&self.hulls) {
+            if let Some(shell) = shell {
+                shell.notice(*hull, &self.world);
+            }
+        }
+        self.gather_impacts();
+    }
+
+    /// Adds what the hulls touched in this step to the impacts. It only reads the world, so that
+    /// the motion does not depend on what is gathered, or taken.
+    fn gather_impacts(&mut self) {
+        for push in pushes(&self.world, &self.hulls, &self.shells) {
+            let velocity_of = |body: RigidBodyHandle| {
+                let core = vehicle_of(body, &self.hulls, &self.shells);
+                let body = core.map_or(body, |v| self.hulls[v]);
+                self.world.bodies[body].velocity_at_point(push.point)
+            };
+            let other = self.world.colliders[push.other].parent();
+            let velocity =
+                velocity_of(self.hulls[push.vehicle]) - other.map_or(DVec3::ZERO, velocity_of);
+            let surface = self
+                .surfaces
+                .get(&push.other)
+                .copied()
+                .unwrap_or_else(|| self.environment.surface(push.point.x, push.point.z));
+            let impact = Impact {
+                point: push.point,
+                normal: push.normal,
+                impulse: push.impulse,
+                peak: push.impulse / self.dt,
+                slip: velocity.reject_from_normalized(push.normal),
+                surface,
+            };
+            let impacts = &mut self.vehicles[push.vehicle].impacts;
+            match impacts.iter_mut().find(|(other, _)| *other == push.other) {
+                Some((_, known)) => {
+                    let impulse = known.impulse + impact.impulse;
+                    if impact.peak > known.peak {
+                        *known = impact;
+                    }
+                    known.impulse = impulse;
+                }
+                None => impacts.push((push.other, impact)),
+            }
+        }
     }
 
     /// Simulated time in seconds.
@@ -492,6 +535,13 @@ impl Simulation {
     /// What the water did to the hull of a vehicle since this was last asked, and forgets it.
     pub fn take_splashes(&mut self, vehicle: VehicleId) -> Vec<Splash> {
         std::mem::take(&mut self.vehicles[vehicle.0].splashes)
+    }
+
+    /// What the hull of a vehicle hit or scraped since this was last asked, and forgets it. Wheels
+    /// are not part of the hull.
+    pub fn take_impacts(&mut self, vehicle: VehicleId) -> Vec<Impact> {
+        let taken = std::mem::take(&mut self.vehicles[vehicle.0].impacts);
+        taken.into_iter().map(|(_, impact)| impact).collect()
     }
 
     /// How the bodywork of a vehicle is dented. `None` for one without a shell.

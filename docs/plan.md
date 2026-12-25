@@ -153,7 +153,7 @@ centre is the centre of the hull); inertia about `c_k`
 
 ### Progress
 
-Steps 1 and 2 are built. What they changed in this plan:
+Steps 1 to 4 are built. What they changed in this plan:
 
 - **Wheels in the wall.** From 19 m/s the car was thrown on its back. The nose was crushed as far as the front
   wheels, whose struts then started inside the wall and stood on it. A strut that starts inside a solid now
@@ -162,7 +162,12 @@ Steps 1 and 2 are built. What they changed in this plan:
   or little is bent for good. The limit of a third holds from 10 m/s up.
 - **Spin.** In free fall it is kept within 1e-5 a second instead of 1e-6: the error of the boat is 7e-6 and halves
   with the step.
-- `Simulation::dents` is there already, without the counter, since the tests of step 2 need it.
+- **Impacts** are kept by what was hit, not by collider of the vehicle: core, shell and wings against one thing are one
+  entry. `slip` is a vector, since the sparks need its direction.
+- **Parts are cut before they bend.** The drawn shapes have large faces with corners only at their ends, so the parts on
+  the hull are cut until no side is longer than 0.3 m. Each corner keeps its place among the nodes: bending the car takes 0.8 ms,
+  in the frames in which a node has moved by a millimetre (8 of them in 8 s of driving).
+- **The band on the nose of the plane** shared faces with the fuselage, which showed through; it is now 1.5 cm outside.
 
 ### Steps
 
@@ -238,7 +243,9 @@ when asked for: after 2, 4 and 6.
   cockpit of the boat.
 - The roof and the middle of the vehicle do not dent, as they belong to the core.
 - The core of one vehicle and the shell of another do not collide: it matters only when both are crushed.
-- Wheels, propeller and wings stay where they were, even if the nose behind them has gone.
+- Wheels, propeller and wings stay where they were, even if the nose behind them has gone. Moving them only
+  in the drawing was considered and refused: what is drawn must be where the physics has it. They may bend
+  in M9, together with the damage that changes the driving and the flying.
 
 ### To judge by hand at the end
 

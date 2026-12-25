@@ -39,6 +39,60 @@ fn mesh_of(corners: &[Vec3]) -> Mesh {
     mesh
 }
 
+/// A mesh of these triangles, three corners each.
+pub fn mesh_with_normals(corners: &[Vec3], normals: &[Vec3]) -> Mesh {
+    let values = |v: &[Vec3]| v.iter().map(|c| c.to_array()).collect::<Vec<_>>();
+    Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, values(corners))
+    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, values(normals))
+}
+
+/// The triangles of a mesh, corners and normals, cut until no side is longer than `limit`. A side
+/// is cut in the middle, if at all, so two triangles that share one still do.
+pub fn cut(mesh: &Mesh, limit: f32) -> (Vec<Vec3>, Vec<Vec3>) {
+    let read = |attribute| {
+        mesh.attribute(attribute)
+            .and_then(|a| a.as_float3())
+            .unwrap_or_default()
+    };
+    let positions = read(Mesh::ATTRIBUTE_POSITION);
+    let normals = read(Mesh::ATTRIBUTE_NORMAL);
+    let vertex = |i: usize| (Vec3::from(positions[i]), Vec3::from(normals[i]));
+    let mut waiting: Vec<[(Vec3, Vec3); 3]> = match mesh.indices() {
+        Some(indices) => {
+            let order: Vec<usize> = indices.iter().collect();
+            order
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .map(|t| t.map(vertex))
+                .collect()
+        }
+        None => (0..positions.len() / 3)
+            .map(|t| [vertex(3 * t), vertex(3 * t + 1), vertex(3 * t + 2)])
+            .collect(),
+    };
+    let mut done = (Vec::new(), Vec::new());
+    while let Some(triangle) = waiting.pop() {
+        let side = |k: usize| triangle[k].0.distance_squared(triangle[(k + 1) % 3].0);
+        let longest = (0..3).fold(0, |a, b| if side(b) > side(a) { b } else { a });
+        if side(longest) <= limit * limit {
+            for (corner, normal) in triangle {
+                done.0.push(corner);
+                done.1.push(normal);
+            }
+            continue;
+        }
+        let [a, b, c] = [0, 1, 2].map(|k| triangle[(longest + k) % 3]);
+        let middle = ((a.0 + b.0) / 2.0, (a.1 + b.1).normalize_or(a.1));
+        waiting.extend([[a, middle, c], [middle, b, c]]);
+    }
+    done
+}
+
 /// A triangle turned to face the way `outward` points, whatever the order its corners came in.
 /// Triangles with no area are left out.
 fn facing(corners: &mut Vec<Vec3>, [a, b, c]: [Vec3; 3], outward: Vec3) {

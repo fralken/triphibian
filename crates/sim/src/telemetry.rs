@@ -1,7 +1,6 @@
 //! Plain data published by the force models, for effects, sound and instruments.
 //!
-//! The simulation never reads it back, so effects cannot change a trajectory. Impact events will
-//! be added when the first effect needs them.
+//! The simulation never reads it back, so effects cannot change a trajectory.
 
 use glam::DVec3;
 use triphibian_environment::Surface;
@@ -123,6 +122,28 @@ pub struct Dents<'a> {
     pub rest: &'a [DVec3],
     /// How far each has moved from there, in hull coordinates.
     pub moved: Vec<DVec3>,
+    /// Goes up whenever a node has moved by more than a millimetre since it last did, so that
+    /// whoever draws the dents knows when to look at them again.
+    pub changes: u64,
+}
+
+/// The hull of a vehicle, bodywork, core and wings together, against one solid thing, over all the
+/// steps since the impacts were last taken. Kept until then, as a [`Splash`] is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Impact {
+    /// Middle of the contact in the step with the strongest push, in world coordinates.
+    pub point: DVec3,
+    /// Unit normal there, towards the vehicle.
+    pub normal: DVec3,
+    /// Sum over the steps of the push along the normal times the step, in newton seconds.
+    pub impulse: f64,
+    /// The strongest push of a single step, in newtons.
+    pub peak: f64,
+    /// Velocity of the vehicle along the surface at `point`, in m/s: that of its core, which a
+    /// crushed nose does not share.
+    pub slip: DVec3,
+    /// What was hit.
+    pub surface: Surface,
 }
 
 /// State of a buoyancy cell that is in the water.

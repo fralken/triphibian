@@ -16,6 +16,7 @@ mod floating;
 mod foil;
 mod gear;
 mod ground;
+mod impact;
 mod model;
 mod outboard;
 mod plane;
@@ -48,7 +49,7 @@ pub use propeller::{Propeller, PropellerConfig};
 pub use shell::ShellConfig;
 pub use simulation::{HullPart, Obstacle, Simulation, VehicleId, VehicleSpec, VehicleState};
 pub use telemetry::{
-    Contact, Dents, EngineTelemetry, FoilTelemetry, Splash, Telemetry, WaterTelemetry,
+    Contact, Dents, EngineTelemetry, FoilTelemetry, Impact, Splash, Telemetry, WaterTelemetry,
     WheelTelemetry,
 };
 pub use tyre::{TyreConfig, grip_curve};

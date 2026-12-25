@@ -61,13 +61,18 @@ sections = [
     [4.975, 0.06, 0.11, 0.15],
 ]
 
-# A band of colour round the nose.
+# A band of colour round the nose, a centimetre and a half outside the fuselage all along: faces in
+# the same place would show through each other, the more so once dented.
 [[parts]]
 shape = "loft"
 paint = "red"
 roundness = 0.65
 sides = 20
-sections = [[-2.4, 0.3, 0.3, -0.02], [-2.3, 0.42, 0.4, -0.02], [-1.6, 0.5, 0.46, -0.04]]
+sections = [
+    [-2.42, 0.3175, 0.3175, -0.02],
+    [-2.256, 0.433, 0.4165, -0.02],
+    [-2.0, 0.4743, 0.4404, -0.028],
+]
 
 # The cabin rises to the wing.
 [[parts]]

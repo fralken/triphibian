@@ -3,7 +3,7 @@
 use bevy::prelude::*;
 use triphibian_sim::{
     DQuat, DVec3, FoilSpec, GRAVITY, Ground, Obstacle, SEA_LEVEL, STEP, Simulation, Splash, Start,
-    Telemetry, VehicleConfig, VehicleId, VehicleState, dry_land, open_water,
+    Telemetry, VehicleConfig, VehicleId, VehicleSpec, VehicleState, dry_land, open_water,
 };
 
 use crate::scene::{Origin, Scene};
@@ -148,10 +148,13 @@ impl Physics {
         let ground = environment
             .water_level(start.x, start.z, 0.0)
             .map_or(height, |level| level.max(height));
-        let id = sim.spawn(config.vehicle(
-            DVec3::new(start.x, ground, start.z),
-            DQuat::from_rotation_y(start.yaw),
-        ));
+        let id = sim.spawn(VehicleSpec {
+            shell: config.shell(),
+            ..config.vehicle(
+                DVec3::new(start.x, ground, start.z),
+                DQuat::from_rotation_y(start.yaw),
+            )
+        });
         let pose = pose(&sim.state(id));
         let strips = match &config {
             VehicleConfig::Plane(plane) => plane.strips(),
@@ -281,13 +284,14 @@ impl Physics {
         }
     }
 
-    /// Back to where the drive or flight began.
+    /// Back to where the drive or flight began, with the bodywork as new.
     pub fn restart(&mut self) {
+        self.sim.repair(self.id);
         self.place(self.start.x, self.start.z, self.start.yaw);
         self.launch();
     }
 
-    /// Puts the vehicle upright where it is, heading the same way. Over water, a car or a plane
+    /// Puts the vehicle upright where it is, heading the same way, dents and all. Over water, a car or a plane
     /// is taken to the nearest dry land instead; a boat that is not in open water, aground
     /// included, is taken to the nearest that is. Returns whether the vehicle was taken to dry
     /// land.
@@ -463,6 +467,45 @@ mod tests {
             physics.step();
             watch(physics);
         }
+    }
+
+    #[test]
+    fn dents_stay_when_the_car_is_put_on_its_wheels_and_go_when_it_starts_again() {
+        let deepest = |physics: &Physics| {
+            let dents = physics.sim.dents(physics.id).expect("a shell");
+            dents.moved.iter().map(|m| m.length()).fold(0.0, f64::max)
+        };
+        let mut physics = proving();
+        let state = physics.state();
+        let ahead = state.rotation * DVec3::NEG_Z;
+        physics.sim.add_obstacle(Obstacle {
+            half_extents: DVec3::new(3.0, 3.0, 0.5),
+            position: state.position + ahead * 5.0,
+            rotation: state.rotation,
+            surface: triphibian_sim::Surface {
+                friction: 0.6,
+                kind: triphibian_sim::SurfaceKind::Metal,
+            },
+        });
+        physics.sim.set_velocity(physics.id, ahead * 15.0);
+        drive(&mut physics, 0.0, 1.0, |_| ());
+        let dented = deepest(&physics);
+        assert!(dented > 0.2, "dented by {dented}");
+        physics.set_upright();
+        assert!((deepest(&physics) - dented).abs() < 0.03);
+        physics.restart();
+        assert!(deepest(&physics) < 1e-6);
+    }
+
+    #[test]
+    fn a_rigid_vehicle_has_no_dents() {
+        let world = FlatConfig::from_toml(include_str!("../../../assets/worlds/proving.toml"));
+        let scene = Scene::Flat(Arc::new(FlatWorld::new(world.expect("valid"))));
+        let mut config = car();
+        config.make_rigid();
+        let mut physics = Physics::new(config, &scene, None, None);
+        assert!(physics.sim.dents(physics.id).is_none());
+        physics.restart();
     }
 
     fn upright(physics: &Physics) -> f64 {

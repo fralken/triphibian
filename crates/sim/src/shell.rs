@@ -14,6 +14,8 @@ const NODE_RADIUS: f64 = 0.03;
 /// Size of the box that stands for the core, as a share of the hull along each axis. It is hidden
 /// inside the shell, and stops the vehicle when the nose is used up.
 const CORE_SIZE: DVec3 = DVec3::new(0.82, 0.71, 0.42);
+/// The dents count as changed when a node has moved by more than this, in metres.
+const NOTICED: f64 = 0.001;
 /// Nodes nearer to the middle than this share of the half length are held by the core.
 const HELD: f64 = 0.47;
 
@@ -161,12 +163,13 @@ pub(crate) fn core_groups() -> InteractionGroups {
 
 /// The shell of a vehicle in the world.
 pub(crate) struct Shell {
-    config: ShellConfig,
-    half_extents: DVec3,
-    node_mass: f64,
-    friction: f64,
+    /// How many across, up and along.
+    nodes: [usize; 3],
     /// Where the nodes are when nothing has bent them, in hull coordinates.
     rest: Vec<DVec3>,
+    /// How far the nodes had moved when `changes` last went up.
+    noticed: Vec<DVec3>,
+    changes: u64,
     handle: SoftBodyHandle,
     /// The body Rapier hangs the colliders of the nodes on.
     root: RigidBodyHandle,
@@ -182,71 +185,69 @@ impl Shell {
         core: RigidBodyHandle,
         world: &mut PhysicsWorld,
     ) -> Self {
-        let rest = config.lattice(half_extents).positions;
+        let lattice = config.lattice(half_extents);
+        let rest = lattice.positions.clone();
         let node_mass = config.mass_share * mass / rest.len() as f64;
-        let mut shell = Self {
-            config,
-            half_extents,
-            node_mass,
-            friction,
-            rest,
-            handle: SoftBodyHandle::invalid(),
-            root: RigidBodyHandle::invalid(),
-        };
-        shell.insert(core, world);
-        shell
-    }
-
-    fn insert(&mut self, core: RigidBodyHandle, world: &mut PhysicsWorld) {
-        let lattice = self.config.lattice(self.half_extents);
         // Springs only: cells keep their volume and push back what has been crushed.
         let edges = lattice.cell_edges();
         let whole: SoftBody = lattice.into();
         let material = SoftBodyMaterial {
-            edge_softness: SpringCoefficients::new(self.config.stiffness, 1.0),
-            edge_plastic_yield: self.config.yield_strain,
+            edge_softness: SpringCoefficients::new(config.stiffness, 1.0),
+            edge_plastic_yield: config.yield_strain,
             // All that is beyond the yield is kept, whatever the duration of a step.
             edge_plastic_creep: f64::INFINITY,
-            edge_plastic_max: self.config.crush,
+            edge_plastic_max: config.crush,
             ..SoftBodyMaterial::default()
         };
         let skin = ColliderBuilder::ball(1.0)
-            .friction(self.friction)
+            .friction(friction)
             .collision_groups(InteractionGroups::new(
                 SHELL_GROUP,
                 Group::ALL ^ CORE_GROUP,
                 InteractionTestMode::And,
             ));
         let pose = *world.bodies[core].position();
-        let nodes: Vec<DVec3> = self
-            .rest
+        let nodes: Vec<DVec3> = rest
             .iter()
             .map(|local| pose.transform_point(*local))
             .collect();
-        self.handle = world.insert_soft_body(
+        let handle = world.insert_soft_body(
             SoftBodyBuilder::new(nodes.clone())
                 .edges(edges)
                 .surface(whole.boundary().to_vec())
                 .material(material)
-                .particle_mass(self.node_mass)
+                .particle_mass(node_mass)
                 .particle_radius(NODE_RADIUS)
                 .can_sleep(false)
                 .surface_collider(skin),
         );
-        let soft = &mut world.soft_bodies[self.handle];
-        for (i, local) in self.rest.iter().enumerate() {
+        let soft = &mut world.soft_bodies[handle];
+        for (i, local) in rest.iter().enumerate() {
             soft.set_particle_velocity(i, world.bodies[core].velocity_at_point(nodes[i]));
-            if local.z.abs() < HELD * self.half_extents.z {
+            if local.z.abs() < HELD * half_extents.z {
                 soft.attach_particle(i, core, &world.bodies);
             }
         }
-        self.root = soft.root_body();
+        Self {
+            nodes: config.nodes,
+            noticed: vec![DVec3::ZERO; rest.len()],
+            changes: 0,
+            rest,
+            handle,
+            root: soft.root_body(),
+        }
     }
 
-    /// Replaces the shell with a new one, where the core is and moving with it.
+    /// Takes the dents out: every node goes back to its place around the core, moving with it.
     pub fn repair(&mut self, core: RigidBodyHandle, world: &mut PhysicsWorld) {
-        world.remove_soft_body(self.handle);
-        self.insert(core, world);
+        let pose = *world.bodies[core].position();
+        let soft = &mut world.soft_bodies[self.handle];
+        soft.reset_plasticity();
+        for (i, rest) in self.rest.iter().enumerate() {
+            soft.set_particle_position(i, pose.transform_point(*rest));
+        }
+        self.follow(core, world);
+        self.notice(core, world);
     }
 
     /// Follows a core that has been moved from `before` and stopped. Dents stay.
@@ -268,17 +269,31 @@ impl Shell {
         }
     }
 
+    /// How far each node is from where it belongs around `core`.
+    fn moved(&self, core: RigidBodyHandle, world: &PhysicsWorld) -> impl Iterator<Item = DVec3> {
+        let pose = *world.bodies[core].position();
+        world.soft_bodies[self.handle]
+            .particle_positions()
+            .zip(&self.rest)
+            .map(move |(now, rest)| pose.inverse_transform_point(now) - *rest)
+    }
+
+    /// Counts a change if a node has moved enough since the last one.
+    pub fn notice(&mut self, core: RigidBodyHandle, world: &PhysicsWorld) {
+        let far = |(now, then): (DVec3, &DVec3)| now.distance_squared(*then) > NOTICED * NOTICED;
+        if self.moved(core, world).zip(&self.noticed).any(far) {
+            self.noticed = self.moved(core, world).collect();
+            self.changes += 1;
+        }
+    }
+
     /// How far the nodes are from where they belong around `core`.
     pub fn dents(&self, core: RigidBodyHandle, world: &PhysicsWorld) -> Dents<'_> {
-        let pose = world.bodies[core].position();
-        let now = world.soft_bodies[self.handle].particle_positions();
         Dents {
-            nodes: self.config.nodes,
+            nodes: self.nodes,
             rest: &self.rest,
-            moved: now
-                .zip(&self.rest)
-                .map(|(now, rest)| pose.inverse_transform_point(now) - *rest)
-                .collect(),
+            moved: self.moved(core, world).collect(),
+            changes: self.changes,
         }
     }
 

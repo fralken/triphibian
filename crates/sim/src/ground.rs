@@ -46,6 +46,19 @@ pub(crate) struct RapierGround<'a> {
     pub ignoring: Option<VehicleId>,
 }
 
+/// Index of the vehicle whose hull, or shell, hangs on `body`.
+pub(crate) fn vehicle_of(
+    body: RigidBodyHandle,
+    hulls: &[RigidBodyHandle],
+    shells: &[Option<Shell>],
+) -> Option<usize> {
+    let shell_of = |s: &Option<Shell>| s.as_ref().is_some_and(|s| s.root() == body);
+    hulls
+        .iter()
+        .position(|hull| *hull == body)
+        .or_else(|| shells.iter().position(shell_of))
+}
+
 /// How far a ray that found nothing is moved for a second try.
 const NUDGE: DVec3 = DVec3::new(1.0e-7, 0.0, 1.0e-7);
 
@@ -77,13 +90,7 @@ impl Ground for RapierGround<'_> {
         let point = origin + direction * hit.time_of_impact;
         let parent = self.world.colliders[collider].parent();
         // Whoever hits the shell of a vehicle pushes its core.
-        let vehicle = parent.and_then(|body| {
-            let shell_of = |s: &Option<Shell>| s.as_ref().is_some_and(|s| s.root() == body);
-            self.vehicles
-                .iter()
-                .position(|v| *v == body)
-                .or_else(|| self.shells.iter().position(shell_of))
-        });
+        let vehicle = parent.and_then(|body| vehicle_of(body, self.vehicles, self.shells));
         let body = vehicle.map(|v| self.vehicles[v]).or(parent);
         let surface = self
             .surfaces
