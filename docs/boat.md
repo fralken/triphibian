@@ -18,7 +18,7 @@ engine. A vehicle file with an `outboard` table is read as a boat.
 
 ## The engine
 
-`crates/sim/src/outboard.rs`. The thrust is that of a propeller: the static thrust at rest, falling
+`crates/sim/src/forces/outboard.rs`. The thrust is that of a propeller: the static thrust at rest, falling
 with speed as the shaft power allows.
 
 - **Helm.** The whole engine turns, 35 degrees to each side, and the thrust with it. With the helm

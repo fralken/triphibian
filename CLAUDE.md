@@ -13,6 +13,7 @@ Educational, production-quality simulator of vehicles on land, air and water, in
 - Force models reach the world only through the `Environment`, `Ground` and `Body` traits. A new medium or
   vehicle adds modules and data; it does not change existing force models.
 - The simulation never draws: effects and sound live in `crates/game` and read telemetry.
+- In `crates/sim`, `vehicles` uses `forces` and never the other way round. Where files go is in `docs/architecture.md`.
 - No `unsafe` code. Library crates warn on missing documentation.
 - Run `scripts/check.sh` before calling a change done.
 - Notes, documentation and decision records carry no calendar dates: the history in git has them.

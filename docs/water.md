@@ -29,7 +29,7 @@ water passes, so that whatever is above it never asks about the water.
 
 ## The hull in the water
 
-The hull box is cut into cells (`crates/sim/src/floating.rs`), and the water acts on them in two
+The hull box is cut into cells (`crates/sim/src/forces/floating.rs`), and the water acts on them in two
 ways.
 
 **Buoyancy.** Each cell pushes up with the weight of the water it displaces, at the middle of its

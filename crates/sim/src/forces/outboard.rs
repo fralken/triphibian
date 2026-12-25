@@ -5,7 +5,7 @@ use std::f64::consts::TAU;
 use glam::DVec3;
 use serde::Deserialize;
 
-use crate::propeller::thrust_at;
+use super::propeller::thrust_at;
 use crate::{Body, EngineTelemetry, ForceModel, Medium, MountId, Step};
 
 /// Radius of the propeller disc, in metres: the thrust fades as the disc leaves the water.

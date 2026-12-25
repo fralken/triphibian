@@ -3,7 +3,7 @@
 use glam::DVec3;
 use serde::Deserialize;
 
-use crate::wheel::{Torques, Wheel};
+use super::wheel::{Torques, Wheel};
 use crate::{Body, ForceModel, MountId, Step, SuspensionConfig, TyreConfig, WheelConfig};
 
 /// Torque that slows a wheel spinning in the air, in N m: bearings and air.

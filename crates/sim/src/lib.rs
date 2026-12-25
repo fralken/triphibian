@@ -5,56 +5,38 @@
 //! [`Body`] traits. See `docs/physics.md`.
 #![warn(missing_docs)]
 
-mod boat;
 mod body;
-mod car;
-mod config;
 mod controls;
-mod drag;
-mod drivetrain;
-mod floating;
-mod foil;
-mod gear;
+mod error;
+mod forces;
 mod ground;
 mod impact;
-mod model;
-mod outboard;
-mod plane;
-mod propeller;
 mod shell;
 mod simulation;
 mod telemetry;
 mod terrain;
-mod tyre;
-mod vehicle;
-mod wheel;
+mod vehicles;
 
-pub use boat::BoatConfig;
 pub use body::{Body, MountId, MountState};
-pub use car::Car;
-pub use config::{
-    AxleConfig, BodyConfig, BrakeConfig, CarConfig, ConfigError, SteeringConfig, TractionConfig,
-};
 pub use controls::Controls;
-pub use drag::Drag;
-pub use drivetrain::{Drivetrain, EngineConfig, EngineOutput, GearboxConfig};
-pub use floating::{BowConfig, BuoyancyConfig, Floating};
-pub use foil::{Foil, FoilControl, FoilSpec, Section};
-pub use gear::{Gear, GroundSteeringConfig, LegConfig};
+pub use error::ConfigError;
+pub use forces::{
+    BowConfig, BuoyancyConfig, Drag, Drivetrain, EngineConfig, EngineOutput, Floating, Foil,
+    FoilControl, FoilSpec, ForceModel, Gear, GearboxConfig, GroundSteeringConfig, LegConfig,
+    Outboard, OutboardConfig, Propeller, PropellerConfig, Section, Step, SuspensionConfig,
+    TyreConfig, WheelConfig, grip_curve,
+};
 pub use ground::{Ground, GroundHit};
-pub use model::{ForceModel, Step};
-pub use outboard::{Outboard, OutboardConfig};
-pub use plane::{PlaneBodyConfig, PlaneConfig, SurfaceConfig, TravelConfig};
-pub use propeller::{Propeller, PropellerConfig};
 pub use shell::ShellConfig;
 pub use simulation::{HullPart, Obstacle, Simulation, VehicleId, VehicleSpec, VehicleState};
 pub use telemetry::{
     Contact, Dents, EngineTelemetry, FoilTelemetry, Impact, Splash, Telemetry, WaterTelemetry,
     WheelTelemetry,
 };
-pub use tyre::{TyreConfig, grip_curve};
-pub use vehicle::VehicleConfig;
-pub use wheel::{SuspensionConfig, WheelConfig};
+pub use vehicles::{
+    AxleConfig, BoatConfig, BodyConfig, BrakeConfig, Car, CarConfig, PlaneBodyConfig, PlaneConfig,
+    SteeringConfig, SurfaceConfig, TractionConfig, TravelConfig, VehicleConfig,
+};
 
 pub use glam::{DQuat, DVec3};
 pub use triphibian_environment::{AIR_DENSITY, WATER_DENSITY};

@@ -1,17 +1,15 @@
-//! Vehicles described in text files.
-
-use std::fmt;
+//! The description of a car: its file, the checks on it, and the vehicle made from it.
 
 use glam::{DQuat, DVec3};
 use serde::Deserialize;
 
 use crate::{
-    BuoyancyConfig, Car, Drag, EngineConfig, Floating, ForceModel, GRAVITY, GearboxConfig,
-    ShellConfig, SuspensionConfig, TyreConfig, VehicleSpec, WheelConfig,
+    BuoyancyConfig, Car, ConfigError, Drag, EngineConfig, Floating, ForceModel, GRAVITY,
+    GearboxConfig, ShellConfig, SuspensionConfig, TyreConfig, VehicleSpec, WheelConfig,
 };
 
 /// The car shipped with the simulator, also used by the tests.
-const STANDARD_CAR: &str = include_str!("../../../assets/vehicles/car.toml");
+const STANDARD_CAR: &str = include_str!("../../../../assets/vehicles/car.toml");
 
 /// Hull of a vehicle.
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -117,26 +115,6 @@ pub struct CarConfig {
     #[serde(default)]
     pub shell: Option<ShellConfig>,
 }
-
-/// Why a vehicle file was refused.
-#[derive(Debug)]
-pub enum ConfigError {
-    /// Not the expected TOML.
-    Parse(toml::de::Error),
-    /// A value that makes no physical sense.
-    Invalid(&'static str),
-}
-
-impl fmt::Display for ConfigError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Parse(error) => write!(f, "cannot read the vehicle: {error}"),
-            Self::Invalid(what) => write!(f, "invalid vehicle: {what}"),
-        }
-    }
-}
-
-impl std::error::Error for ConfigError {}
 
 impl CarConfig {
     /// Reads and checks a vehicle file.

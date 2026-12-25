@@ -10,7 +10,7 @@ use crate::{
 };
 
 /// The boat shipped with the simulator, also used by the tests.
-const STANDARD_BOAT: &str = include_str!("../../../assets/vehicles/boat.toml");
+const STANDARD_BOAT: &str = include_str!("../../../../assets/vehicles/boat.toml");
 
 /// A complete boat.
 #[derive(Clone, Debug, Deserialize)]

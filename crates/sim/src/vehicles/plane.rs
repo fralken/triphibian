@@ -10,7 +10,7 @@ use crate::{
 };
 
 /// The aircraft shipped with the simulator, also used by the tests.
-const STANDARD_PLANE: &str = include_str!("../../../assets/vehicles/plane.toml");
+const STANDARD_PLANE: &str = include_str!("../../../../assets/vehicles/plane.toml");
 
 /// Fuselage of an aircraft.
 #[derive(Clone, Copy, Debug, Deserialize)]

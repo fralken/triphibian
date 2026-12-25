@@ -11,7 +11,7 @@ the physics changes on purpose.
 | Unit tests | next to the code, in `mod tests` | one function or model at a time |
 | Scenario tests | `crates/sim/tests/` | a vehicle on a world: a car climbs a ramp, a plane stalls near the speed the formula gives, a boat does not capsize at full helm in waves, a harder crash leaves a deeper dent |
 | Comparison with Rapier | `crates/miniphysics/tests/` | our small core against Rapier, on boxes |
-| Property tests | `crates/sim/src/tyre.rs`, `crates/sim/tests/properties.rs`, `crates/environment/tests/properties.rs` | laws that hold for any input, tried on random ones |
+| Property tests | `crates/sim/src/forces/tyre.rs`, `crates/sim/tests/properties.rs`, `crates/environment/tests/properties.rs` | laws that hold for any input, tried on random ones |
 | Reference results | `crates/lab/tests/reference.rs` | the whole behaviour of every `lab` scenario, so that nothing moves by accident |
 | Timing tests | `a_car_step_is_cheap`, `a_plane_step_is_cheap`, `ten_kilometres_of_terrain_load_without_stutters` | the budgets below that the frame depends on |
 | Benchmarks | `crates/*/benches/`, run by `cargo bench` | what the budgets are measured with |
@@ -143,7 +143,7 @@ it shrinks it to a small one. They are for the laws a model cannot break whateve
 
 | Where | Law |
 |---|---|
-| Tyre (`tyre.rs`) | the push along and across together never exceeds load times friction; the deflection stays within what the tyre holds; a tyre dragged sideways pushes back; a tyre that does not move does not push; the grip curve is odd, at most 1, and rises up to its peak |
+| Tyre (`forces/tyre.rs`) | the push along and across together never exceeds load times friction; the deflection stays within what the tyre holds; a tyre dragged sideways pushes back; a tyre that does not move does not push; the grip curve is odd, at most 1, and rises up to its peak |
 | Lifting strip (`tests/properties.rs`) | lift and drag are finite, drag is never below its base, lift stays inside the curve; a symmetric strip gives opposite lift and equal drag for opposite angles; lift rises with the angle while the flow is attached; the force grows with the density and with the square of the speed (on a hull so heavy that the limit for stiff forces does not act); in a dense fluid a strip cannot change the velocity of a light hull by more than half the speed of the flow in one step; a wind is the same as moving through still air |
 | Free box | momentum is kept to a part in a billion (it came out exact in every box tried); angular momentum and energy within 2 % |
 | World (`environment/tests/properties.rs`) | a seed gives the same ground every time; heights are finite and in a sane range, out to a million metres; no jumps anywhere, in particular where a coordinate changes sign; there is water exactly where the ground is below the surface, calm or with waves; a point is in water exactly when it is under the surface over such a place; a tile holds the heights the world gives, bit for bit; its normals are unit vectors pointing up; the grid a tile borrows from its parent is the parent's own |

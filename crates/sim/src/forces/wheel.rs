@@ -5,7 +5,7 @@
 use glam::{DQuat, DVec3};
 use serde::Deserialize;
 
-use crate::tyre::{Deflection, Patch, TyreConfig};
+use super::tyre::{Deflection, Patch, TyreConfig};
 use crate::{Body, Contact, GroundHit, MountId, Step, WheelTelemetry};
 
 /// Spring and damper of one wheel.

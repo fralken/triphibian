@@ -2,11 +2,10 @@
 
 use glam::DVec3;
 
-use crate::drivetrain::Drivetrain;
-use crate::wheel::{Torques, Wheel};
+use crate::forces::{Torques, Wheel};
 use crate::{
-    AxleConfig, Body, BrakeConfig, CarConfig, EngineTelemetry, ForceModel, GRAVITY, MountId,
-    SteeringConfig, Step, TractionConfig,
+    AxleConfig, Body, BrakeConfig, CarConfig, Drivetrain, EngineTelemetry, ForceModel, GRAVITY,
+    MountId, SteeringConfig, Step, TractionConfig,
 };
 
 struct Axle {

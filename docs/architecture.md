@@ -16,6 +16,21 @@ Vehicles and worlds are described in files: see [assets.md](assets.md). What cou
 | `triphibian-lab` | no | runs scenarios and writes CSV |
 | `triphibian-game` | yes | input, camera, terrain drawing, instruments |
 
+### Inside the simulator
+
+```text
+sim/src/
+  simulation, body, ground, terrain    the loop, and what force models see of the world
+  shell, impact, telemetry             bodywork, and what a step reports
+  controls, error
+  forces/      tyre, wheel, drivetrain, gear, foil, propeller, outboard, floating, drag
+  vehicles/    car, plane, boat: what a file says, and which forces it is made of
+```
+
+A vehicle is put together from forces that do not know it, so `vehicles` uses `forces` and never the
+other way round. A new vehicle is a file in `vehicles`, with one in `forces` only if it needs a law that is
+not there. All public names are at the root of the crate, whatever folder they come from.
+
 ## Division of work
 
 | Rapier | triphibian |
