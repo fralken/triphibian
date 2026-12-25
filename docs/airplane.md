@@ -111,6 +111,9 @@ An aircraft is not a box, so two things are given in the vehicle file instead of
   tip or the tail can touch the ground. They add no mass: the mass and the centre of mass are the
   ones in the file ([decision 0010](decisions/0010-strip-foils-and-hull-parts.md)).
 
+The fuselage can be [dented](bodywork.md). Wings, tail and propeller do not bend: a wing that hits a
+pole stops or turns the plane, and stays whole.
+
 ## Wind
 
 The air moves: `Environment::fluid` gives the density and the velocity of the air at a point and
@@ -242,6 +245,6 @@ The wind is a rush of noise growing with the square of the airspeed; the warning
   or feathered propeller.
 - No Reynolds or Mach effects; the lift curve is the same at every speed.
 - Flaps and retractable gear are not modelled.
-- No fuel, damage or engine failure.
+- No fuel or engine failure, and dents do not change the flying.
 - One standard aircraft. Its shape is drawn from the same strips, so another file gives another
   aircraft, although the fuselage drawn is scaled from the hull's box.

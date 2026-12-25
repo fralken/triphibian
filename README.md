@@ -10,15 +10,15 @@ A car can be driven, and a light aeroplane flown, across a world without edges, 
 coasts, hills, mountains and airstrips, under a sky with a time of day, and with a wind if asked.
 Vehicles and worlds are text files: [make your own](docs/assets.md) without building anything.
 A motorboat can be taken out on a sea with waves, and a car or a plane that reaches the water floats.
-Skid marks, smoke, dust, wing-tip trails, mist over the wing, wake, spray and sound follow from the
-physics.
+What hits a wall is dented, and stays so until it goes back to the start.
+Skid marks, smoke, dust, sparks, wing-tip trails, mist over the wing, wake, spray and sound follow
+from the physics.
 Suspension, tyres, drivetrain, wings and terrain are our own: [how the car works](docs/car.md),
 [how the airplane flies](docs/airplane.md), [the boat](docs/boat.md), [how the world is made](docs/world.md),
 [the physics underneath](docs/physics.md), [water and floating](docs/water.md),
-[how it is tested](docs/testing.md).
+[bodywork that dents](docs/bodywork.md), [how it is tested](docs/testing.md).
 
-Next comes bodywork that deforms; the [work plan](docs/plan.md) has the details. Each vehicle comes with its visual effects, driven by the physics: skid marks,
-dust, wing-tip trails, spray.
+What was planned at the start is done; the [work plan](docs/plan.md) lists what could come next.
 
 ## Running
 
@@ -35,6 +35,7 @@ cargo run --release -p triphibian-game -- --seed 7                     # another
 cargo run --release -p triphibian-game -- --world alps --vehicle plane # also archipelago, desert
 cargo run -p triphibian-game -- --world proving                        # ramp and obstacles; also slalom
 cargo run -p triphibian-game -- --at 5000,-2000,90 --time 18           # elsewhere, at sunset
+cargo run --release -p triphibian-game -- --rigid                      # bodywork that does not dent
 cargo run -p triphibian-game -- --msaa 1                               # for slower graphics cards
 cargo run --release -p triphibian-game -- --no-vsync                  # as many frames as it can, to measure
 cargo run -p triphibian-game -- --demo --arrows                        # a short stunt, with forces
@@ -54,8 +55,8 @@ cargo run -p triphibian-environment --example map -- 42 map.ppm 20     # 20 km o
 | brake; again when stopped for reverse | S / Down | left trigger |
 | steer | A, D / Left, Right | left stick |
 | handbrake; with the throttle, revs the engine | Space | A |
-| back to the start | R | Select |
-| back on the wheels; from the water, to dry land | T | Y |
+| back to the start, repaired | R | Select |
+| back on the wheels, with its dents; from the water, to dry land | T | Y |
 | pause | P | Start |
 | two hours later | N | |
 | force arrows, sound, help | F, M, H | |

@@ -49,6 +49,17 @@ copy** of the shipped file closest to what you want: [car.toml](../assets/vehicl
 numbers do is in [car.md](car.md), [airplane.md](airplane.md), [boat.md](boat.md) and, for
 `[buoyancy]`, [water.md](water.md).
 
+One table is optional: `[shell]`, the [bodywork that dents](bodywork.md#the-values). Without it the hull is
+rigid. Each of its keys can be left out:
+
+| Key | Default | Allowed |
+|---|---|---|
+| `nodes` (across, up, along) | `[3, 2, 7]` | 2 to 9, along 5 to 9; more are slower |
+| `mass_share` | 0.15 | 0.02 to 0.4 |
+| `stiffness`, in Hz | 110 | 20 to 200 |
+| `yield_strain` | 0.03 | above 0, up to 0.2 |
+| `crush` | 0.5 | 0.1 to 0.8 |
+
 ### Example: a long car
 
 1. Copy `assets/vehicles/car.toml` to `assets/vehicles/limo.toml`, and change

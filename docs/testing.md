@@ -9,7 +9,7 @@ the physics changes on purpose.
 | Kind | Where | What it protects |
 |---|---|---|
 | Unit tests | next to the code, in `mod tests` | one function or model at a time |
-| Scenario tests | `crates/sim/tests/` | a vehicle on a world: a car climbs a ramp, a plane stalls near the speed the formula gives, a boat does not capsize at full helm in waves |
+| Scenario tests | `crates/sim/tests/` | a vehicle on a world: a car climbs a ramp, a plane stalls near the speed the formula gives, a boat does not capsize at full helm in waves, a harder crash leaves a deeper dent |
 | Comparison with Rapier | `crates/miniphysics/tests/` | our small core against Rapier, on boxes |
 | Property tests | `crates/sim/src/tyre.rs`, `crates/sim/tests/properties.rs`, `crates/environment/tests/properties.rs` | laws that hold for any input, tried on random ones |
 | Reference results | `crates/lab/tests/reference.rs` | the whole behaviour of every `lab` scenario, so that nothing moves by accident |
@@ -21,12 +21,14 @@ the physics changes on purpose.
 The shaders cannot run in a test, so the rules they follow are tested in Rust: a copy of the sum of
 the waves, in `f32`, agrees with `water_level` within 1 cm at the start and 1000 km away; ripples
 do not jump when the drawing origin moves; the floor only gets darker with depth. Wake, spray and
-sound are tested as functions of the state (ages and limits, how many drops, how loud), not as
-pictures. How they look and sound is judged by hand. One ignored test writes the sounds of the boat
-to a file to listen to:
+sound are tested as functions of the state (ages and limits, how many drops or sparks, how loud), not as
+pictures. Dents are tested on the corners: nothing moves without a dent, a corner on a node moves as the node, and
+parts that touch still do. How they look and sound is judged by hand. Two ignored tests write the sounds of the boat
+and of a few crashes to a file to listen to:
 
 ```sh
 SAMPLE=/tmp/boat.wav cargo test --release -p triphibian-game -- sample_of_a_boat --ignored
+SAMPLE=/tmp/crash.wav cargo test --release -p triphibian-game -- sample_of_accidents --ignored
 ```
 
 ## Files

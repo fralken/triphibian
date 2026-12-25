@@ -40,6 +40,10 @@ must be buried below the ground (use `Obstacle::ramp`).
 - Mass, centre of mass and inertia of an aircraft come from the file, not from its collision boxes.
 - Anything drawn in the air that stays in place (trails, mist) must handle `OriginMoved`.
 
+## Bodywork
+- `VehicleSpec::shell` is `None` unless asked for: the game asks, tests and references stay rigid (`docs/bodywork.md`).
+- What is drawn must be where the physics has it: no part bends or moves in the drawing alone.
+
 ## Tyre and effect pitfalls
 - Wheel speed must be integrated implicitly together with the tyre, or it oscillates (`docs/car.md`).
 - Particle counts are set after `EffectSystems::TickSpawners`, or the spawner overwrites them.

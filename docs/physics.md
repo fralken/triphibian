@@ -8,7 +8,8 @@ our own small one.
 A `Simulation` owns an `Environment` and any number of vehicles. Each `step` advances exactly
 1/240 s, whatever the frame rate, so on one machine the same controls always give the same trajectory.
 
-A vehicle is a box-shaped hull (a Rapier rigid body) plus a list of `ForceModel`s. In one step:
+A vehicle is a box-shaped hull (a Rapier rigid body) plus a list of `ForceModel`s. If it is asked for, a
+shell that can be dented goes around the hull ([bodywork.md](bodywork.md)). In one step:
 
 1. terrain chunks are loaded around the vehicles;
 2. every hull takes a snapshot of its motion;

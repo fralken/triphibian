@@ -62,11 +62,21 @@ a ten-millionth of a metre aside when the first cast finds nothing
 (`a_ray_along_a_seam_of_the_terrain_still_hits`).
 
 **Rays ignore node thickness.** A ray stops on the surface through the node centres, while
-contacts act one node radius further out. Wheels resting on a soft body will need to allow for it.
+contacts act one node radius further out: 3 cm on the [bodywork](bodywork.md) of a vehicle.
 
 **Nodes have a thickness.** The cuboid preset used here gives its nodes a radius of 0.35 m, so the
 collision surface lies that far outside the lattice. Vehicle hulls must set the radius
 explicitly.
+
+**Elastic cells push back.** A lattice with solid cells keeps its volume: crushed, it threw the nose of
+a car off. Springs alone, with a permanent set, stay where they are pushed.
+
+**A soft body cannot be replaced while it touches something.** Taking it out and putting a new one in its place
+in the same step trips an assertion of the engine. Repairing a vehicle calls `reset_plasticity` and moves the nodes back
+instead.
+
+**A ray that starts inside a solid hits it at distance 0.** The strut of a wheel that a crushed nose had
+let into a wall stood on the inside of the wall and threw the car over. Such a hit is no ground.
 
 ## Cost
 
@@ -78,5 +88,5 @@ One step, one body, on an Intel i9-8950HK (`step_cost`):
 | soft box, 30 nodes | 0.65 ms | 0.69 ms |
 
 The soft body costs about 60 times more, and the cost comes from the body, not from the size of
-the mesh. At 240 steps per second it takes roughly 16% of one core: acceptable for one vehicle,
-to be watched when the lattice gets finer or there are several vehicles.
+the mesh. At 240 steps per second it takes roughly 16% of one core. The bodywork of a vehicle, made of springs
+without cells, costs less: see [bodywork.md](bodywork.md#cost).

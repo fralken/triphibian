@@ -185,6 +185,8 @@ the windows. The price is a low cabin, about 0.17 m of glass and a 0.05 m roof o
 the box is still 0.21 m taller than the body over the bonnet and the boot, where nothing is drawn.
 A test keeps the roof at the top of the box.
 
+What is drawn on the hull is [dented](bodywork.md) with it; the wheels stay where they are.
+
 ### Effects
 
 All effects read the telemetry and none writes to the simulation.
@@ -196,6 +198,7 @@ All effects read the telemetry and none writes to the simulation.
 | dust | speed and sliding, on loose surfaces, coloured by the surface |
 | brake and reverse lights | brake pedal, gear |
 | engine, squeal and gravel sounds | rpm and throttle, skid, speed on loose ground |
+| sparks, crunch and scrape | [impacts of the hull](bodywork.md#how-the-game-shows-it) |
 
 Marks are laid by the ribbon module (`effects/ribbon.rs`), which holds a fixed number of quads and
 also draws the [wing-tip trails](airplane.md#effects). Particles use `bevy_hanabi`.

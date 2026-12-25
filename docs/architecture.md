@@ -1,10 +1,10 @@
 # Architecture
 
-This describes the intended design. So far the three interfaces, the simulation loop, rigid hulls,
+The three interfaces, the simulation loop, hulls that can be dented,
 the generated world with its wind and waves, the car, the airplane, the boat, the lab and the game
 exist: see [physics.md](physics.md), [car.md](car.md), [airplane.md](airplane.md),
-[boat.md](boat.md), [water.md](water.md) and [world.md](world.md). Vehicles and worlds are
-described in files: see [assets.md](assets.md). Bodywork that deforms comes next: see the [plan](plan.md).
+[boat.md](boat.md), [water.md](water.md), [bodywork.md](bodywork.md) and [world.md](world.md).
+Vehicles and worlds are described in files: see [assets.md](assets.md). What could come next is in the [plan](plan.md).
 
 ## Crates
 
@@ -21,7 +21,8 @@ described in files: see [assets.md](assets.md). Bodywork that deforms comes next
 | Rapier | triphibian |
 |---|---|
 | integration, contacts, friction, joints | tyres, suspension, drivetrain |
-| rigid and soft bodies, plasticity, tearing | wings, rudders, keel, propellers, buoyancy |
+| rigid and soft bodies, springs that take a permanent set | wings, rudders, keel, propellers, buoyancy |
+| | what is core and what is shell, and their masses |
 | collision shapes | world generation, wind, waves |
 
 ## Conventions
@@ -110,14 +111,14 @@ pictures and sound:
 | wheel | contact point and normal, surface, load, slip, spin | skid marks, tyre smoke, dust, squeal |
 | foil | tip positions, force, lift, angle of attack, stall | wing-tip trails, mist over the wing, buffeting, stall warning |
 | engine, propeller | speed, thrust | engine sound, propeller disc |
-| impacts (later) | point, normal, impulse, surfaces | sparks, debris, sound |
+| impacts | for each thing touched: point, normal, sum and strongest value of the push, sliding speed, surface, since last taken | sparks, dust, crunch, scrape |
+| dents | how far each node of the bodywork has moved, and a counter of the changes | bending the parts drawn on the hull |
 | hull in water | wet part of each cell, how much of it, force, push of the faces | wake, rush of water |
 | splashes | for each cell: sum and strongest value of the push, since last taken | spray, thump |
 
 Telemetry is cleared at every step and the game reads the latest, so a short event could be missed.
-Splashes are therefore gathered by the simulation over all steps until the game takes them. Impacts
-between solids will need the same; that is not built, and comes with the first effect that needs it
-(sparks). Effects
+Splashes and impacts are therefore gathered by the simulation over all steps until the game takes them,
+once a frame. Effects
 never feed back: a test checks that reading telemetry leaves the trajectory bit-identical.
 
 See [decision 0005](decisions/0005-telemetry-and-effects.md).

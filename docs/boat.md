@@ -77,5 +77,6 @@ few g. The tests in `crates/sim/tests/boat.rs` hold these limits: 14 to 19 m/s, 
 ## Limits
 
 - Collisions use the plain box, so the bow touches the shore a little before it is seen to.
+- Water pushes on the hull as it was before it was [dented](bodywork.md).
 - The wake and spray are pictures: they do not move the water.
 - No trim of the engine, no wind on the hull beyond air drag, no current.
