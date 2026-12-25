@@ -1,0 +1,215 @@
+//! Finds the files of a vehicle, by name or by path. What is on disk wins over the copy built into
+//! the program, which is there so that the program also runs by itself.
+
+use std::error::Error;
+use std::fs;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+
+use bevy::log::info;
+use triphibian_sim::VehicleConfig;
+
+use crate::look::{self, Look};
+
+/// A file that is also part of the program: its name, what the physics reads, how it is drawn.
+type BuiltIn = (&'static str, &'static str, &'static str);
+
+const VEHICLES: [BuiltIn; 3] = [
+    (
+        "car",
+        include_str!("../../../assets/vehicles/car.toml"),
+        look::CAR,
+    ),
+    (
+        "plane",
+        include_str!("../../../assets/vehicles/plane.toml"),
+        look::PLANE,
+    ),
+    (
+        "boat",
+        include_str!("../../../assets/vehicles/boat.toml"),
+        look::BOAT,
+    ),
+];
+
+/// The two texts found for a name or a path, and where they came from, for messages.
+#[derive(Debug)]
+struct Found {
+    /// What the physics reads.
+    text: String,
+    from: String,
+    /// How it is drawn, if it says.
+    look: Option<(String, String)>,
+}
+
+/// Reads a file, or gives `None` if there is none.
+fn read(path: &Path) -> Result<Option<String>, String> {
+    match fs::read_to_string(path) {
+        Ok(text) => Ok(Some(text)),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!("{}: {error}", path.display())),
+    }
+}
+
+/// `van.toml` is drawn as `van.look.toml` says.
+fn look_beside(path: &Path) -> PathBuf {
+    path.with_extension("look.toml")
+}
+
+fn on_disk(path: &Path) -> Result<Option<Found>, String> {
+    let Some(text) = read(path)? else {
+        return Ok(None);
+    };
+    let beside = look_beside(path);
+    Ok(Some(Found {
+        text,
+        from: path.display().to_string(),
+        look: read(&beside)?.map(|look| (look, beside.display().to_string())),
+    }))
+}
+
+/// The names that can be asked for: those built in, and those of the files in `folder`.
+fn names(folder: &Path, built_in: &[BuiltIn]) -> Vec<String> {
+    let mut names: Vec<String> = built_in.iter().map(|b| b.0.to_owned()).collect();
+    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+        let file = entry.file_name();
+        if let Some(name) = file.to_str().and_then(|f| f.strip_suffix(".toml"))
+            && !name.ends_with(".look")
+        {
+            names.push(name.to_owned());
+        }
+    }
+    names.sort();
+    names.dedup();
+    names
+}
+
+/// Finds what was asked for. Anything with a folder or `.toml` in it is a path; the rest is a name.
+fn find(asked: &str, folder: &Path, built_in: &[BuiltIn]) -> Result<Found, String> {
+    if asked.ends_with(".toml") || Path::new(asked).components().count() > 1 {
+        return on_disk(Path::new(asked))?.ok_or_else(|| format!("there is no file {asked}"));
+    }
+    if let Some(found) = on_disk(&folder.join(format!("{asked}.toml")))? {
+        return Ok(found);
+    }
+    if let Some((name, text, look)) = built_in.iter().find(|b| b.0 == asked) {
+        return Ok(Found {
+            text: (*text).to_owned(),
+            from: format!("built-in {name}"),
+            look: Some(((*look).to_owned(), format!("built-in look of {name}"))),
+        });
+    }
+    let known = names(folder, built_in).join(", ");
+    Err(format!("{asked:?} is not one of: {known}"))
+}
+
+/// The vehicle of this name or path, and how it is drawn.
+pub fn vehicle(asked: &str, assets: &Path) -> Result<(VehicleConfig, Look), Box<dyn Error>> {
+    let found = find(asked, &assets.join("vehicles"), &VEHICLES)?;
+    let vehicle =
+        VehicleConfig::from_toml(&found.text).map_err(|e| format!("{}: {e}", found.from))?;
+    let look = match found.look {
+        Some((text, from)) => {
+            Look::from_toml(&text, &vehicle).map_err(|e| format!("{from}: {e}"))?
+        }
+        None => {
+            info!("{} has no look: drawn as the shipped vehicle", found.from);
+            Look::standard(&vehicle)
+        }
+    };
+    Ok((vehicle, look))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A folder of assets of its own for a test, removed at the end of it.
+    struct Folder(PathBuf);
+
+    impl Folder {
+        fn new(name: &str) -> Self {
+            let path =
+                std::env::temp_dir().join(format!("triphibian-{name}-{}", std::process::id()));
+            fs::create_dir_all(path.join("vehicles")).expect("a folder");
+            Self(path)
+        }
+
+        fn write(&self, file: &str, text: &str) -> String {
+            let path = self.0.join("vehicles").join(file);
+            fs::write(&path, text).expect("written");
+            path.display().to_string()
+        }
+    }
+
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn mass(asked: &str, assets: &Path) -> f64 {
+        vehicle(asked, assets).expect("found").0.mass()
+    }
+
+    #[test]
+    fn a_name_is_looked_for_on_disk_and_then_in_the_program() {
+        let folder = Folder::new("names");
+        let (_, car, look) = VEHICLES[0];
+        assert_eq!(mass("car", &folder.0), 1200.0);
+        let heavy = car.replace("mass = 1200.0", "mass = 1500.0");
+        folder.write("car.toml", &heavy);
+        folder.write("car.look.toml", &look.replace("pitch = 1.0", "pitch = 0.5"));
+        assert_eq!(mass("car", &folder.0), 1500.0);
+        assert_eq!(vehicle("car", &folder.0).expect("found").1.sound.pitch, 0.5);
+        // Without a folder there is what was built in.
+        assert_eq!(mass("boat", Path::new("/nowhere")), 900.0);
+    }
+
+    #[test]
+    fn a_path_needs_no_look_and_takes_the_shipped_one_stretched() {
+        let folder = Folder::new("paths");
+        let long = VEHICLES[0].1.replace("0.35, 1.9]", "0.35, 3.8]");
+        let path = folder.write("long.toml", &long);
+        let (_, look) = vehicle(&path, Path::new("/nowhere")).expect("found");
+        assert_eq!(look.scale.z, 2.0);
+        assert_eq!(look.parts.len(), 7);
+    }
+
+    /// Every vehicle in the assets of the repository can be driven, not only those built in.
+    #[test]
+    fn the_shipped_files_are_all_valid() {
+        let assets = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets"));
+        let all = names(&assets.join("vehicles"), &[]);
+        assert!(all.len() > VEHICLES.len(), "{all:?}");
+        for name in all {
+            let (_, look) = vehicle(&name, assets).unwrap_or_else(|e| panic!("{e}"));
+            assert_eq!(look.scale, bevy::prelude::Vec3::ONE, "{name}");
+        }
+    }
+
+    #[test]
+    fn what_is_wrong_and_where_is_said() {
+        let folder = Folder::new("mistakes");
+        folder.write("van.toml", VEHICLES[0].1);
+        folder.write(
+            "van.look.toml",
+            &VEHICLES[0].2.replace("roughness", "ruffness"),
+        );
+        let said = |asked: &str| vehicle(asked, &folder.0).expect_err(asked).to_string();
+        // The names are those of vehicles, not of looks.
+        assert!(
+            said("truck").ends_with("boat, car, plane, van"),
+            "{}",
+            said("truck")
+        );
+        let wrong = said("van");
+        assert!(
+            wrong.contains("van.look.toml") && wrong.contains("ruffness"),
+            "{wrong}"
+        );
+        assert!(said("no/such.toml").contains("no/such.toml"));
+        folder.write("bad.toml", "[body]\nmass = 1.0");
+        assert!(said("bad").contains("bad.toml"));
+    }
+}

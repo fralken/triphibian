@@ -543,3 +543,34 @@ fn a_car_step_is_cheap() {
     println!("one step with a car: {each:.4} ms");
     assert!(each < 1.0);
 }
+
+/// The van is only a file: the same models with other numbers.
+#[test]
+fn the_van_stands_level_and_stays_on_its_wheels_at_full_lock() {
+    let file = include_str!("../../../assets/vehicles/van.toml");
+    let config = CarConfig::from_toml(file).expect("the shipped van is valid");
+    let (mut sim, van) = on_asphalt(&config, 0.0);
+    drive(&mut sim, van, Controls::default(), 3.0);
+    let state = sim.state(van);
+    assert!((state.position.y - config.ride_height()).abs() < 0.01);
+    assert!((state.rotation * DVec3::Y).y > 0.9999);
+
+    for speed in [0.0, 12.0, 20.0, 28.0] {
+        let (mut sim, van) = on_asphalt(&config, speed);
+        let turn = Controls {
+            steering: 1.0,
+            ..throttle(1.0)
+        };
+        let mut upright: f64 = 1.0;
+        for _ in 0..50 {
+            drive(&mut sim, van, turn, 0.1);
+            upright = upright.min((sim.state(van).rotation * DVec3::Y).y);
+        }
+        println!(
+            "from {speed} m/s: leans to {:.1} degrees, ends at {:.1} m/s",
+            upright.acos().to_degrees(),
+            forward_speed(&sim, van)
+        );
+        assert!(upright > 0.95, "from {speed} m/s: {upright}");
+    }
+}

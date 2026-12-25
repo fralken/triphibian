@@ -18,10 +18,10 @@ use bevy::{
 use triphibian_sim::{DVec3, SEA_LEVEL, VehicleConfig, WAVE_COUNT, WaveComponent};
 
 use crate::camera::CameraPlaced;
+use crate::look::Look;
 use crate::physics::Physics;
 use crate::scene::{Origin, Scene};
 use crate::sky::{TimeOfDay, sky_colours};
-use crate::view::boat::RISE;
 
 /// Radius of the disc of water, in metres: past where the haze hides everything.
 const RADIUS: f32 = 11_000.0;
@@ -250,7 +250,7 @@ fn dry_hull(config: &VehicleConfig) -> (Vec4, f32) {
 /// Brings the waves, the sky and the dry hull up to date.
 fn ripple(
     scene: Res<Scene>,
-    physics: Res<Physics>,
+    (physics, look): (Res<Physics>, Res<Look>),
     origin: Res<Origin>,
     fixed: Res<Time<Fixed>>,
     hour: Res<TimeOfDay>,
@@ -280,7 +280,7 @@ fn ripple(
     uniform.hull = Mat4::from_rotation_translation(rotation, position).inverse();
     let (plan, height) = dry_hull(&physics.config);
     uniform.plan = plan;
-    uniform.reach = Vec4::new(height, RISE, 0.0, 0.0);
+    uniform.reach = Vec4::new(height, look.rise(), 0.0, 0.0);
 }
 
 /// The sheet goes along with the camera, so that it never ends.

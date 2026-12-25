@@ -1,37 +1,41 @@
-//! The vehicle as drawn: a hull, and wheels that steer, spin and follow the suspension. Each
-//! kind of vehicle adds its own shapes to the hull.
+//! The vehicle as drawn: parts described by its look, and what the simulation moves: wheels that
+//! steer, spin and follow the suspension, control surfaces, propeller, lights.
 
-pub(crate) mod boat;
-mod car;
-mod plane;
+mod gear;
+mod lights;
+mod parts;
+mod propeller;
 mod shape;
+mod surfaces;
 
 use bevy::prelude::*;
-use triphibian_sim::VehicleConfig;
 
+use crate::look::{Look, WheelsLook};
 use crate::physics::Physics;
 use crate::scene::Origin;
 
-pub struct ViewPlugin;
+pub struct ViewPlugin {
+    pub look: Look,
+}
 
 impl Plugin for ViewPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins((
-            boat::BoatViewPlugin,
-            car::CarViewPlugin,
-            plane::PlaneViewPlugin,
-        ))
-        .add_systems(Update, (move_hull, move_wheels));
-    }
-}
-
-/// Width of a tyre of this vehicle, in metres.
-pub fn tyre_width(vehicle: &VehicleConfig) -> f32 {
-    match vehicle {
-        VehicleConfig::Car(_) => 0.22,
-        VehicleConfig::Plane(_) => 0.16,
-        // No wheels.
-        VehicleConfig::Boat(_) => 0.0,
+        app.insert_resource(self.look.clone())
+            .init_resource::<lights::Lights>()
+            .add_systems(Startup, parts::build)
+            .add_systems(
+                Update,
+                (
+                    move_hull,
+                    move_wheels,
+                    lights::switch,
+                    surfaces::move_flaps,
+                    gear::move_struts,
+                    propeller::blur_propeller,
+                    propeller::spin_propeller,
+                    propeller::turn_engine,
+                ),
+            );
     }
 }
 
@@ -47,20 +51,6 @@ struct WheelPivot(usize);
 #[derive(Component)]
 struct WheelSpin(usize);
 
-fn paint(
-    materials: &mut Assets<StandardMaterial>,
-    colour: Color,
-    rough: f32,
-    metallic: f32,
-) -> Handle<StandardMaterial> {
-    materials.add(StandardMaterial {
-        base_color: colour,
-        perceptual_roughness: rough,
-        metallic,
-        ..default()
-    })
-}
-
 /// What the wheels of a vehicle share.
 struct Wheels {
     tyre: Handle<Mesh>,
@@ -74,17 +64,18 @@ struct Wheels {
 impl Wheels {
     fn new(
         meshes: &mut Assets<Mesh>,
-        materials: &mut Assets<StandardMaterial>,
+        paints: &parts::Paints,
+        look: &WheelsLook,
         radius: f32,
-        width: f32,
     ) -> Self {
+        let width = look.width;
         Self {
             tyre: meshes.add(Cylinder::new(radius, width)),
             cap: meshes.add(Cylinder::new(radius * 0.6, width + 0.01)),
             spoke: meshes.add(Cuboid::new(width + 0.02, radius * 1.1, radius * 0.15)),
-            rubber: paint(materials, Color::srgb(0.035, 0.035, 0.035), 0.9, 0.0),
-            alloy: paint(materials, Color::srgb(0.75, 0.76, 0.78), 0.35, 0.8),
-            dark: paint(materials, Color::srgb(0.08, 0.08, 0.09), 0.6, 0.0),
+            rubber: paints.get(&look.tyre),
+            alloy: paints.get(&look.cap),
+            dark: paints.get(&look.spokes),
         }
     }
 

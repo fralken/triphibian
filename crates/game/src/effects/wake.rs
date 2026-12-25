@@ -14,8 +14,9 @@ use bevy::{
     mesh::{Indices, PrimitiveTopology},
     prelude::*,
 };
-use triphibian_sim::{DVec3, SEA_LEVEL, VehicleConfig};
+use triphibian_sim::{DVec3, SEA_LEVEL};
 
+use crate::look::Look;
 use crate::physics::Physics;
 use crate::scene::{Origin, Scene};
 use crate::textures::{mipmapped, noise};
@@ -229,7 +230,8 @@ fn build(
 }
 
 /// What the hull throws behind itself now, if it is in the water and under way.
-fn stern(physics: &Physics) -> Option<Stern> {
+/// `share` is the width of the wake as a share of that of the hull.
+fn stern(physics: &Physics, share: f64) -> Option<Stern> {
     if physics.telemetry().water.is_empty() {
         return None;
     }
@@ -241,11 +243,6 @@ fn stern(physics: &Physics) -> Option<Stern> {
     }
     // The end of the hull that is last: the bow when going astern.
     let half = physics.config.half_extents();
-    let share = match &physics.config {
-        VehicleConfig::Boat(_) => 0.8,
-        VehicleConfig::Car(_) => 0.7,
-        VehicleConfig::Plane(_) => 0.6,
-    };
     let end = if physics.forward_speed() < 0.0 {
         -half[2]
     } else {
@@ -261,7 +258,7 @@ fn stern(physics: &Physics) -> Option<Stern> {
 
 fn lay(
     scene: Res<Scene>,
-    physics: Res<Physics>,
+    (physics, look): (Res<Physics>, Res<Look>),
     origin: Res<Origin>,
     fixed: Res<Time<Fixed>>,
     wake: Option<ResMut<HullWake>>,
@@ -272,7 +269,7 @@ fn lay(
         return;
     };
     let now = physics.drawn_time(fixed.overstep_fraction());
-    wake.wake.advance(now, stern(&physics));
+    wake.wake.advance(now, stern(&physics, look.wake.width));
     let waves = world.waves();
     let strip = wake
         .wake

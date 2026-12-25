@@ -1,0 +1,645 @@
+//! How a vehicle is drawn, read from a file beside the one with its physics: paints, and parts made
+//! of a few basic shapes. See `docs/assets.md`.
+//!
+//! What moves, and how, is code (`view/`); here is only what it looks like. Positions that the
+//! physics knows (wheels, wings, engine) are not in the file, so the two cannot disagree.
+
+use std::collections::BTreeMap;
+use std::fmt;
+
+use bevy::prelude::*;
+use serde::Deserialize;
+use triphibian_sim::VehicleConfig;
+
+/// The looks that are part of the program.
+pub const CAR: &str = include_str!("../../../assets/vehicles/car.look.toml");
+pub const PLANE: &str = include_str!("../../../assets/vehicles/plane.look.toml");
+pub const BOAT: &str = include_str!("../../../assets/vehicles/boat.look.toml");
+
+/// Why the look of a vehicle was refused.
+#[derive(Debug, PartialEq, Eq)]
+pub struct LookError(String);
+
+impl fmt::Display for LookError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "invalid look: {}", self.0)
+    }
+}
+
+impl std::error::Error for LookError {}
+
+fn refuse<T>(what: impl Into<String>) -> Result<T, LookError> {
+    Err(LookError(what.into()))
+}
+
+/// When a paint that glows does so.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Lit {
+    #[default]
+    Always,
+    Braking,
+    Reversing,
+}
+
+/// A material.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Paint {
+    /// sRGB, from 0 to 1.
+    pub colour: [f32; 3],
+    #[serde(default = "half")]
+    pub roughness: f32,
+    #[serde(default)]
+    pub metallic: f32,
+    /// Light given off, in linear light. It may be brighter than 1.
+    pub glow: Option<[f32; 3]>,
+    #[serde(default)]
+    pub lit: Lit,
+}
+
+fn half() -> f32 {
+    0.5
+}
+
+/// What a part moves with, and where its origin is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Mount {
+    /// The centre of the hull box.
+    #[default]
+    Hull,
+    /// The engine. That of a boat turns with the helm, and its origin is over the propeller at the
+    /// height of the centre of the hull.
+    Engine,
+    /// The hub of the propeller, which spins.
+    Propeller,
+}
+
+/// Which part of the width of a hull a slab takes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Across {
+    Whole,
+    /// Two walls, one on each side.
+    Sides,
+    /// What the walls leave.
+    Inside,
+}
+
+/// The shape of a part. Lengths are in metres.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(tag = "shape", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Shape {
+    Box {
+        size: [f32; 3],
+    },
+    /// A box whose sides lean in: width and length of the bottom and of the top, whose centre is
+    /// `shift` further back.
+    Frustum {
+        bottom: [f32; 2],
+        top: [f32; 2],
+        height: f32,
+        #[serde(default)]
+        shift: f32,
+    },
+    /// A body through cross sections: z, half width, half height, and height of the middle.
+    Loft {
+        sections: Vec<[f32; 4]>,
+        roundness: f32,
+        sides: usize,
+    },
+    /// A piece of the hull of a boat, as wide as the hull is there.
+    Slab {
+        from: f32,
+        to: f32,
+        low: f32,
+        high: f32,
+        across: Across,
+        #[serde(default)]
+        wall: f32,
+    },
+    /// The bottom of a boat, from the keel up to `floor`. Its sides start `rise` above the keel.
+    Keel {
+        floor: f32,
+        rise: f32,
+    },
+    /// Blades round the z axis, from `hub` to `radius`, at `pitch` degrees to their disc.
+    Blades {
+        count: usize,
+        radius: f32,
+        hub: f32,
+        chord: f32,
+        pitch: f32,
+        thickness: f32,
+        camber: f32,
+    },
+    /// A cone that points forwards.
+    Cone {
+        radius: f32,
+        length: f32,
+    },
+}
+
+/// A piece of the vehicle.
+#[derive(Clone, Debug)]
+pub struct Part {
+    pub shape: Shape,
+    pub paint: String,
+    pub at: Vec3,
+    pub mount: Mount,
+    /// Drawn again on the other side.
+    pub mirrored: bool,
+}
+
+/// What every part has, whatever its shape.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Common {
+    paint: String,
+    #[serde(default)]
+    at: [f32; 3],
+    #[serde(default)]
+    mount: Mount,
+    #[serde(default)]
+    mirrored: bool,
+}
+
+/// The wheels, whose place and radius are those of the physics.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WheelsLook {
+    pub width: f32,
+    pub tyre: String,
+    pub cap: String,
+    /// Two bars that show that the wheel turns.
+    pub spokes: String,
+}
+
+/// The legs of a landing gear.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StrutsLook {
+    pub paint: String,
+    /// Width and depth.
+    pub size: [f32; 2],
+    /// Largest distance of the top of a leg from the middle of the fuselage.
+    pub inset: f32,
+    /// Height of the top of a leg over the point where the wheel is mounted.
+    pub rise: f32,
+}
+
+/// Wings, tail and fins, whose place, size and camber are those of the physics.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SurfacesLook {
+    pub paint: String,
+    /// Paint of the parts that move.
+    pub moving: String,
+    /// Share of the chord of a control surface that moves.
+    pub hinged: f32,
+    /// Thickness of a cambered profile and of a symmetric one, as shares of the chord.
+    pub wing_thickness: f32,
+    pub tail_thickness: f32,
+    /// Paints of the lights at the tips of the wing, left and right.
+    pub tip_lights: Option<[String; 2]>,
+}
+
+/// Where the camera follows from, in metres.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct CameraLook {
+    pub behind: f32,
+    pub above: f32,
+    /// Whether it tilts with the slope the vehicle is on. An aircraft has a camera of its own,
+    /// which does not ask.
+    pub follow_slope: bool,
+}
+
+impl Default for CameraLook {
+    fn default() -> Self {
+        Self {
+            behind: 7.5,
+            above: 2.8,
+            follow_slope: true,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SoundLook {
+    /// Pitch of the engine, 1 being that of the car.
+    pub pitch: f32,
+}
+
+impl Default for SoundLook {
+    fn default() -> Self {
+        Self { pitch: 1.0 }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WakeLook {
+    /// Width of the wake as a share of that of the hull.
+    pub width: f64,
+}
+
+impl Default for WakeLook {
+    fn default() -> Self {
+        Self { width: 0.7 }
+    }
+}
+
+/// The file as written, before its parts are read one by one.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct File {
+    drawn_for: [f64; 3],
+    paints: BTreeMap<String, Paint>,
+    #[serde(default)]
+    parts: Vec<toml::Table>,
+    wheels: Option<WheelsLook>,
+    struts: Option<StrutsLook>,
+    surfaces: Option<SurfacesLook>,
+    #[serde(default)]
+    camera: CameraLook,
+    #[serde(default)]
+    sound: SoundLook,
+    #[serde(default)]
+    wake: WakeLook,
+}
+
+/// How a vehicle is drawn, heard and followed.
+#[derive(Resource, Clone, Debug)]
+pub struct Look {
+    /// How much larger than the hull this was drawn for the hull of the vehicle is, on each axis.
+    pub scale: Vec3,
+    pub paints: BTreeMap<String, Paint>,
+    pub parts: Vec<Part>,
+    pub wheels: Option<WheelsLook>,
+    pub struts: Option<StrutsLook>,
+    pub surfaces: Option<SurfacesLook>,
+    pub camera: CameraLook,
+    pub sound: SoundLook,
+    pub wake: WakeLook,
+}
+
+impl Look {
+    /// Reads and checks the look of `vehicle`.
+    pub fn from_toml(text: &str, vehicle: &VehicleConfig) -> Result<Self, LookError> {
+        let file: File = toml::from_str(text).map_err(|e| LookError(e.to_string()))?;
+        if !file.drawn_for.iter().all(|v| v.is_finite() && *v > 0.0) {
+            return refuse("drawn_for needs three positive half extents");
+        }
+        let half = vehicle.half_extents();
+        let parts = file
+            .parts
+            .into_iter()
+            .enumerate()
+            .map(|(index, table)| Part::read(table, vehicle).map_err(|e| in_part(index, &e)))
+            .collect::<Result<_, _>>()?;
+        let look = Self {
+            scale: Vec3::from_array(std::array::from_fn(|axis| {
+                (half[axis] / file.drawn_for[axis]) as f32
+            })),
+            paints: file.paints,
+            parts,
+            wheels: file.wheels,
+            struts: file.struts,
+            surfaces: file.surfaces,
+            camera: file.camera,
+            sound: file.sound,
+            wake: file.wake,
+        };
+        look.check(vehicle)?;
+        Ok(look)
+    }
+
+    /// The look shipped for vehicles of this kind.
+    pub fn standard(vehicle: &VehicleConfig) -> Self {
+        let text = match vehicle {
+            VehicleConfig::Car(_) => CAR,
+            VehicleConfig::Plane(_) => PLANE,
+            VehicleConfig::Boat(_) => BOAT,
+        };
+        Self::from_toml(text, vehicle).expect("the shipped looks are valid")
+    }
+
+    /// Width of the tyres, in metres: 0 without wheels.
+    pub fn tyre_width(&self) -> f32 {
+        self.wheels.as_ref().map_or(0.0, |wheels| wheels.width)
+    }
+
+    /// How far the sides of the bottom of a boat rise above its keel, in metres.
+    pub fn rise(&self) -> f32 {
+        self.parts
+            .iter()
+            .find_map(|part| match part.shape {
+                Shape::Keel { rise, .. } => Some(rise * self.scale.y),
+                _ => None,
+            })
+            .unwrap_or(0.0)
+    }
+
+    fn check(&self, vehicle: &VehicleConfig) -> Result<(), LookError> {
+        for (name, paint) in &self.paints {
+            let shares = [paint.roughness, paint.metallic];
+            if !paint
+                .colour
+                .iter()
+                .chain(&shares)
+                .all(|v| (0.0..=1.0).contains(v))
+            {
+                return refuse(format!(
+                    "paint {name:?}: colour, roughness and metallic go from 0 to 1"
+                ));
+            }
+            if !paint
+                .glow
+                .iter()
+                .flatten()
+                .all(|v| v.is_finite() && *v >= 0.0)
+            {
+                return refuse(format!("paint {name:?}: glow cannot be negative"));
+            }
+        }
+        for (index, part) in self.parts.iter().enumerate() {
+            self.has(&part.paint).map_err(|e| in_part(index, &e))?;
+        }
+        match (&self.wheels, vehicle) {
+            (None, VehicleConfig::Car(_) | VehicleConfig::Plane(_)) => {
+                return refuse("a vehicle with wheels needs a [wheels] table");
+            }
+            (Some(_), VehicleConfig::Boat(_)) => return refuse("wheels: a boat has none"),
+            (None, VehicleConfig::Boat(_)) => {}
+            (Some(wheels), _) => {
+                if !positive(&[wheels.width]) {
+                    return refuse("wheels: width must be positive");
+                }
+                for paint in [&wheels.tyre, &wheels.cap, &wheels.spokes] {
+                    self.has(paint).map_err(|e| within("wheels", &e))?;
+                }
+            }
+        }
+        if let Some(struts) = &self.struts {
+            if !matches!(vehicle, VehicleConfig::Plane(_)) {
+                return refuse("struts: only an aircraft has them");
+            }
+            if !positive(&struts.size) || !finite(&[struts.inset, struts.rise]) {
+                return refuse("struts: size must be positive, inset and rise finite");
+            }
+            self.has(&struts.paint).map_err(|e| within("struts", &e))?;
+        }
+        if let Some(surfaces) = &self.surfaces {
+            if matches!(vehicle, VehicleConfig::Car(_)) {
+                return refuse("surfaces: a car has none");
+            }
+            if !(surfaces.hinged > 0.0 && surfaces.hinged < 1.0)
+                || ![surfaces.wing_thickness, surfaces.tail_thickness]
+                    .iter()
+                    .all(|t| (0.01..=0.4).contains(t))
+            {
+                return refuse(
+                    "surfaces: hinged is between 0 and 1, and the thicknesses from 0.01 to 0.4",
+                );
+            }
+            let lights = surfaces.tip_lights.iter().flatten();
+            for paint in [&surfaces.paint, &surfaces.moving]
+                .into_iter()
+                .chain(lights)
+            {
+                self.has(paint).map_err(|e| within("surfaces", &e))?;
+            }
+        }
+        if !positive(&[self.camera.behind]) || !finite(&[self.camera.above]) {
+            return refuse("camera: behind must be positive and above finite");
+        }
+        if !(0.1..=10.0).contains(&self.sound.pitch) {
+            return refuse("sound: pitch goes from 0.1 to 10");
+        }
+        if !(0.0..=2.0).contains(&self.wake.width) {
+            return refuse("wake: width goes from 0 to 2");
+        }
+        Ok(())
+    }
+
+    fn has(&self, paint: &str) -> Result<(), LookError> {
+        if self.paints.contains_key(paint) {
+            return Ok(());
+        }
+        let known: Vec<&str> = self.paints.keys().map(String::as_str).collect();
+        refuse(format!(
+            "there is no paint {paint:?}, only {}",
+            known.join(", ")
+        ))
+    }
+}
+
+/// Says which part a mistake is in, counted from 1 as a person would.
+fn in_part(index: usize, error: &LookError) -> LookError {
+    within(&format!("part {}", index + 1), error)
+}
+
+fn within(place: &str, error: &LookError) -> LookError {
+    LookError(format!("{place}: {}", error.0.trim_end()))
+}
+
+fn positive(values: &[f32]) -> bool {
+    values.iter().all(|v| v.is_finite() && *v > 0.0)
+}
+
+fn finite(values: &[f32]) -> bool {
+    values.iter().all(|v| v.is_finite())
+}
+
+impl Part {
+    /// Splits the keys every part has from those of its shape, so that a key that belongs to
+    /// neither is refused: `serde` cannot do that with a flattened enum.
+    fn read(table: toml::Table, vehicle: &VehicleConfig) -> Result<Self, LookError> {
+        let (common, shape): (toml::Table, toml::Table) = table
+            .into_iter()
+            .partition(|(key, _)| ["paint", "at", "mount", "mirrored"].contains(&key.as_str()));
+        let read = |e: toml::de::Error| LookError(e.message().to_owned());
+        let common: Common = toml::Value::Table(common).try_into().map_err(read)?;
+        let shape: Shape = toml::Value::Table(shape).try_into().map_err(read)?;
+        let part = Self {
+            shape,
+            paint: common.paint,
+            at: Vec3::from_array(common.at),
+            mount: common.mount,
+            mirrored: common.mirrored,
+        };
+        part.check(vehicle)?;
+        Ok(part)
+    }
+
+    fn check(&self, vehicle: &VehicleConfig) -> Result<(), LookError> {
+        if !self.at.is_finite() {
+            return refuse("at must be finite");
+        }
+        if self.mount != Mount::Hull && matches!(vehicle, VehicleConfig::Car(_)) {
+            return refuse("mount: a car has only its hull to mount parts on");
+        }
+        let boat = matches!(vehicle, VehicleConfig::Boat(_));
+        match &self.shape {
+            Shape::Box { size } => {
+                if !positive(size) {
+                    return refuse("size must be positive");
+                }
+            }
+            Shape::Frustum {
+                bottom,
+                top,
+                height,
+                shift,
+            } => {
+                if !positive(bottom) || !positive(top) || !positive(&[*height]) {
+                    return refuse("bottom, top and height must be positive");
+                }
+                if !shift.is_finite() {
+                    return refuse("shift must be finite");
+                }
+            }
+            Shape::Loft {
+                sections,
+                roundness,
+                sides,
+            } => {
+                if sections.len() < 2 || !sections.windows(2).all(|pair| pair[0][0] < pair[1][0]) {
+                    return refuse("sections: at least two are needed, from the front to the back");
+                }
+                if !sections.iter().all(|s| finite(s) && positive(&s[1..3])) {
+                    return refuse("sections need a positive half width and half height");
+                }
+                if !(0.05..=2.0).contains(roundness) || !(3..=64).contains(sides) {
+                    return refuse("roundness goes from 0.05 to 2, and sides from 3 to 64");
+                }
+            }
+            Shape::Slab {
+                from,
+                to,
+                low,
+                high,
+                wall,
+                ..
+            } => {
+                if !boat || self.mount != Mount::Hull {
+                    return refuse("a slab follows the hull of a boat: only one can have it");
+                }
+                if !finite(&[*from, *to, *low, *high, *wall])
+                    || from >= to
+                    || low >= high
+                    || *wall < 0.0
+                {
+                    return refuse("a slab needs from < to, low < high and no negative wall");
+                }
+            }
+            Shape::Keel { floor, rise } => {
+                if !boat || self.mount != Mount::Hull {
+                    return refuse("a keel is the bottom of a boat: only one can have it");
+                }
+                if !finite(&[*floor]) || !(rise.is_finite() && *rise >= 0.0) {
+                    return refuse("floor must be finite and rise not negative");
+                }
+            }
+            Shape::Blades {
+                count,
+                radius,
+                hub,
+                chord,
+                pitch,
+                thickness,
+                camber,
+            } => {
+                if !(1..=12).contains(count) || !positive(&[*chord, *thickness]) {
+                    return refuse("blades need a count from 1 to 12, a chord and a thickness");
+                }
+                if !(finite(&[*radius, *pitch, *camber]) && *hub >= 0.0 && hub < radius) {
+                    return refuse("blades go from the hub out to a larger radius");
+                }
+            }
+            Shape::Cone { radius, length } => {
+                if !positive(&[*radius, *length]) {
+                    return refuse("radius and length must be positive");
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use triphibian_sim::{BoatConfig, CarConfig, PlaneConfig};
+
+    use super::*;
+
+    fn car() -> VehicleConfig {
+        VehicleConfig::Car(CarConfig::standard())
+    }
+
+    fn boat() -> VehicleConfig {
+        VehicleConfig::Boat(BoatConfig::standard())
+    }
+
+    #[test]
+    fn the_shipped_looks_are_valid_and_drawn_for_the_shipped_hulls() {
+        for vehicle in [car(), VehicleConfig::Plane(PlaneConfig::standard()), boat()] {
+            assert_eq!(Look::standard(&vehicle).scale, Vec3::ONE);
+        }
+    }
+
+    #[test]
+    fn a_mistake_is_refused_and_named() {
+        // What is written wrong, what it was, and what the message must say.
+        let mistakes = [
+            ("metalic = 0.3", "metallic = 0.3", vec!["metalic"]),
+            (
+                "paint = \"boddy\"",
+                "paint = \"body\"",
+                vec!["part 1", "boddy", "headlight"],
+            ),
+            ("sise = [1.7", "size = [1.7", vec!["part 1", "sise"]),
+            (
+                "shape = \"ball\"\npaint = \"trim\"",
+                "shape = \"box\"\npaint = \"trim\"",
+                vec!["part 2", "ball"],
+            ),
+            ("height = -0.17", "height = 0.17", vec!["part 3", "height"]),
+            (
+                "mount = \"propeller\"\nheight = 0.05",
+                "height = 0.05",
+                vec!["part 4", "mount"],
+            ),
+            (
+                "mirorred = true\nshape = \"box\"\npaint = \"headlight\"",
+                "shape = \"box\"\npaint = \"headlight\"",
+                vec!["part 5", "mirorred"],
+            ),
+            ("tyre = \"tar\"", "tyre = \"rubber\"", vec!["wheels", "tar"]),
+            ("drawn_for = [0.0,", "drawn_for = [0.85,", vec!["drawn_for"]),
+            ("pitch = 0.0", "pitch = 1.0", vec!["pitch"]),
+            (
+                "lit = \"sometimes\"",
+                "lit = \"braking\"",
+                vec!["sometimes"],
+            ),
+        ];
+        for (wrong, right, said) in mistakes {
+            assert!(CAR.contains(right), "{right:?} is not in the file");
+            let text = CAR.replacen(right, wrong, 1);
+            let error = Look::from_toml(&text, &car()).expect_err(wrong).to_string();
+            for word in said {
+                assert!(
+                    error.contains(word),
+                    "{word:?} not said for {wrong:?}: {error}"
+                );
+            }
+        }
+        // The look of another kind of vehicle does not fit.
+        assert!(Look::from_toml(BOAT, &car()).is_err());
+        assert!(Look::from_toml(CAR, &boat()).is_err());
+    }
+}

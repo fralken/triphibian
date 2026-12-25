@@ -8,6 +8,8 @@ mod clouds;
 mod effects;
 mod hud;
 mod input;
+mod library;
+mod look;
 mod physics;
 mod proving;
 mod scene;
@@ -24,7 +26,7 @@ use std::sync::Arc;
 
 use bevy::prelude::*;
 use clap::{Parser, ValueEnum};
-use triphibian_sim::{BoatConfig, CarConfig, EndlessWorld, PlaneConfig, VehicleConfig};
+use triphibian_sim::{EndlessWorld, VehicleConfig};
 
 use crate::scene::Scene;
 
@@ -93,9 +95,13 @@ struct Options {
     /// Time of day in hours.
     #[arg(long, default_value_t = 10.0)]
     time: f32,
-    /// `car`, `plane`, `boat`, or the path of a vehicle description (TOML).
+    /// `car`, `plane`, `boat`, another file in the `vehicles` folder of the assets, without
+    /// `.toml`, or the path of a vehicle description.
     #[arg(long, default_value = "car")]
     vehicle: String,
+    /// Folder of the vehicle descriptions.
+    #[arg(long, default_value = "assets")]
+    assets: PathBuf,
     /// Let the car drive a short stunt by itself.
     #[arg(long)]
     demo: bool,
@@ -128,12 +134,7 @@ struct Options {
 
 fn main() -> Result<AppExit, Box<dyn std::error::Error>> {
     let options = Options::parse();
-    let vehicle = match options.vehicle.as_str() {
-        "car" => VehicleConfig::Car(CarConfig::standard()),
-        "plane" => VehicleConfig::Plane(PlaneConfig::standard()),
-        "boat" => VehicleConfig::Boat(BoatConfig::standard()),
-        path => VehicleConfig::from_toml(&std::fs::read_to_string(path)?)?,
-    };
+    let (vehicle, look) = library::vehicle(&options.vehicle, &options.assets)?;
 
     if matches!(vehicle, VehicleConfig::Boat(_)) && matches!(options.world, World::Proving) {
         return Err("a boat needs water, and the proving ground has none".into());
@@ -183,7 +184,7 @@ fn main() -> Result<AppExit, Box<dyn std::error::Error>> {
         proving::ProvingPlugin,
         terrain::TerrainPlugin,
         water::WaterPlugin,
-        view::ViewPlugin,
+        view::ViewPlugin { look },
         camera::CameraPlugin {
             msaa: match options.msaa.as_str() {
                 "1" => Msaa::Off,

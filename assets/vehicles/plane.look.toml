@@ -1,0 +1,139 @@
+# How the aeroplane of plane.toml is drawn. Metres, in the coordinates of the hull: the origin is the
+# centre of the hull box, x right, y up, -z forwards. Wheels, wings, tail and the place of the
+# propeller come from the physics.
+
+drawn_for = [0.55, 0.55, 2.4]
+
+[paints.white]
+colour = [0.9, 0.9, 0.86]
+roughness = 0.45
+
+[paints.red]
+colour = [0.75, 0.08, 0.06]
+roughness = 0.4
+
+[paints.glass]
+colour = [0.1, 0.16, 0.22]
+roughness = 0.1
+metallic = 0.6
+
+[paints.grey]
+colour = [0.2, 0.21, 0.23]
+roughness = 0.5
+metallic = 0.4
+
+[paints.left_light]
+colour = [0.6, 0.0, 0.0]
+glow = [4.0, 0.0, 0.0]
+
+[paints.right_light]
+colour = [0.0, 0.5, 0.0]
+glow = [0.0, 3.0, 0.0]
+
+[paints.rubber]
+colour = [0.035, 0.035, 0.035]
+roughness = 0.9
+
+[paints.alloy]
+colour = [0.75, 0.76, 0.78]
+roughness = 0.35
+metallic = 0.8
+
+[paints.dark]
+colour = [0.08, 0.08, 0.09]
+roughness = 0.6
+
+# The fuselage, through cross sections: [z, half width, half height, y of the middle].
+# A roundness of 1 is an ellipse; smaller values have corners.
+[[parts]]
+shape = "loft"
+paint = "white"
+roundness = 0.65
+sides = 20
+sections = [
+    [-2.4, 0.3025, 0.3025, -0.02],
+    [-2.256, 0.418, 0.4015, -0.02],
+    [-1.608, 0.5225, 0.462, -0.04],
+    [-0.6, 0.55, 0.495, -0.03],
+    [0.792, 0.5005, 0.462, 0.0],
+    [2.4, 0.2585, 0.3025, 0.05],
+    # The tail ends where the tailplane does.
+    [4.975, 0.06, 0.11, 0.15],
+]
+
+# A band of colour round the nose.
+[[parts]]
+shape = "loft"
+paint = "red"
+roundness = 0.65
+sides = 20
+sections = [[-2.4, 0.3, 0.3, -0.02], [-2.3, 0.42, 0.4, -0.02], [-1.6, 0.5, 0.46, -0.04]]
+
+# The cabin rises to the wing.
+[[parts]]
+shape = "loft"
+paint = "glass"
+roundness = 0.65
+sides = 20
+sections = [
+    [-1.45, 0.4, 0.03, 0.4],
+    [-0.95, 0.46, 0.22, 0.5],
+    [0.35, 0.46, 0.23, 0.5],
+    [1.5, 0.2, 0.05, 0.38],
+]
+
+# The spinner, on the engine.
+[[parts]]
+shape = "cone"
+paint = "grey"
+mount = "engine"
+radius = 0.14
+length = 0.3
+at = [0.0, 0.0, -0.1]
+
+[[parts]]
+shape = "blades"
+paint = "grey"
+mount = "propeller"
+count = 2
+radius = 0.95
+hub = 0.12
+chord = 0.14
+# Angle to the disc, in degrees.
+pitch = 20.053523
+thickness = 0.12
+camber = 0.04
+
+# Wings, tailplane and fin, drawn from the strips of the physics.
+[surfaces]
+paint = "white"
+moving = "red"
+# Share of the chord of a control surface that moves.
+hinged = 0.3
+# Thickness of cambered and of symmetric profiles, as a share of the chord.
+wing_thickness = 0.12
+tail_thickness = 0.09
+tip_lights = ["left_light", "right_light"]
+
+# Legs of the landing gear, from inside the fuselage to the wheels.
+[struts]
+paint = "grey"
+size = [0.07, 0.1]
+inset = 0.4
+rise = 0.2
+
+[wheels]
+width = 0.16
+tyre = "rubber"
+cap = "alloy"
+spokes = "dark"
+
+[camera]
+behind = 17.0
+above = 4.5
+
+[sound]
+pitch = 2.2
+
+[wake]
+width = 0.6

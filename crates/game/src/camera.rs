@@ -6,23 +6,15 @@ use std::f32::consts::TAU;
 use bevy::ecs::system::SystemParam;
 use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollUnit};
 use bevy::{pbr::DistanceFog, pbr::FogFalloff, prelude::*};
-use triphibian_sim::{DVec3, VehicleConfig};
+use triphibian_sim::DVec3;
 
+use crate::look::{CameraLook, Look};
 use crate::physics::Physics;
 use crate::scene::{Origin, OriginMoved, Scene};
 use crate::terrain::REACH;
 
-/// Distance behind and height above the car, in metres.
-const BEHIND: f32 = 7.5;
-const ABOVE: f32 = 2.8;
-/// A boat is longer than a car, and the water around it is what there is to see.
-const BOAT_BEHIND: f32 = 9.0;
-const BOAT_ABOVE: f32 = 3.0;
 /// How quickly the camera catches up, per second.
 const STIFFNESS: f32 = 6.0;
-/// The same for an aircraft, which is bigger and faster.
-const TRAIL: f32 = 17.0;
-const RAISED: f32 = 4.5;
 /// How quickly the camera turns to the nose of an aircraft, and levels its horizon, per second.
 const SWING: f32 = 2.5;
 const LEVEL: f32 = 1.5;
@@ -202,6 +194,7 @@ fn spawn(
     physics: Res<Physics>,
     origin: Res<Origin>,
     smoothing: Res<Smoothing>,
+    look: Res<Look>,
 ) {
     // The haze hides where the drawn ground ends. Its colour follows the sky.
     let (start, end) = match *scene {
@@ -210,11 +203,7 @@ fn spawn(
         Scene::Proving => (150.0, 900.0),
     };
     let (car, rotation) = physics.drawn_pose(&origin, 1.0);
-    let (behind, above) = match physics.config {
-        VehicleConfig::Plane(_) => (TRAIL, RAISED),
-        VehicleConfig::Car(_) => (BEHIND, ABOVE),
-        VehicleConfig::Boat(_) => (BOAT_BEHIND, BOAT_ABOVE),
-    };
+    let CameraLook { behind, above, .. } = look.camera;
     commands.spawn((
         Camera3d::default(),
         smoothing.0,
@@ -237,6 +226,7 @@ struct Watched<'w> {
     fixed: Res<'w, Time<Fixed>>,
     origin: Res<'w, Origin>,
     orbit: Res<'w, Orbit>,
+    look: Res<'w, Look>,
 }
 
 /// Keeps the camera above the ground, however steep it is behind the vehicle.
@@ -265,6 +255,7 @@ fn follow_plane(
         fixed,
         origin,
         orbit,
+        look,
     } = watched;
     for shift in moved.read() {
         camera.translation += shift.0;
@@ -290,7 +281,7 @@ fn follow_plane(
     *chase = Some((ahead, up));
 
     let offset = orbited(
-        up * RAISED - ahead * TRAIL,
+        up * look.camera.above - ahead * look.camera.behind,
         up,
         orbit.yaw(),
         orbit.pitch(),
@@ -327,6 +318,7 @@ fn follow(
         fixed,
         origin,
         orbit,
+        look,
     } = watched;
     for shift in moved.read() {
         camera.translation += shift.0;
@@ -352,10 +344,12 @@ fn follow(
     // does on the flat, and not up at it or along the road. Roll is not followed.
     let incline = (rotation * Vec3::NEG_Z).y.clamp(-1.0, 1.0).asin();
     // A boat does not take it, or the view would nod with every wave.
-    let (behind, above, incline) = match physics.config {
-        VehicleConfig::Boat(_) => (BOAT_BEHIND, BOAT_ABOVE, 0.0),
-        VehicleConfig::Car(_) | VehicleConfig::Plane(_) => (BEHIND, ABOVE, incline),
-    };
+    let CameraLook {
+        behind,
+        above,
+        follow_slope,
+    } = look.camera;
+    let incline = if follow_slope { incline } else { 0.0 };
     let slope = slope
         + (incline.clamp(-STEEPEST, STEEPEST) - slope)
             * (1.0 - (-INCLINE * time.delta_secs()).exp());
@@ -504,8 +498,9 @@ mod tests {
         assert!((ahead.length() - 1.0).abs() < 1e-5 && ahead.dot(up).abs() < 1e-5);
         // Uphill, ahead rises and up leans back, towards the camera.
         assert!(ahead.y > 0.29 && up.z > 0.0);
-        let behind = up * ABOVE - ahead * BEHIND;
+        let CameraLook { behind, above, .. } = CameraLook::default();
+        let offset = up * above - ahead * behind;
         // Over the slope: its height above the plane of the road is the same as on the flat.
-        assert!((behind.dot(up) - ABOVE).abs() < 1e-4);
+        assert!((offset.dot(up) - above).abs() < 1e-4);
     }
 }

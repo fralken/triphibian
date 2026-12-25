@@ -6076,6 +6076,8 @@ dependencies = [
  "bevy_hanabi",
  "clap",
  "keepawake",
+ "serde",
+ "toml",
  "triphibian-sim",
 ]
 

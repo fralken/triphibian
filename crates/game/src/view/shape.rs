@@ -1,10 +1,11 @@
-//! The few shapes the vehicles are drawn with: bodies lofted through cross sections, wing
-//! profiles, and boxes whose sides lean in. All are flat shaded, with corners kept
+//! The few shapes the vehicles are drawn with: bodies lofted through cross sections, pieces that
+//! follow the plan of a hull, wing profiles, and boxes whose sides lean in. All are flat shaded, with corners kept
 //! visible, in the same plain style.
 
 use std::f32::consts::TAU;
 
 use bevy::{asset::RenderAssetUsages, mesh::PrimitiveTopology, prelude::*};
+use triphibian_sim::BowConfig;
 
 /// A cross section of a body, across its length.
 pub struct Section {
@@ -95,6 +96,74 @@ pub fn skin(rings: &[Vec<Vec3>]) -> Mesh {
         corners.extend([middle(last), last[j], last[k]]);
     }
     mesh_of(&corners)
+}
+
+/// A hull box seen from above, with the bow it floats with.
+#[derive(Clone, Copy)]
+pub struct Plan {
+    pub half: Vec3,
+    pub bow: Option<BowConfig>,
+}
+
+impl Plan {
+    /// Half the width of the hull at `z`.
+    fn half_width(&self, z: f32) -> f32 {
+        let share = self.bow.map_or(1.0, |bow| {
+            bow.breadth(f64::from(self.half.z), f64::from(z)) as f32
+        });
+        self.half.x * share
+    }
+}
+
+/// Places along a hull from `from` to `to`, close together enough for the curve of the bow.
+fn stations(from: f32, to: f32) -> Vec<f32> {
+    let count = ((to - from) / 0.25).ceil().max(1.0) as usize;
+    (0..=count)
+        .map(|k| from + (to - from) * k as f32 / count as f32)
+        .collect()
+}
+
+/// A piece of a hull from `from` to `to`, between `low` and `high`, spanning at each station what
+/// `across` gives, as (left, right), from the half width of the hull there.
+pub fn slab(
+    plan: Plan,
+    (from, to): (f32, f32),
+    (low, high): (f32, f32),
+    across: impl Fn(f32) -> (f32, f32),
+) -> Mesh {
+    let rings: Vec<Vec<Vec3>> = stations(from, to)
+        .into_iter()
+        .map(|z| {
+            let (left, right) = across(plan.half_width(z));
+            vec![
+                Vec3::new(right, low, z),
+                Vec3::new(right, high, z),
+                Vec3::new(left, high, z),
+                Vec3::new(left, low, z),
+            ]
+        })
+        .collect();
+    skin(&rings)
+}
+
+/// The bottom of a boat, closed at `floor`: a V whose sides rise `rise` above the keel, which is at
+/// the bottom of the hull box.
+pub fn keel(plan: Plan, floor: f32, rise: f32) -> Mesh {
+    let bottom = -plan.half.y;
+    let rings: Vec<Vec<Vec3>> = stations(-plan.half.z, plan.half.z)
+        .into_iter()
+        .map(|z| {
+            let w = plan.half_width(z);
+            vec![
+                Vec3::new(w, bottom + rise, z),
+                Vec3::new(w, floor, z),
+                Vec3::new(-w, floor, z),
+                Vec3::new(-w, bottom + rise, z),
+                Vec3::new(0.0, bottom, z),
+            ]
+        })
+        .collect();
+    skin(&rings)
 }
 
 /// Where along the chord, as a share of it, the corners of a wing profile are.

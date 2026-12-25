@@ -1,0 +1,187 @@
+# How the motorboat of boat.toml is drawn. Metres, in the coordinates of the hull: the origin is the
+# centre of the hull box, x right, y up, -z forwards. The plan of the bow and the place of the
+# engine come from the physics.
+
+drawn_for = [0.95, 0.45, 2.5]
+
+[paints.hull]
+colour = [0.9, 0.9, 0.87]
+roughness = 0.35
+metallic = 0.1
+
+[paints.trim]
+colour = [0.75, 0.08, 0.06]
+roughness = 0.3
+metallic = 0.3
+
+[paints.floor]
+colour = [0.35, 0.36, 0.38]
+roughness = 0.8
+
+[paints.glass]
+colour = [0.12, 0.18, 0.24]
+roughness = 0.1
+metallic = 0.6
+
+[paints.dark]
+colour = [0.08, 0.08, 0.09]
+roughness = 0.5
+metallic = 0.2
+
+[paints.alloy]
+colour = [0.75, 0.76, 0.78]
+roughness = 0.35
+metallic = 0.8
+
+# The bottom, a V whose sides rise above the keel, closed up to the floor of the cockpit. The floor
+# is well above the water line, so that the sea is never seen inside the boat.
+[[parts]]
+shape = "keel"
+paint = "hull"
+floor = -0.08
+rise = 0.15
+
+# Slabs follow the plan of the hull: both sides, or what is inside them.
+[[parts]]
+shape = "slab"
+paint = "hull"
+across = "sides"
+wall = 0.1
+from = -2.5
+to = 2.5
+low = -0.08
+high = 0.22
+
+[[parts]]
+shape = "slab"
+paint = "trim"
+across = "sides"
+wall = 0.1
+from = -2.5
+to = 2.5
+low = 0.22
+high = 0.26
+
+# The foredeck.
+[[parts]]
+shape = "slab"
+paint = "hull"
+across = "inside"
+wall = 0.1
+from = -2.5
+to = -0.7
+low = -0.08
+high = 0.22
+
+# The floor of the cockpit.
+[[parts]]
+shape = "slab"
+paint = "floor"
+across = "inside"
+wall = 0.1
+from = -0.7
+to = 2.4
+low = -0.08
+high = -0.07
+
+# The transom.
+[[parts]]
+shape = "slab"
+paint = "hull"
+across = "inside"
+wall = 0.1
+from = 2.4
+to = 2.5
+low = -0.08
+high = 0.22
+
+# The bulkhead that shuts the cabin off from the cockpit, up to the glass.
+[[parts]]
+shape = "slab"
+paint = "hull"
+across = "inside"
+wall = 0.1
+from = 1.1
+to = 1.2
+low = -0.08
+high = 0.24
+
+# A sill under the windscreen.
+[[parts]]
+shape = "slab"
+paint = "hull"
+across = "inside"
+wall = 0.1
+from = -0.7
+to = -0.6
+low = 0.22
+high = 0.24
+
+[[parts]]
+shape = "frustum"
+paint = "glass"
+bottom = [1.8829, 1.9]
+top = [1.6829, 1.4]
+height = 0.16
+shift = 0.1
+at = [0.0, 0.32, 0.25]
+
+# The roof ends at the top of the hull box.
+[[parts]]
+shape = "frustum"
+paint = "trim"
+bottom = [1.6829, 1.4]
+top = [1.5829, 1.26]
+height = 0.05
+shift = 0.01
+at = [0.0, 0.425, 0.35]
+
+# The outboard: cowling, leg and gear case. The engine turns with the helm about its origin, which is
+# over the propeller at the height of the centre of the hull.
+[[parts]]
+shape = "box"
+paint = "dark"
+mount = "engine"
+size = [0.36, 0.34, 0.42]
+at = [0.0, 0.27, 0.18]
+
+[[parts]]
+shape = "box"
+paint = "dark"
+mount = "engine"
+size = [0.08, 0.75, 0.16]
+at = [0.0, -0.275, 0.12]
+
+[[parts]]
+shape = "box"
+paint = "dark"
+mount = "engine"
+size = [0.12, 0.12, 0.3]
+at = [0.0, -0.65, 0.15]
+
+# Four arms.
+[[parts]]
+shape = "box"
+paint = "alloy"
+mount = "propeller"
+size = [0.36, 0.06, 0.03]
+at = [0.0, 0.0, 0.32]
+
+[[parts]]
+shape = "box"
+paint = "alloy"
+mount = "propeller"
+size = [0.06, 0.36, 0.03]
+at = [0.0, 0.0, 0.32]
+
+[camera]
+behind = 9.0
+above = 3.0
+# Or the view would nod with every wave.
+follow_slope = false
+
+[sound]
+pitch = 1.2
+
+[wake]
+width = 0.8

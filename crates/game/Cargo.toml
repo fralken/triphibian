@@ -13,4 +13,6 @@ bevy.workspace = true
 bevy_hanabi.workspace = true
 clap.workspace = true
 keepawake.workspace = true
+serde.workspace = true
+toml.workspace = true
 triphibian-sim.workspace = true

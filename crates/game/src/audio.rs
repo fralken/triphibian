@@ -11,9 +11,10 @@ use bevy::{
     prelude::*,
     reflect::TypePath,
 };
-use triphibian_sim::{GRAVITY, VehicleConfig};
+use triphibian_sim::GRAVITY;
 
 use crate::effects::is_loose;
+use crate::look::Look;
 use crate::physics::{self, Physics};
 
 const RATE: u32 = 44_100;
@@ -35,11 +36,6 @@ const WARNING_PITCH: f32 = 780.0;
 const WARNING_RATE: f32 = 5.0;
 /// Airspeed, in m/s, at which the wind is loudest.
 const GALE: f32 = 70.0;
-/// An aircraft engine turns slower than a car's, so its firings are brought up to a pitch that
-/// small loudspeakers can play.
-const AIRCRAFT_PITCH: f32 = 2.2;
-/// An outboard turns a little faster than the engine of a car.
-const BOAT_PITCH: f32 = 1.2;
 /// Speed through the water, in m/s, at which its rush is loudest.
 const TORRENT: f32 = 15.0;
 /// The strongest push of the water on a part of the hull, as a share of the weight of the vehicle,
@@ -384,6 +380,7 @@ fn start(mut commands: Commands, mut sounds: ResMut<Assets<CarSound>>) {
 
 fn listen(
     physics: Res<Physics>,
+    look: Res<Look>,
     time: Res<Time<Virtual>>,
     keys: Res<ButtonInput<KeyCode>>,
     sound: Res<Sound>,
@@ -398,11 +395,7 @@ fn listen(
         .store(*muted || time.is_paused(), Ordering::Relaxed);
 
     let telemetry = physics.telemetry();
-    let pitch = match physics.config {
-        VehicleConfig::Car(_) => 1.0,
-        VehicleConfig::Plane(_) => AIRCRAFT_PITCH,
-        VehicleConfig::Boat(_) => BOAT_PITCH,
-    };
+    let pitch = look.sound.pitch;
     if physics.is_plane() {
         let flight = physics.flight();
         dials.airspeed.set(flight.airspeed as f32);
@@ -456,6 +449,9 @@ fn slam(load: f64) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The pitch in the look of the motorboat.
+    const BOAT_PITCH: f32 = 1.2;
 
     /// Loudest sample of a second of sound, after half a second to settle.
     fn peak(synth: &mut Synth) -> f32 {
