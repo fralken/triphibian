@@ -126,6 +126,18 @@ fn place(origin: &Origin, key: TileKey) -> Transform {
     Transform::from_translation(origin.drawn(DVec3::new(west, 0.0, north)))
 }
 
+/// Tiles in order of the distance of their middle from the eye, seen from above.
+fn nearest_first(keys: impl Iterator<Item = TileKey>, eye: DVec3) -> Vec<TileKey> {
+    let far = |key: &TileKey| {
+        let (west, north) = key.corner();
+        let half = key.side() / 2.0;
+        (west + half - eye.x).hypot(north + half - eye.z)
+    };
+    let mut keys: Vec<TileKey> = keys.collect();
+    keys.sort_by(|a, b| far(a).total_cmp(&far(b)));
+    keys
+}
+
 /// Keeps the drawn tiles up to date with where the camera is.
 fn stream(
     mut commands: Commands,
@@ -156,33 +168,26 @@ fn stream(
     }
     let wanted = select_tiles(eye.x, eye.z, ground.above, REACH);
 
-    let built = &mut ground.built;
+    // More may be ready than a frame takes: without an order a near one could be passed over again
+    // and again by others further off.
     let mut taken = 0;
-    ground.building.retain(|key, task| {
-        let ready = (taken < PER_FRAME)
-            .then(|| block_on(poll_once(task)))
-            .flatten();
-        match ready {
-            Some(mesh) => {
-                built.insert(*key, (meshes.add(mesh), frame));
-                taken += 1;
-                false
-            }
-            None => true,
+    for key in nearest_first(ground.building.keys().copied(), eye) {
+        if taken == PER_FRAME {
+            break;
         }
-    });
+        let task = ground.building.get_mut(&key);
+        if let Some(mesh) = task.and_then(|task| block_on(poll_once(task))) {
+            ground.building.remove(&key);
+            ground.built.insert(key, (meshes.add(mesh), frame));
+            taken += 1;
+        }
+    }
 
-    let mut missing: Vec<TileKey> = wanted
+    let missing = wanted
         .iter()
         .copied()
-        .filter(|key| !ground.built.contains_key(key) && !ground.building.contains_key(key))
-        .collect();
-    let far = |key: &TileKey| {
-        let (west, north) = key.corner();
-        let half = key.side() / 2.0;
-        (west + half - eye.x).hypot(north + half - eye.z)
-    };
-    missing.sort_by(|a, b| far(a).total_cmp(&far(b)));
+        .filter(|key| !ground.built.contains_key(key) && !ground.building.contains_key(key));
+    let missing = nearest_first(missing, eye);
     let free = BUILDING.saturating_sub(ground.building.len());
     for key in missing.into_iter().take(free) {
         let (world, look) = (ground.world.clone(), ground.look.clone());
@@ -549,6 +554,25 @@ mod tests {
         for level in 1..LEVELS {
             assert!(levels.contains(&level) || morph_band(level - 1).1 >= FOAM_REACH);
         }
+    }
+
+    #[test]
+    fn the_ground_fills_in_from_near_to_far() {
+        let eye = DVec3::new(300.0, 40.0, -900.0);
+        let wanted = select_tiles(eye.x, eye.z, eye.y, REACH);
+        let sorted = nearest_first(wanted.iter().rev().copied(), eye);
+        assert_eq!(sorted.len(), wanted.len());
+        let far: Vec<f64> = sorted
+            .iter()
+            .map(|key| {
+                let (west, north) = key.corner();
+                let middle = DVec3::new(west, 0.0, north) + DVec3::new(0.5, 0.0, 0.5) * key.side();
+                (middle - eye).with_y(0.0).length()
+            })
+            .collect();
+        assert!(far.is_sorted(), "{far:?}");
+        // The one under the eye is among the first few.
+        assert!(far[0] < sorted[0].side() && far[far.len() - 1] > REACH / 2.0);
     }
 
     #[test]

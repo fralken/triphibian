@@ -129,7 +129,8 @@ distance where it can border a coarser one already identical to it, so changing 
 The distances are in `morph_band(level)`, and the first one is further out than the shadows.
 
 - Meshes are built by background tasks, nearest first, and at most two are handed to the renderer
-  in one frame.
+  in one frame, again the nearest of those that are ready. At the start the ground therefore fills in from
+  near to far, in two or three seconds.
 - A tile that is no longer wanted stays until everything that replaces it is ready, so no holes
   open while driving.
 - Where tiles of different sizes meet their edges do not quite match. A **skirt**, a strip hanging
