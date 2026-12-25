@@ -153,7 +153,7 @@ centre is the centre of the hull); inertia about `c_k`
 
 ### Progress
 
-Steps 1 to 4 are built. What they changed in this plan:
+Steps 1 to 5 are built. What they changed in this plan:
 
 - **Wheels in the wall.** From 19 m/s the car was thrown on its back. The nose was crushed as far as the front
   wheels, whose struts then started inside the wall and stood on it. A strut that starts inside a solid now
@@ -168,6 +168,9 @@ Steps 1 to 4 are built. What they changed in this plan:
   the hull are cut until no side is longer than 0.3 m. Each corner keeps its place among the nodes: bending the car takes 0.8 ms,
   in the frames in which a node has moved by a millimetre (8 of them in 8 s of driving).
 - **The band on the nose of the plane** shared faces with the fuselage, which showed through; it is now 1.5 cm outside.
+- **A head-on crash throws few sparks**, as the hull hardly slides along the wall: it is heard as a crunch. Sparks come from
+  slides and glancing blows. The peaks are 12 weights for a wall at 3 m/s, 38 at 15 m/s and 57 for a pole at 20 m/s, so the
+  crunch grows from 4 to 40. The hull of the boat is not of metal and raises dust instead.
 
 ### Steps
 

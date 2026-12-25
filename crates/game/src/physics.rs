@@ -2,8 +2,8 @@
 
 use bevy::prelude::*;
 use triphibian_sim::{
-    DQuat, DVec3, FoilSpec, GRAVITY, Ground, Obstacle, SEA_LEVEL, STEP, Simulation, Splash, Start,
-    Telemetry, VehicleConfig, VehicleId, VehicleSpec, VehicleState, dry_land, open_water,
+    DQuat, DVec3, FoilSpec, GRAVITY, Ground, Impact, Obstacle, SEA_LEVEL, STEP, Simulation, Splash,
+    Start, Telemetry, VehicleConfig, VehicleId, VehicleSpec, VehicleState, dry_land, open_water,
 };
 
 use crate::scene::{Origin, Scene};
@@ -41,15 +41,17 @@ impl Plugin for PhysicsPlugin {
             ))
             .add_systems(FixedUpdate, step)
             // After the steps of the frame, for the effects that read what they did.
-            .add_systems(Update, gather_splashes);
+            .add_systems(Update, gather_events);
     }
 }
 
-/// Takes what the water did to the hull since the last frame, once for all who want it.
-pub fn gather_splashes(mut physics: ResMut<Physics>) {
+/// Takes what the water did to the hull, and what the hull hit, since the last frame, once for all
+/// who want it.
+pub fn gather_events(mut physics: ResMut<Physics>) {
     let physics = &mut *physics;
-    physics.splashed_for = f64::from(std::mem::take(&mut physics.steps)) * STEP;
+    physics.gathered_for = f64::from(std::mem::take(&mut physics.steps)) * STEP;
     physics.splashes = physics.sim.take_splashes(physics.id);
+    physics.impacts = physics.sim.take_impacts(physics.id);
 }
 
 fn step(mut physics: ResMut<Physics>) {
@@ -96,10 +98,12 @@ pub struct Physics {
     /// How far the angle of attack of the wing is above its stall angle (below, if negative),
     /// smoothed over a short time: what the stall warning goes by.
     wing_margin: f64,
-    /// What the water did to the hull in the last frame, and the time the frame covered.
+    /// What the water did to the hull in the last frame, what the hull hit, and the time the
+    /// frame covered.
     pub splashes: Vec<Splash>,
-    pub splashed_for: f64,
-    /// Steps taken since the splashes were gathered.
+    pub impacts: Vec<Impact>,
+    pub gathered_for: f64,
+    /// Steps taken since these were gathered.
     steps: u32,
 }
 
@@ -171,7 +175,8 @@ impl Physics {
             start,
             wing_margin: -FAR,
             splashes: Vec::new(),
-            splashed_for: 0.0,
+            impacts: Vec::new(),
+            gathered_for: 0.0,
             steps: 0,
         };
         physics.launch();
@@ -506,6 +511,33 @@ mod tests {
         let mut physics = Physics::new(config, &scene, None, None);
         assert!(physics.sim.dents(physics.id).is_none());
         physics.restart();
+    }
+
+    #[test]
+    fn a_hull_that_drives_flies_or_floats_hits_nothing() {
+        let world = Arc::new(EndlessWorld::new(42));
+        let scene = Scene::Endless(world.clone());
+        let boat = VehicleConfig::Boat(BoatConfig::standard());
+        let plane = VehicleConfig::Plane(PlaneConfig::standard());
+        for (name, mut physics, seconds) in [
+            ("car", Physics::new(car(), &scene, None, None), 4.0),
+            (
+                "taking off",
+                Physics::new(plane.clone(), &scene, None, None),
+                4.0,
+            ),
+            (
+                "flying",
+                Physics::new(plane, &scene, None, Some(300.0)),
+                4.0,
+            ),
+            ("boat", Physics::new(boat, &scene, None, None), 8.0),
+        ] {
+            drive(&mut physics, 1.0, seconds, |_| ());
+            assert!(physics.state().velocity.length() > 8.0, "{name} moves");
+            let impacts = physics.sim.take_impacts(physics.id);
+            assert!(impacts.is_empty(), "{name}: {impacts:?}");
+        }
     }
 
     fn upright(physics: &Physics) -> f64 {

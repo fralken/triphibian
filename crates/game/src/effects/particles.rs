@@ -184,6 +184,20 @@ fn build(
     }
 }
 
+/// The colour of the dust of a surface, packed.
+pub(super) fn dust_colour(look: &WorldLook, kind: SurfaceKind) -> u32 {
+    let usual: [u8; 3] = match kind {
+        SurfaceKind::Grass => [146, 126, 86],
+        SurfaceKind::Sand => [236, 214, 164],
+        SurfaceKind::Snow | SurfaceKind::Ice => [245, 247, 252],
+        _ => [212, 198, 174],
+    };
+    let [red, green, blue] = look
+        .tinted(kind, usual.map(|v| f32::from(v) / 255.0))
+        .map(|v| (v * 255.0).round() as u8);
+    packed(red, green, blue)
+}
+
 /// Packs an sRGB colour as the shader reads it: linear, red in the lowest byte.
 pub(super) fn packed(red: u8, green: u8, blue: u8) -> u32 {
     packed_with_opacity(red, green, blue, 1.0)
@@ -243,18 +257,12 @@ fn steer_emitters(
             continue;
         }
         transform.translation = origin.drawn(contact.point + contact.normal * 0.2);
-        let usual: [u8; 3] = match (emitter.puff, kind) {
-            (Puff::Smoke, _) => [215, 215, 220],
-            (_, SurfaceKind::Grass) => [146, 126, 86],
-            (_, SurfaceKind::Sand) => [236, 214, 164],
-            (_, SurfaceKind::Snow) => [245, 247, 252],
-            _ => [212, 198, 174],
+        let colour = match emitter.puff {
+            // Smoke comes from paved ground, which gives it no colour.
+            Puff::Smoke => packed(215, 215, 220),
+            Puff::Dust => dust_colour(&look, kind),
         };
-        // Smoke comes from paved ground, which gives it no colour.
-        let [red, green, blue] = look
-            .tinted(kind, usual.map(|v| f32::from(v) / 255.0))
-            .map(|v| (v * 255.0).round() as u8);
-        properties.set("colour", packed(red, green, blue).into());
+        properties.set("colour", colour.into());
         // Some of the motion of the car is left in the air behind it.
         properties.set("drift", (state.velocity.as_vec3() * 0.12).into());
     }

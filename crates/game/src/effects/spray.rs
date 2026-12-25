@@ -40,7 +40,7 @@ pub struct SprayPlugin;
 impl Plugin for SprayPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, build)
-            .add_systems(Update, steer.after(physics::gather_splashes))
+            .add_systems(Update, steer.after(physics::gather_events))
             .add_systems(PostUpdate, emit.after(EffectSystems::TickSpawners));
     }
 }
@@ -277,7 +277,7 @@ fn steer(
     let state = physics.state();
     let hull = Hull::of(&physics.config);
     let speed = state.velocity.with_y(0.0).length();
-    let dt = physics.splashed_for;
+    let dt = physics.gathered_for;
     store.saved = (store.saved + PER_SECOND * dt).min(SAVED);
 
     // The cells that have at least one drop to throw, the most first.

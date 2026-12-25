@@ -1,5 +1,5 @@
-//! Engine, squeal, gravel, wind, water and the stall warning, synthesised as they play: there
-//! are no sound files.
+//! Engine, squeal, gravel, wind, water, crashing metal and the stall warning, synthesised as they
+//! play: there are no sound files.
 
 use std::sync::{
     Arc,
@@ -11,7 +11,7 @@ use bevy::{
     prelude::*,
     reflect::TypePath,
 };
-use triphibian_sim::GRAVITY;
+use triphibian_sim::{GRAVITY, Impact};
 
 use crate::effects::is_loose;
 use crate::look::Look;
@@ -44,6 +44,18 @@ const THUMP_FROM: f64 = 0.15;
 const THUMP_FULL: f64 = 0.75;
 /// What is left of a thump after one sample: it dies in about a tenth of a second.
 const THUMP_DECAY: f32 = 0.99975;
+/// The strongest push of what the hull hits, in weights of the vehicle, from which a crunch is
+/// heard and at which it is loudest. A hull that lies or slides on the ground stays below the first
+/// but for its bounces, a wall at 3 m/s gives 12, one at 15 m/s 38.
+const CRUNCH_FROM: f64 = 4.0;
+const CRUNCH_FULL: f64 = 40.0;
+/// What is left of a crunch after one sample: it dies in about a sixth of a second.
+const CRUNCH_DECAY: f32 = 0.99986;
+/// Notes that crushed sheet metal rings at, in Hz: no simple ratios, so that it is no chord.
+const SHEET: [f32; 4] = [310.0, 730.0, 1370.0, 2590.0];
+/// Speeds in m/s between which a scrape grows to its loudest.
+const SCRAPE_FROM: f64 = 0.5;
+const SCRAPE_FULL: f64 = 15.0;
 
 pub struct VehicleAudioPlugin;
 
@@ -51,7 +63,7 @@ impl Plugin for VehicleAudioPlugin {
     fn build(&self, app: &mut App) {
         app.add_audio_source::<CarSound>()
             .add_systems(Startup, start)
-            .add_systems(Update, listen.after(physics::gather_splashes));
+            .add_systems(Update, listen.after(physics::gather_events));
     }
 }
 
@@ -84,6 +96,10 @@ struct Dials {
     water: Shared,
     /// How hard the water has just hit the hull, from 0 to 1.
     slam: Shared,
+    /// How hard the hull has just hit something solid, and how much it scrapes on something hard,
+    /// from 0 to 1.
+    crunch: Shared,
+    scrape: Shared,
     muted: AtomicBool,
 }
 
@@ -126,6 +142,14 @@ impl Resonator {
     }
 }
 
+/// White noise from -1 to 1 (xorshift).
+fn white(state: &mut u32) -> f32 {
+    *state ^= *state << 13;
+    *state ^= *state >> 17;
+    *state ^= *state << 5;
+    *state as f32 / (u32::MAX as f32 / 2.0) - 1.0
+}
+
 struct Synth {
     dials: Arc<Dials>,
     /// Engine cycle in firings, from 0 to 4: once through every cylinder.
@@ -154,8 +178,18 @@ struct Synth {
     blow: f32,
     thud: f32,
     boom: [Resonator; 2],
-    /// Smoothed rpm, throttle, squeal, gravel, volume, airspeed, warning and water.
-    now: [f32; 8],
+    /// Crushed metal: the level a blow set it off with, dying away, the same with a softened
+    /// attack, its crackling, and what the sheet rings at. Scraped metal rings on its own.
+    /// It has a noise of its own.
+    clatter: u32,
+    crash: f32,
+    crumple: f32,
+    crackle: f32,
+    sheet: [Resonator; 4],
+    grind: [Resonator; 2],
+    judder: f32,
+    /// Smoothed rpm, throttle, squeal, gravel, volume, airspeed, warning, water and scrape.
+    now: [f32; 9],
 }
 
 impl Synth {
@@ -181,17 +215,20 @@ impl Synth {
             blow: 0.0,
             thud: 0.0,
             boom: [Resonator::default(); 2],
-            now: [900.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+            clatter: 0x9E37_79B9,
+            crash: 0.0,
+            crumple: 0.0,
+            crackle: 0.0,
+            sheet: [Resonator::default(); 4],
+            grind: [Resonator::default(); 2],
+            judder: 0.0,
+            now: [900.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
         }
     }
 
     /// White noise from -1 to 1.
     fn hiss(&mut self) -> f32 {
-        // Xorshift.
-        self.noise ^= self.noise << 13;
-        self.noise ^= self.noise >> 17;
-        self.noise ^= self.noise << 5;
-        self.noise as f32 / (u32::MAX as f32 / 2.0) - 1.0
+        white(&mut self.noise)
     }
 
     /// A four cylinder engine: it fires twice per revolution. Each firing sets the exhaust
@@ -292,6 +329,37 @@ impl Synth {
     }
 }
 
+impl Synth {
+    /// Sheet metal giving way: a dull knock and a burst of crackles that ring in it.
+    fn crunch(&mut self, amount: f32) -> f32 {
+        // The dial holds a blow for a frame; it rings on after that.
+        self.crash = (self.crash * CRUNCH_DECAY).max(amount);
+        self.crumple += (self.crash - self.crumple) * 0.02;
+        // Folds snap one after the other, at random: each is a click that dies in milliseconds.
+        let chance = white(&mut self.clatter);
+        if chance > 0.994 {
+            self.crackle = 1.0;
+        }
+        self.crackle *= 0.995;
+        let grain = white(&mut self.clatter) * (0.25 + self.crackle);
+        let mut ring = 0.0;
+        for (i, (resonator, pitch)) in self.sheet.iter_mut().zip(SHEET).enumerate() {
+            ring += [2.4, 1.6, 1.2, 0.8][i] * resonator.run(grain, pitch, 5.0);
+        }
+        (self.crumple * 5.0 * ring).tanh() * 0.5
+    }
+
+    /// Metal dragged over something hard: a harsh, juddering grind.
+    fn scrape(&mut self, amount: f32) -> f32 {
+        let shake = white(&mut self.clatter);
+        self.judder += (shake - self.judder) * 0.01;
+        let grain = white(&mut self.clatter) * (1.0 + 7.0 * self.judder).max(0.1);
+        let low = self.grind[0].run(grain, 850.0, 1.5);
+        let high = self.grind[1].run(grain, 2300.0, 4.0);
+        amount * (0.45 * low + 0.7 * high)
+    }
+}
+
 impl Iterator for Synth {
     type Item = f32;
 
@@ -311,6 +379,7 @@ impl Iterator for Synth {
             d.airspeed.get(),
             d.warning.get(),
             d.water.get(),
+            d.scrape.get(),
         ];
         let gear = d.gear.get();
         if gear != self.gear {
@@ -331,6 +400,7 @@ impl Iterator for Synth {
             airspeed,
             warning,
             water,
+            scrape,
         ] = self.now;
         let hiss = self.hiss();
         // The drive is cut for a moment during a change of gear.
@@ -346,8 +416,10 @@ impl Iterator for Synth {
         let water = self.water(water);
         // Not smoothed as the others: a blow is sudden.
         let thump = self.thump(self.dials.slam.get());
+        let crunch = self.crunch(self.dials.crunch.get());
+        let scrape = self.scrape(scrape);
 
-        let all = engine + squeal + gravel + wind + warning + water + thump;
+        let all = engine + squeal + gravel + wind + warning + water + thump + crunch + scrape;
         Some((all * volume).clamp(-1.0, 1.0))
     }
 }
@@ -437,7 +509,42 @@ fn listen(
         }
     }
     dials.squeal.set(squeal);
-    dials.gravel.set(gravel);
+    let weight = physics.config.mass() * GRAVITY;
+    let clash = clash(&physics.impacts, weight, physics.gathered_for);
+    dials.crunch.set(clash.crunch);
+    dials.scrape.set(clash.scrape);
+    // On loose ground a hull stirs stones, as a wheel does.
+    dials.gravel.set(gravel.max(clash.stones));
+}
+
+/// How loud the hull is against solid things, each from 0 to 1.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Clash {
+    crunch: f32,
+    /// Scraping on something hard, and on loose ground.
+    scrape: f32,
+    stones: f32,
+}
+
+/// What is heard of the impacts of a frame that lasted `dt`, on a vehicle of `weight` newtons.
+fn clash(impacts: &[Impact], weight: f64, dt: f64) -> Clash {
+    let mut clash = Clash::default();
+    if dt <= 0.0 {
+        return clash;
+    }
+    for impact in impacts {
+        let blow = (impact.peak / weight - CRUNCH_FROM) / (CRUNCH_FULL - CRUNCH_FROM);
+        clash.crunch = clash.crunch.max(blow.clamp(0.0, 1.0) as f32);
+        let load = (impact.impulse / (weight * dt)).min(1.0);
+        let speed = (impact.slip.length() - SCRAPE_FROM) / (SCRAPE_FULL - SCRAPE_FROM);
+        let grind = (load.sqrt() * speed.clamp(0.0, 1.0)) as f32;
+        if is_loose(impact.surface.kind) {
+            clash.stones = clash.stones.max(grind);
+        } else {
+            clash.scrape = clash.scrape.max(grind);
+        }
+    }
+    clash
 }
 
 /// How loud a blow of the water is, from the push on the hardest hit part of the hull as a share
@@ -449,6 +556,11 @@ fn slam(load: f64) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::f64::consts::PI;
+    use triphibian_sim::{
+        CarConfig, DQuat, DVec3, Obstacle, PlaneWorld, STEP, Simulation, Surface, SurfaceKind,
+        VehicleConfig, VehicleSpec,
+    };
 
     /// The pitch in the look of the motorboat.
     const BOAT_PITCH: f32 = 1.2;
@@ -624,6 +736,11 @@ mod tests {
             dials.slam.set(blow);
             samples.extend(synth.by_ref().take(step));
         }
+        write_wav(&samples);
+    }
+
+    /// Writes a sound to the file that `SAMPLE` names.
+    fn write_wav(samples: &[f32]) {
         let path = std::env::var("SAMPLE").expect("SAMPLE names the file to write");
         let mut wav = Vec::new();
         let data = samples.len() as u32 * 2;
@@ -642,6 +759,113 @@ mod tests {
                 .flat_map(|s| ((s * f32::from(i16::MAX)) as i16).to_le_bytes()),
         );
         std::fs::write(path, wav).expect("the sample is written");
+    }
+
+    /// The car, with its shell, as it runs into a wall of steel at `speed`, or slides on its roof:
+    /// what each frame of the game would hear.
+    fn accident(speed: f64, on_its_roof: bool, seconds: f64) -> Vec<Clash> {
+        let ground = Surface {
+            friction: 0.9,
+            kind: SurfaceKind::Asphalt,
+        };
+        let steel = Surface {
+            friction: 0.6,
+            kind: SurfaceKind::Metal,
+        };
+        let config = VehicleConfig::Car(CarConfig::standard());
+        let mut sim = Simulation::new(PlaneWorld::flat(ground));
+        let (height, turn) = if on_its_roof { (1.3, PI) } else { (0.0, 0.0) };
+        if !on_its_roof {
+            sim.add_obstacle(Obstacle {
+                half_extents: DVec3::new(6.0, 5.0, 1.0),
+                position: DVec3::NEG_Z * 6.0,
+                rotation: DQuat::IDENTITY,
+                surface: steel,
+            });
+        }
+        let id = sim.spawn(VehicleSpec {
+            shell: config.shell(),
+            velocity: DVec3::NEG_Z * speed,
+            ..config.vehicle(DVec3::Y * height, DQuat::from_rotation_z(turn))
+        });
+        let steps = (1.0 / 60.0 / STEP).round() as usize;
+        (0..(seconds * 60.0) as usize)
+            .map(|_| {
+                (0..steps).for_each(|_| sim.step());
+                let impacts = sim.take_impacts(id);
+                clash(&impacts, config.mass() * GRAVITY, 1.0 / 60.0)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_harder_crash_is_louder_and_a_slide_scrapes_until_it_stops() {
+        let loudest = |clashes: &[Clash]| clashes.iter().map(|c| c.crunch).fold(0.0, f32::max);
+        let [bump, crash, wreck] =
+            [3.0, 8.0, 20.0].map(|speed| loudest(&accident(speed, false, 3.0)));
+        println!("crunch at 3, 8 and 20 m/s: {bump:.2} {crash:.2} {wreck:.2}");
+        assert!(bump > 0.05 && bump < 0.4, "{bump}");
+        assert!(crash > bump + 0.1 && wreck > crash && wreck > 0.8);
+
+        let slide = accident(20.0, true, 12.0);
+        let mean = |part: &[Clash]| part.iter().map(|c| c.scrape).sum::<f32>() / part.len() as f32;
+        let (sliding, after) = (mean(&slide[60..120]), mean(&slide[660..]));
+        println!("scrape: sliding {sliding:.2}, at rest {after:.2}");
+        assert!(sliding > 0.4 && after < 0.01, "{sliding} {after}");
+        assert_eq!(loudest(&slide[660..]), 0.0, "a car at rest makes no noise");
+    }
+
+    #[test]
+    fn a_crunch_is_heard_over_the_engine_and_dies_and_nothing_clips() {
+        // Everything a car can sound like at once.
+        let dials = Arc::new(Dials::default());
+        dials.rpm.set(6500.0);
+        dials.throttle.set(1.0);
+        let mut synth = Synth::new(dials.clone());
+        synth.by_ref().take(RATE as usize).for_each(drop);
+        let (before, _) = loudness(&mut synth);
+        dials.scrape.set(1.0);
+        synth.by_ref().take(RATE as usize / 4).for_each(drop);
+        let (scraping, peak) = loudness(&mut synth);
+        assert!(scraping > 1.1 * before, "{scraping} {before}");
+        assert!(peak < 0.99, "it clips");
+        dials.crunch.set(1.0);
+        synth.by_ref().take(RATE as usize / 60).for_each(drop);
+        dials.crunch.set(0.0);
+        let tenth = RATE as usize / 10;
+        let chunk: Vec<f32> = synth.by_ref().take(tenth).collect();
+        let hit = (chunk.iter().map(|s| s * s).sum::<f32>() / tenth as f32).sqrt();
+        let highest = chunk.iter().fold(0.0_f32, |p, s| p.max(s.abs()));
+        dials.scrape.set(0.0);
+        synth.by_ref().take(2 * RATE as usize).for_each(drop);
+        let (after, _) = loudness(&mut synth);
+        println!("engine {before:.3}, scraping {scraping:.3}, hit {hit:.3} ({highest:.2})");
+        assert!(hit > 1.5 * before, "{hit} {before}");
+        assert!(highest < 0.99, "it clips: {highest}");
+        assert!((after - before).abs() < 0.05 * before, "{after} {before}");
+    }
+
+    /// Writes what accidents sound like, to be listened to: a wall at 3, 10 and 20 m/s, a slide.
+    #[test]
+    #[ignore = "writes a file"]
+    fn sample_of_accidents() {
+        let dials = Arc::new(Dials::default());
+        dials.rpm.set(900.0);
+        let mut synth = Synth::new(dials.clone());
+        let mut samples = Vec::new();
+        for (speed, on_its_roof, seconds) in [
+            (3.0, false, 3.0),
+            (10.0, false, 2.0),
+            (20.0, false, 2.0),
+            (20.0, true, 7.0),
+        ] {
+            for clash in accident(speed, on_its_roof, seconds) {
+                dials.crunch.set(clash.crunch);
+                dials.scrape.set(clash.scrape);
+                samples.extend(synth.by_ref().take(RATE as usize / 60));
+            }
+        }
+        write_wav(&samples);
     }
 
     /// The squeal alone: what the sound gains when the tyres slide.
