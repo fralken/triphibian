@@ -22,21 +22,14 @@ mod view;
 mod water;
 
 use std::path::PathBuf;
+use std::process::{ExitCode, Termination};
 use std::sync::Arc;
 
 use bevy::prelude::*;
-use clap::{Parser, ValueEnum};
-use triphibian_sim::{EndlessWorld, VehicleConfig};
+use clap::Parser;
+use triphibian_sim::{EndlessWorld, VehicleConfig, open_water};
 
 use crate::scene::Scene;
-
-#[derive(Clone, Copy, ValueEnum)]
-enum World {
-    /// The generated world, without edges.
-    Endless,
-    /// Flat ground with a ramp and obstacles.
-    Proving,
-}
 
 /// Where to start: a point in metres and, if given, a heading in degrees to the left of north.
 #[derive(Clone, Copy)]
@@ -79,9 +72,11 @@ fn waves(text: &str) -> Result<f64, String> {
 /// Drive a car, fly a plane or steer a boat across a generated world.
 #[derive(Parser)]
 struct Options {
-    /// Which world to drive on.
-    #[arg(long, value_enum, default_value_t = World::Endless)]
-    world: World,
+    /// `endless`, the generated world without edges; `proving`, flat ground with a ramp and
+    /// obstacles; another file in the `worlds` folder of the assets, without `.toml`; or the path
+    /// of a world description.
+    #[arg(long, default_value = "endless")]
+    world: String,
     /// Seed of the generated world.
     #[arg(long, default_value_t = 42)]
     seed: u64,
@@ -99,7 +94,7 @@ struct Options {
     /// `.toml`, or the path of a vehicle description.
     #[arg(long, default_value = "car")]
     vehicle: String,
-    /// Folder of the vehicle descriptions.
+    /// Folder of the descriptions of vehicles and worlds.
     #[arg(long, default_value = "assets")]
     assets: PathBuf,
     /// Let the car drive a short stunt by itself.
@@ -111,13 +106,14 @@ struct Options {
     /// Start this many metres above the ground, flying.
     #[arg(long)]
     altitude: Option<f64>,
-    /// Speed of the wind over the generated world, in m/s. Its direction follows from the seed.
-    #[arg(long, default_value_t = 0.0)]
-    wind: f64,
-    /// Significant height of the waves on the sea, in metres, from 0 (calm) to 2. Hulls are tested
-    /// up to 1.
-    #[arg(long, default_value_t = 0.3, value_parser = waves, allow_hyphen_values = true)]
-    waves: f64,
+    /// Speed of the wind over a generated world, in m/s, instead of that in its file. Its
+    /// direction follows from the seed.
+    #[arg(long)]
+    wind: Option<f64>,
+    /// Significant height of the waves on the sea, in metres, from 0 (calm) to 2, instead of that
+    /// in the file of the world. Hulls are tested up to 1.
+    #[arg(long, value_parser = waves, allow_hyphen_values = true)]
+    waves: Option<f64>,
     /// Seconds a steering key takes to reach full lock. A gamepad stick is not affected.
     #[arg(long, default_value_t = 0.5)]
     steer_time: f64,
@@ -132,23 +128,47 @@ struct Options {
     after: f64,
 }
 
-fn main() -> Result<AppExit, Box<dyn std::error::Error>> {
+fn main() -> ExitCode {
+    match play() {
+        Ok(exit) => exit.report(),
+        // As text: what is wrong in a file takes several lines to show.
+        Err(error) => {
+            eprintln!("Error: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn play() -> Result<AppExit, Box<dyn std::error::Error>> {
     let options = Options::parse();
     let (vehicle, look) = library::vehicle(&options.vehicle, &options.assets)?;
 
-    if matches!(vehicle, VehicleConfig::Boat(_)) && matches!(options.world, World::Proving) {
-        return Err("a boat needs water, and the proving ground has none".into());
-    }
-
-    let scene = match options.world {
-        World::Endless => {
-            let world = EndlessWorld::new(options.seed)
-                .with_wind(options.wind)
-                .with_waves(options.waves);
-            Scene::Endless(Arc::new(world))
-        }
-        World::Proving => Scene::Proving,
+    let scene = if options.world == library::PROVING {
+        Scene::Proving
+    } else {
+        let config = library::world(&options.world, &options.assets)?;
+        let world = EndlessWorld::from_config(options.seed, &config)
+            .with_wind(options.wind.unwrap_or(config.conditions.wind))
+            .with_waves(options.waves.unwrap_or(config.conditions.waves));
+        Scene::Endless(Arc::new(world))
     };
+    if matches!(vehicle, VehicleConfig::Boat(_)) {
+        let afloat = match &scene {
+            Scene::Endless(world) => {
+                let start = world.start();
+                let (x, z) = options.at.map_or((start.x, start.z), |p| (p.x, p.z));
+                open_water(&**world, x, z).is_some()
+            }
+            Scene::Proving => false,
+        };
+        if !afloat {
+            return Err(format!(
+                "a boat needs open water, and the world {:?} has none near the start",
+                options.world
+            )
+            .into());
+        }
+    }
 
     let mut app = App::new();
     app.add_plugins(DefaultPlugins.set(WindowPlugin {

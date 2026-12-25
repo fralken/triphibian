@@ -1,4 +1,4 @@
-//! Finds the files of a vehicle, by name or by path. What is on disk wins over the copy built into
+//! Finds the files of a vehicle or of a world, by name or by path. What is on disk wins over the copy built into
 //! the program, which is there so that the program also runs by itself.
 
 use std::error::Error;
@@ -7,29 +7,43 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use bevy::log::info;
-use triphibian_sim::VehicleConfig;
+use triphibian_sim::{VehicleConfig, WorldConfig};
 
 use crate::look::{self, Look};
 
-/// A file that is also part of the program: its name, what the physics reads, how it is drawn.
-type BuiltIn = (&'static str, &'static str, &'static str);
+/// A file that is also part of the program: its name, what the physics reads, how it is drawn if it
+/// says.
+type BuiltIn = (&'static str, &'static str, Option<&'static str>);
+
+/// The flat ground with obstacles, which is in the code and has no file.
+pub const PROVING: &str = "proving";
 
 const VEHICLES: [BuiltIn; 3] = [
     (
         "car",
         include_str!("../../../assets/vehicles/car.toml"),
-        look::CAR,
+        Some(look::CAR),
     ),
     (
         "plane",
         include_str!("../../../assets/vehicles/plane.toml"),
-        look::PLANE,
+        Some(look::PLANE),
     ),
     (
         "boat",
         include_str!("../../../assets/vehicles/boat.toml"),
-        look::BOAT,
+        Some(look::BOAT),
     ),
+];
+
+const WORLDS: [BuiltIn; 2] = [
+    (
+        "endless",
+        include_str!("../../../assets/worlds/endless.toml"),
+        None,
+    ),
+    // Here for its name only, so that it is listed with the others.
+    (PROVING, "", None),
 ];
 
 /// The two texts found for a name or a path, and where they came from, for messages.
@@ -96,7 +110,7 @@ fn find(asked: &str, folder: &Path, built_in: &[BuiltIn]) -> Result<Found, Strin
         return Ok(Found {
             text: (*text).to_owned(),
             from: format!("built-in {name}"),
-            look: Some(((*look).to_owned(), format!("built-in look of {name}"))),
+            look: look.map(|look| (look.to_owned(), format!("built-in look of {name}"))),
         });
     }
     let known = names(folder, built_in).join(", ");
@@ -120,6 +134,12 @@ pub fn vehicle(asked: &str, assets: &Path) -> Result<(VehicleConfig, Look), Box<
     Ok((vehicle, look))
 }
 
+/// The generated world of this name or path.
+pub fn world(asked: &str, assets: &Path) -> Result<WorldConfig, Box<dyn Error>> {
+    let found = find(asked, &assets.join("worlds"), &WORLDS)?;
+    Ok(WorldConfig::from_toml(&found.text).map_err(|e| format!("{}: {e}", found.from))?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -131,12 +151,18 @@ mod tests {
         fn new(name: &str) -> Self {
             let path =
                 std::env::temp_dir().join(format!("triphibian-{name}-{}", std::process::id()));
-            fs::create_dir_all(path.join("vehicles")).expect("a folder");
+            for kind in ["vehicles", "worlds"] {
+                fs::create_dir_all(path.join(kind)).expect("a folder");
+            }
             Self(path)
         }
 
         fn write(&self, file: &str, text: &str) -> String {
-            let path = self.0.join("vehicles").join(file);
+            self.write_in("vehicles", file, text)
+        }
+
+        fn write_in(&self, kind: &str, file: &str, text: &str) -> String {
+            let path = self.0.join(kind).join(file);
             fs::write(&path, text).expect("written");
             path.display().to_string()
         }
@@ -156,6 +182,7 @@ mod tests {
     fn a_name_is_looked_for_on_disk_and_then_in_the_program() {
         let folder = Folder::new("names");
         let (_, car, look) = VEHICLES[0];
+        let look = look.expect("it has one");
         assert_eq!(mass("car", &folder.0), 1200.0);
         let heavy = car.replace("mass = 1200.0", "mass = 1500.0");
         folder.write("car.toml", &heavy);
@@ -186,16 +213,39 @@ mod tests {
             let (_, look) = vehicle(&name, assets).unwrap_or_else(|e| panic!("{e}"));
             assert_eq!(look.scale, bevy::prelude::Vec3::ONE, "{name}");
         }
+        for name in names(&assets.join("worlds"), &[]) {
+            world(&name, assets).unwrap_or_else(|e| panic!("{e}"));
+        }
+    }
+
+    #[test]
+    fn a_world_is_found_like_a_vehicle() {
+        let folder = Folder::new("worlds");
+        let nowhere = Path::new("/nowhere");
+        assert_eq!(
+            world("endless", nowhere).expect("built in"),
+            WorldConfig::default()
+        );
+        let path = folder.write_in("worlds", "flatter.toml", "[mountains]\nheight = 0.0");
+        for asked in ["flatter", &path] {
+            let config = world(asked, &folder.0).expect("found");
+            assert_eq!(config.mountains.height, 0.0);
+        }
+        let said = world("mars", &folder.0).expect_err("unknown").to_string();
+        assert!(said.ends_with("endless, flatter, proving"), "{said}");
+        folder.write_in("worlds", "bad.toml", "[land]\nsize = 0.0");
+        let said = world("bad", &folder.0).expect_err("wrong").to_string();
+        assert!(
+            said.contains("bad.toml") && said.contains("land.size"),
+            "{said}"
+        );
     }
 
     #[test]
     fn what_is_wrong_and_where_is_said() {
         let folder = Folder::new("mistakes");
         folder.write("van.toml", VEHICLES[0].1);
-        folder.write(
-            "van.look.toml",
-            &VEHICLES[0].2.replace("roughness", "ruffness"),
-        );
+        folder.write("van.look.toml", &look::CAR.replace("roughness", "ruffness"));
         let said = |asked: &str| vehicle(asked, &folder.0).expect_err(asked).to_string();
         // The names are those of vehicles, not of looks.
         assert!(

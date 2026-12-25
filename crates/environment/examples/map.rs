@@ -1,14 +1,14 @@
 //! Draws the world of a seed seen from above, as a PPM image.
 //!
 //! ```text
-//! cargo run -p triphibian-environment --example map -- 42 map.ppm [side in km]
+//! cargo run -p triphibian-environment --example map -- 42 map.ppm [side in km] [world file]
 //! ```
 //!
 //! North (-z) is up. Airstrips are black and the start is marked in red.
 
 use std::io::Write;
 
-use triphibian_environment::{EndlessWorld, Environment, SurfaceKind};
+use triphibian_environment::{EndlessWorld, Environment, SurfaceKind, WorldConfig};
 
 const PIXELS: usize = 1000;
 
@@ -18,7 +18,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let path = args.next().unwrap_or_else(|| "map.ppm".into());
     let side: f64 = args.next().as_deref().unwrap_or("20").parse::<f64>()? * 1000.0;
 
-    let world = EndlessWorld::new(seed);
+    let config = match args.next() {
+        Some(file) => WorldConfig::from_toml(&std::fs::read_to_string(&file)?)
+            .map_err(|error| format!("{file}: {error}"))?,
+        None => WorldConfig::default(),
+    };
+
+    let world = EndlessWorld::from_config(seed, &config);
     let start = world.start();
     let pixel = side / PIXELS as f64;
     let mut out = std::io::BufWriter::new(std::fs::File::create(&path)?);

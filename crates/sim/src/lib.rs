@@ -57,8 +57,8 @@ pub use triphibian_environment::{AIR_DENSITY, WATER_DENSITY};
 pub use triphibian_environment::{
     Airstrip, COARSE_CELLS, Coarse, EndlessWorld, Environment, Fluid, GENERATOR_VERSION, LEVELS,
     Medium, PlaneWorld, SEA_LEVEL, SeaWorld, Start, Surface, SurfaceKind, Tile, TileKey,
-    WAVE_COUNT, WaveComponent, Waves, dry_land, grid_triangles, morph, morph_band, open_water,
-    select_tiles,
+    WAVE_COUNT, WaveComponent, Waves, WorldConfig, WorldError, dry_land, grid_triangles, morph,
+    morph_band, open_water, select_tiles,
 };
 
 /// Duration of one physics step, in seconds.

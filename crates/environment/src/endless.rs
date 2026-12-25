@@ -3,6 +3,7 @@
 
 use glam::DVec3;
 
+use crate::config::WorldConfig;
 use crate::noise::{fbm, gradient, hash, mix, ridged, unit};
 use crate::waves::Waves;
 use crate::wind::Wind;
@@ -14,18 +15,6 @@ pub const GENERATOR_VERSION: u32 = 1;
 pub const SEA_LEVEL: f64 = 0.0;
 /// Side of the squares that may each hold an airstrip, in metres.
 const STRIP_CELL: f64 = 3000.0;
-
-/// Friction coefficient and material of everything the ground can be made of.
-const fn surface(friction: f64, kind: SurfaceKind) -> Surface {
-    Surface { friction, kind }
-}
-
-const ASPHALT: Surface = surface(1.0, SurfaceKind::Asphalt);
-const GRASS: Surface = surface(0.7, SurfaceKind::Grass);
-const GRAVEL: Surface = surface(0.65, SurfaceKind::Gravel);
-const SAND: Surface = surface(0.55, SurfaceKind::Sand);
-const ROCK: Surface = surface(0.85, SurfaceKind::Rock);
-const SNOW: Surface = surface(0.35, SurfaceKind::Snow);
 
 /// Where a vehicle starts.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -145,23 +134,32 @@ pub(crate) fn smoothstep(from: f64, to: f64, value: f64) -> f64 {
     t * t * (3.0 - 2.0 * t)
 }
 
-/// A world without edges, the same for a given seed and [`GENERATOR_VERSION`].
+/// A world without edges, the same for a given seed, [`WorldConfig`] and [`GENERATOR_VERSION`].
 #[derive(Clone, Copy, Debug)]
 pub struct EndlessWorld {
     seed: u64,
     seeds: Seeds,
+    config: WorldConfig,
     home: Airstrip,
     wind: Wind,
     waves: Waves,
 }
 
 impl EndlessWorld {
-    /// Builds the world of `seed`. Nothing is stored: every query is computed afresh.
+    /// The world of `seed` made with the default numbers.
     pub fn new(seed: u64) -> Self {
+        Self::from_config(seed, &WorldConfig::default())
+    }
+
+    /// Builds the world of `seed` with these numbers. Nothing is stored: every query is computed
+    /// afresh. The air is still and the sea calm, whatever `config.conditions` says: apply them
+    /// with [`EndlessWorld::with_wind`] and [`EndlessWorld::with_waves`].
+    pub fn from_config(seed: u64, config: &WorldConfig) -> Self {
         let seeds = Seeds::new(seed);
         let mut world = Self {
             seed,
             seeds,
+            config: *config,
             home: Airstrip {
                 x: 0.0,
                 z: 0.0,
@@ -222,51 +220,70 @@ impl EndlessWorld {
 
     /// How far inland a place is: positive on land, negative at sea.
     fn continent(&self, x: f64, z: f64) -> f64 {
-        let s = &self.seeds;
+        let (s, land) = (&self.seeds, &self.config.land);
         // Bending the coordinates turns round blobs into ragged coasts.
-        let wx = x + 700.0 * fbm(s.warp_x, x / 1800.0, z / 1800.0, 3);
-        let wz = z + 700.0 * fbm(s.warp_z, x / 1800.0, z / 1800.0, 3);
-        fbm(s.continent, wx / 5000.0, wz / 5000.0, 4) + 0.08
+        let bend = |seed| land.warp * fbm(seed, x / land.warp_size, z / land.warp_size, 3);
+        let wx = x + bend(s.warp_x);
+        let wz = z + bend(s.warp_z);
+        fbm(s.continent, wx / land.size, wz / land.size, 4) + land.share_bias
     }
 
     /// From 0 in the lowlands to 1 among the mountains.
     fn mountains(&self, x: f64, z: f64, continent: f64) -> f64 {
-        let region = fbm(self.seeds.mountains, x / 3000.0, z / 3000.0, 3);
-        smoothstep(0.0, 0.3, region) * smoothstep(0.03, 0.2, continent)
+        let ranges = &self.config.mountains;
+        let region = fbm(
+            self.seeds.mountains,
+            x / ranges.region,
+            z / ranges.region,
+            3,
+        );
+        smoothstep(ranges.from, ranges.to, region) * smoothstep(0.03, 0.2, continent)
     }
 
     /// The shape of the land before bumps and airstrips.
     fn land(&self, x: f64, z: f64, continent: f64) -> f64 {
         let s = &self.seeds;
+        let WorldConfig {
+            land,
+            mountains: ranges,
+            hills: heights,
+            ..
+        } = &self.config;
         // Gentle plains above the shore, a steeper seabed below it.
         let base = if continent >= 0.0 {
-            2.0 + 60.0 * smoothstep(0.0, 0.5, continent)
+            land.shore + land.plains * smoothstep(0.0, 0.5, continent)
         } else {
-            (2.0 + 150.0 * continent).max(-40.0)
+            (land.shore + land.sea_slope * continent).max(-land.sea_depth)
         };
         let mountains = self.mountains(x, z, continent);
         let peaks = if mountains > 0.0 {
-            mountains * 320.0 * ridged(s.ridges, x / 1100.0, z / 1100.0, 5)
+            mountains * ranges.height * ridged(s.ridges, x / ranges.size, z / ranges.size, 5)
         } else {
             0.0
         };
-        let hilliness =
-            0.25 + 0.75 * smoothstep(-0.15, 0.2, fbm(s.hilliness, x / 1400.0, z / 1400.0, 2));
+        let region = fbm(s.hilliness, x / heights.region, z / heights.region, 2);
+        let hilliness = heights.least + (1.0 - heights.least) * smoothstep(-0.15, 0.2, region);
         let inland = smoothstep(-0.03, 0.08, continent);
-        let hills = inland * hilliness * 18.0 * fbm(s.hills, x / 260.0, z / 260.0, 4);
+        let hills = inland
+            * hilliness
+            * heights.height
+            * fbm(s.hills, x / heights.size, z / heights.size, 4);
         base + peaks + hills
     }
 
     /// Small unevenness that keeps the suspension busy.
     fn bumps(&self, x: f64, z: f64, continent: f64) -> f64 {
-        let s = &self.seeds;
+        let (s, bumps) = (&self.seeds, &self.config.bumps);
         let inland = smoothstep(-0.03, 0.08, continent);
         inland
-            * (0.12 * gradient(s.bumps, x / 9.0, z / 9.0)
-                + 0.03 * gradient(s.pebbles, x / 2.3, z / 2.3))
+            * (bumps.height * gradient(s.bumps, x / bumps.size, z / bumps.size)
+                + bumps.pebble_height
+                    * gradient(s.pebbles, x / bumps.pebble_size, z / bumps.pebble_size))
     }
 
-    /// An airstrip of dry, level ground near the origin, found by searching outwards.
+    /// An airstrip of dry, level ground near the origin, found by searching outwards. A world with
+    /// none makes do with the nearest place in the lowlands, or else on any land; a world without
+    /// land has its airstrip on an island of its own at the origin.
     fn find_home(&self) -> Airstrip {
         const SPACING: f64 = 250.0;
         let strip = |x: f64, z: f64| Airstrip {
@@ -275,6 +292,8 @@ impl EndlessWorld {
             level: self.land(x, z, self.continent(x, z)).max(2.5),
             heading: (mix(self.seeds.strips) % 8) as u8,
         };
+        // Nearest first: a place in the lowlands, and one anywhere on land.
+        let (mut lowland, mut land) = (None, None);
         for ring in 0_i32..200 {
             for i in -ring..=ring {
                 for j in -ring..=ring {
@@ -283,13 +302,22 @@ impl EndlessWorld {
                     }
                     let (x, z) = (f64::from(i) * SPACING, f64::from(j) * SPACING);
                     let continent = self.continent(x, z);
-                    if continent > 0.1 && self.mountains(x, z, continent) < 0.02 {
+                    if continent <= 0.0 {
+                        continue;
+                    }
+                    let level = self.mountains(x, z, continent) < 0.02;
+                    if level && continent > 0.1 {
                         return strip(x, z);
                     }
+                    if level && continent > 0.03 {
+                        lowland.get_or_insert((x, z));
+                    }
+                    land.get_or_insert((x, z));
                 }
             }
         }
-        strip(0.0, 0.0)
+        let (x, z) = lowland.or(land).unwrap_or((0.0, 0.0));
+        strip(x, z)
     }
 
     /// The airstrip that shapes the ground at (x, z), if any.
@@ -326,7 +354,8 @@ impl EndlessWorld {
     /// The airstrip of a square of side [`STRIP_CELL`], if it has one.
     fn strip_in_cell(&self, cx: i64, cz: i64) -> Option<Airstrip> {
         let chance = hash(self.seeds.strips, cx, cz);
-        if !chance.is_multiple_of(3) {
+        let one_in = u64::from(self.config.airstrips.one_in);
+        if one_in == 0 || !chance.is_multiple_of(one_in) {
             return None;
         }
         // Kept well inside its cell, so that no other cell has to be looked at.
@@ -351,26 +380,32 @@ impl EndlessWorld {
 
     /// What the ground is made of, given its height and steepness (rise over run) there.
     pub(crate) fn classify(&self, x: f64, z: f64, height: f64, slope: f64) -> Surface {
-        let s = &self.seeds;
-        if self
+        let (s, ground) = (&self.seeds, &self.config.ground);
+        let kind = if self
             .airstrip_near(x, z)
             .is_some_and(|strip| strip.distance(x, z) == 0.0)
         {
-            ASPHALT
-        } else if height < 1.2 {
-            SAND
-        } else if slope > 0.65 {
-            ROCK
-        } else if height + 25.0 * gradient(s.patches, x / 70.0, z / 70.0) > 190.0 {
-            SNOW
-        } else if slope > 0.45 {
-            GRAVEL
-        } else if fbm(s.moisture, x / 2500.0, z / 2500.0, 3) < -0.17 {
-            SAND
-        } else if fbm(s.patches, x / 180.0, z / 180.0, 2) > 0.36 {
-            GRAVEL
+            SurfaceKind::Asphalt
+        } else if height < ground.sand_below {
+            SurfaceKind::Sand
+        } else if slope > ground.rock_slope {
+            SurfaceKind::Rock
+        } else if height + ground.snow_edge * gradient(s.patches, x / 70.0, z / 70.0)
+            > ground.snow_above
+        {
+            SurfaceKind::Snow
+        } else if slope > ground.gravel_slope {
+            SurfaceKind::Gravel
+        } else if fbm(s.moisture, x / 2500.0, z / 2500.0, 3) < ground.dry_below {
+            SurfaceKind::Sand
+        } else if fbm(s.patches, x / 180.0, z / 180.0, 2) > ground.gravel_over {
+            SurfaceKind::Gravel
         } else {
-            GRASS
+            SurfaceKind::Grass
+        };
+        Surface {
+            friction: self.config.friction.of(kind),
+            kind,
         }
     }
 }
@@ -504,6 +539,55 @@ mod tests {
             assert!((-start.yaw.sin() - ax).abs() < 1e-12);
             assert!((-start.yaw.cos() - az).abs() < 1e-12);
         }
+    }
+
+    #[test]
+    fn a_world_without_lowlands_or_land_still_has_a_runway() {
+        let mut config = WorldConfig::default();
+        // Mountains everywhere, then small islands only, then no land at all.
+        (config.mountains.from, config.mountains.to) = (-2.0, -1.0);
+        let high = EndlessWorld::from_config(3, &config);
+        config = WorldConfig::default();
+        config.land.share_bias = -0.35;
+        let islands = EndlessWorld::from_config(3, &config);
+        config.land.share_bias = -1.0;
+        let sea = EndlessWorld::from_config(3, &config);
+        for world in [high, islands, sea] {
+            let (start, home) = (world.start(), world.home());
+            assert!(home.level > SEA_LEVEL + 1.0, "{home:?}");
+            assert_eq!(world.height(start.x, start.z), home.level);
+        }
+        for world in [high, islands] {
+            let home = world.home();
+            assert!(world.continent(home.x, home.z) > 0.0, "{home:?}");
+        }
+        assert_eq!((sea.home().x, sea.home().z), (0.0, 0.0));
+    }
+
+    #[test]
+    fn the_numbers_of_a_file_are_those_used() {
+        let mut config = WorldConfig::default();
+        config.airstrips.one_in = 0;
+        config.ground.sand_below = 5000.0;
+        config.friction.sand = 0.4;
+        let world = EndlessWorld::from_config(42, &config);
+        let far = 30_000.0;
+        assert_eq!(world.airstrips_within(-far, -far, far, far), [world.home()]);
+        let usual = EndlessWorld::new(42);
+        for (x, z) in PLACES {
+            assert_eq!(world.height(x, z), usual.height(x, z));
+            let ground = world.surface(x, z);
+            assert_eq!((ground.kind, ground.friction), (SurfaceKind::Sand, 0.4));
+        }
+        config.mountains.height = 0.0;
+        let flat = EndlessWorld::from_config(42, &config);
+        let highest = |world: &EndlessWorld| {
+            (0..4000).fold(f64::MIN, |top, k| {
+                let (x, z) = (f64::from(k % 64) * 300.0, f64::from(k / 64) * 300.0);
+                top.max(world.height(x, z))
+            })
+        };
+        assert!(highest(&flat) < 100.0 && highest(&world) > 150.0);
     }
 
     #[test]

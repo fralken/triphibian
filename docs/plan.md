@@ -184,7 +184,8 @@ The look of a world has `hour` (option `--time` wins), `[ground]` with two colou
 
 ### Steps of M10
 
-**Progress:** steps 0 to 3 are built. Next: step 4.
+**Progress:** steps 0 to 4 are built. `--world` already takes a name or a path, and `--wind` and `--waves` are
+optional, both ahead of step 5. Next: step 5.
 
 `scripts/check.sh` passes at the end of each. **No reference file of the lab and no pinned value may change.** Commits, when asked for:
 after 0, 2, 4, 6 and 7. Before step 1, build the release game and keep the binary in the scratchpad: it is the "before" of every comparison.

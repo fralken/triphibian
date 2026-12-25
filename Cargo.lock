@@ -6066,6 +6066,8 @@ dependencies = [
  "glam 0.33.12",
  "libm",
  "proptest",
+ "serde",
+ "toml",
 ]
 
 [[package]]

@@ -1,0 +1,59 @@
+# The world the simulator starts with, and the list of everything a generated world can set.
+# Every key is optional: a world of your own lists only what differs from this file.
+# Lengths are in metres. The shape of the land also depends on the seed, given with --seed.
+
+kind = "generated"
+
+[land]
+size = 5000.0          # size of the continents
+share_bias = 0.08      # more gives more land, less gives more sea; from -1 to 1
+warp = 700.0           # how far the coasts are bent out of round
+warp_size = 1800.0     # size of those bends
+shore = 2.0            # height of the land where the plains begin
+plains = 60.0          # how much higher the plains are far inland
+sea_slope = 150.0      # how fast the bed of the sea falls away from the coast
+sea_depth = 40.0       # depth at which it stops falling
+
+[mountains]
+height = 320.0         # of the peaks, above the land around
+size = 1100.0          # distance between peaks
+region = 3000.0        # size of the ranges and of the lowlands between them
+from = 0.0             # a range begins where a noise from about -1 to 1 passes this...
+to = 0.3               # ...and has its full height where it passes this
+
+[hills]
+height = 18.0          # where they are highest
+size = 260.0           # distance between them
+least = 0.25           # share of the height left where they are lowest, from 0 to 1
+region = 1400.0        # size of the regions with higher and lower hills
+
+[bumps]                # small unevenness that keeps the suspension busy
+height = 0.12
+size = 9.0
+pebble_height = 0.03
+pebble_size = 2.3
+
+[airstrips]
+one_in = 3             # one square of 3 km in this many may hold a runway; 0: only at the start
+
+[ground]               # the first rule that holds wins, in this order
+sand_below = 1.2       # height the beaches reach
+rock_slope = 0.65      # steeper ground (rise over run) is bare rock
+snow_above = 190.0     # height where the snow begins
+snow_edge = 25.0       # how far its edge wanders up and down
+gravel_slope = 0.45    # steeper ground is gravel
+dry_below = -0.17      # sand where a noise of moisture, from about -1 to 1, is below this
+gravel_over = 0.36     # gravel where a noise of patches, from about -1 to 1, is above this
+                       # and grass everywhere else
+
+[friction]             # from 0.05 to 1.5
+asphalt = 1.0
+grass = 0.7
+gravel = 0.65
+sand = 0.55
+rock = 0.85
+snow = 0.35
+
+[conditions]           # --wind and --waves win over these
+wind = 0.0             # m/s; the direction follows from the seed
+waves = 0.3            # significant height, from 0 (calm) to 2

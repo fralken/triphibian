@@ -1,6 +1,7 @@
 //! What the world is made of: ground, water and air. Independent of physics and graphics.
 #![warn(missing_docs)]
 
+mod config;
 mod endless;
 mod noise;
 mod plane;
@@ -14,6 +15,10 @@ use std::sync::Arc;
 
 use glam::DVec3;
 
+pub use config::{
+    AirstripsConfig, BumpsConfig, ConditionsConfig, FrictionConfig, GroundConfig, HillsConfig,
+    Kind, LandConfig, MountainsConfig, WorldConfig, WorldError,
+};
 pub use endless::{Airstrip, EndlessWorld, GENERATOR_VERSION, SEA_LEVEL, Start};
 pub use plane::PlaneWorld;
 pub use sea::SeaWorld;

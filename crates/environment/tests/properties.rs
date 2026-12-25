@@ -8,7 +8,7 @@ use glam::DVec3;
 use proptest::prelude::*;
 use triphibian_environment::{
     AIR_DENSITY, COARSE_CELLS, EndlessWorld, Environment, LEVELS, Medium, SEA_LEVEL, SeaWorld,
-    Tile, TileKey, WATER_DENSITY, Waves,
+    SurfaceKind, Tile, TileKey, WATER_DENSITY, Waves, WorldConfig,
 };
 
 /// Positions near the origin, where the signs of the coordinates change, and far from it.
@@ -98,6 +98,63 @@ proptest! {
             prop_assert_eq!(fluid.medium, Medium::Air);
             prop_assert_eq!(fluid.density, AIR_DENSITY);
         }
+    }
+}
+
+prop_compose! {
+    /// Any world with land that the checks of a file let through, up to their limits. Heights are
+    /// drawn as shares of the most that the sizes allow.
+    fn config()(
+        land in (300.0..20_000.0_f64, -0.1..0.5_f64, 0.0..0.05_f64, 0.01..0.1_f64),
+        warp in (200.0..8000.0_f64, 0.0..0.6_f64),
+        peaks in (100.0..5000.0_f64, 200.0..10_000.0_f64, 0.0..1.0_f64),
+        ranges in (-0.3..0.3_f64, 0.05..0.5_f64),
+        hills in (20.0..2000.0_f64, 100.0..5000.0_f64, 0.0..1.0_f64, 0.0..=1.0_f64),
+        bumps in (1.0..50.0_f64, 0.0..0.03_f64),
+        one_in in 0..6_u32,
+    ) -> WorldConfig {
+        let mut config = WorldConfig::default();
+        (config.land.size, config.land.share_bias) = (land.0, land.1);
+        config.land.plains = land.2 * land.0;
+        config.land.sea_slope = land.3 * land.0;
+        (config.land.warp_size, config.land.warp) = (warp.0, warp.1 * warp.0);
+        (config.mountains.size, config.mountains.region) = (peaks.0, peaks.1);
+        (config.mountains.from, config.mountains.to) = (ranges.0, ranges.0 + ranges.1);
+        let highest = (0.6 * peaks.0).min(0.59 * ranges.1 * peaks.1).min(0.15 * land.0);
+        config.mountains.height = peaks.2 * highest;
+        (config.hills.size, config.hills.region) = (hills.0, hills.1);
+        config.hills.height = hills.2 * (0.15 * hills.0.min(hills.1)).min(0.05 * land.0);
+        config.hills.least = hills.3;
+        (config.bumps.size, config.bumps.height) = (bumps.0, bumps.1 * bumps.0);
+        config.airstrips.one_in = one_in;
+        config
+    }
+}
+
+proptest! {
+    /// With every ratio at its limit the steepest slope in 640 worlds was 5.7, so a millimetre may
+    /// change the height by 1 cm at most here too.
+    #[test]
+    fn a_world_from_any_accepted_file_can_be_driven_on(
+        config in config(),
+        seed in any::<u64>(),
+        x in place(),
+        z in place(),
+    ) {
+        prop_assert!(config.check().is_ok(), "{:?}", config.check());
+        let world = EndlessWorld::from_config(seed, &config);
+        let here = world.height(x, z);
+        prop_assert!(here.is_finite());
+        for (dx, dz) in [(1e-3, 0.0), (0.0, 1e-3)] {
+            let step = (world.height(x + dx, z + dz) - here).abs();
+            prop_assert!(step <= 0.01, "a step of {step} m for a millimetre at ({x}, {z})");
+        }
+        // The start is on a level runway above the sea.
+        let (start, home) = (world.start(), world.home());
+        prop_assert!(home.level > SEA_LEVEL + 1.0);
+        // Up to rounding: the ground is moved to the level of the runway, not set to it.
+        prop_assert!((world.height(start.x, start.z) - home.level).abs() < 1e-9);
+        prop_assert_eq!(world.surface(start.x, start.z).kind, SurfaceKind::Asphalt);
     }
 }
 
