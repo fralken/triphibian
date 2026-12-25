@@ -45,7 +45,7 @@ Without options: the car, on the home airstrip of the generated world of seed 42
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--vehicle <name or path>` | `car` | `car`, `van`, `plane`, `boat`, or a [file of your own](docs/assets.md#vehicles) |
+| `--vehicle <name or path>` | `car` | `car`, `van`, `plane`, `biplane`, `boat`, `trawler`, or a [file of your own](docs/assets.md#vehicles) |
 | `--world <name or path>` | `endless` | generated: `endless`, `archipelago`, `desert`, `alps`; flat, with obstacles: `proving`, `slalom`; or a [file of your own](docs/assets.md#worlds) |
 | `--seed <number>` | 42 | which generated world: the same number always gives the same one |
 | `--assets <folder>` | `assets` | where the names of vehicles and worlds are looked up |

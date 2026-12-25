@@ -9,8 +9,12 @@ use triphibian_sim::{
 const DRAFT: f64 = 0.2;
 
 fn launch(waves: Waves) -> (Simulation, VehicleId) {
+    launch_of(&BoatConfig::standard(), waves)
+}
+
+fn launch_of(config: &BoatConfig, waves: Waves) -> (Simulation, VehicleId) {
     let mut simulation = Simulation::new(SeaWorld { depth: 30.0, waves });
-    let boat = simulation.spawn(BoatConfig::standard().vehicle(DVec3::ZERO, DQuat::IDENTITY));
+    let boat = simulation.spawn(config.vehicle(DVec3::ZERO, DQuat::IDENTITY));
     (simulation, boat)
 }
 
@@ -200,4 +204,41 @@ fn a_file_with_an_outboard_is_a_boat() {
     // Too heavy for its hull.
     let heavy = file.replace("mass = 900.0", "mass = 9000.0");
     assert!(BoatConfig::from_toml(&heavy).is_err());
+}
+
+/// The trawler is only a file: the same models with other numbers. It stays in the water where the
+/// motorboat rises onto it.
+#[test]
+fn the_trawler_sits_deep_goes_slowly_and_rides_out_big_waves() {
+    let file = include_str!("../../../assets/vehicles/trawler.toml");
+    let config = BoatConfig::from_toml(file).expect("the shipped trawler is valid");
+    let (mut simulation, boat) = launch_of(&config, Waves::CALM);
+    drive(&mut simulation, boat, Controls::default(), 20.0);
+    let rest = simulation.state(boat);
+    assert!((rest.position.y - config.ride_height()).abs() < 0.03);
+    let nose = (rest.rotation * DVec3::NEG_Z).y.asin().to_degrees();
+    assert!(nose.abs() < 2.0 && lean(&rest).abs() < 0.5, "nose {nose}");
+
+    drive(&mut simulation, boat, gas(0.0), 15.0);
+    let state = simulation.state(boat);
+    let up = state.position.y - rest.position.y;
+    println!("top speed {} m/s, up {up} m", speed(&state));
+    assert!((4.0..6.0).contains(&speed(&state)), "{}", speed(&state));
+    assert!(up < 0.1, "{up} m up");
+
+    let mut tilt = 0.0_f64;
+    for towards in [DVec3::X, DVec3::Z, DVec3::NEG_Z] {
+        for steering in [1.0, -1.0] {
+            let (mut simulation, boat) = launch_of(&config, Waves::new(3, 2.0, towards));
+            for (steering, tenths) in [(0.0, 80), (steering, 100)] {
+                for _ in 0..tenths {
+                    drive(&mut simulation, boat, gas(steering), 0.1);
+                    let up = (simulation.state(boat).rotation * DVec3::Y).y;
+                    tilt = tilt.max(up.clamp(-1.0, 1.0).acos().to_degrees());
+                }
+            }
+        }
+    }
+    println!("in waves of 2 m it tilts by {tilt:.0} degrees at most");
+    assert!(tilt < 30.0, "{tilt} degrees");
 }

@@ -1,0 +1,67 @@
+# A small fishing boat with a tall wheelhouse: heavy, deep in the water and slow. It pushes through the
+# sea where the motorboat of boat.toml skims over it. SI units; angles in degrees. Coordinates: x right,
+# y up, z towards the stern.
+
+[body]
+mass = 5000.0
+# Up to the roof of the wheelhouse.
+half_extents = [1.25, 1.25, 3.5]
+# Low, with the engine and the ballast.
+centre_of_mass = [0.0, -0.75, 0.45]
+drag_area = 3.0
+friction = 0.4
+
+# How the hull floats and meets the water. See docs/water.md.
+[buoyancy]
+share = 0.5
+cells = [4, 3, 6]
+damping = 0.4
+# A V bottom.
+deadrise = 20.0
+skin = 0.004
+# The front 2.6 m narrow to a stem, 0.1 of the width.
+bow = { length = 2.6, width = 0.1 }
+
+# The bodywork, which is dented by what it hits. See docs/bodywork.md.
+[shell]
+nodes = [3, 2, 7]
+mass_share = 0.15
+stiffness = 110.0
+yield_strain = 0.03
+crush = 0.5
+
+# An engine under the deck with its propeller on a leg behind the stern, which turns with the helm.
+[outboard]
+power = 160000.0
+static_thrust = 20000.0
+efficiency = 0.6
+idle_rpm = 500.0
+max_rpm = 2200.0
+position = [0.0, -1.05, 3.7]
+max_angle = 35.0
+
+# The leg, which steers.
+[[surfaces]]
+position = [0.0, -0.95, 3.7]
+span = 0.6
+chord = 0.5
+dihedral = 90.0
+incidence = 0.0
+zero_lift = 0.0
+stall = 20.0
+drag = 0.02
+aspect = 2.0
+control = "helm"
+effectiveness = 1.0
+
+# The keel under the hull that keeps the boat on its course.
+[[surfaces]]
+position = [0.0, -1.35, 0.8]
+span = 0.25
+chord = 3.0
+dihedral = 90.0
+incidence = 0.0
+zero_lift = 0.0
+stall = 20.0
+drag = 0.02
+aspect = 0.5

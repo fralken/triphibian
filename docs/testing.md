@@ -36,7 +36,8 @@ SAMPLE=/tmp/crash.wav cargo test --release -p triphibian-game -- sample_of_accid
 The shipped files are data, but they are tested like code: all of them must be read without a
 complaint, the file of the usual world must list every key with its default, and random worlds
 within the limits must have no walls and a dry, level start. For each kind of file a list of mistakes is
-tried, and the message must name the key. Tests also drive the van, and the slalom both weaving and straight on.
+tried, and the message must name the key. Tests also drive the van, fly the biplane and
+take the trawler out in big waves, and drive the slalom both weaving and straight on.
 How a new vehicle or world looks and drives is judged by hand.
 
 ## Reference results

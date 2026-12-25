@@ -61,7 +61,7 @@ data, that was written once for every vehicle. The numbers were kept.
   outboard engine, vehicles that stay in the water until `T` takes them to land; the sea as drawn, wake,
   spray, foam, sound; clouds lit by the sun.
 - **M10.** Two text files for each vehicle and world, one for the physics and one for the look; parts made of
-  basic shapes; a van, three generated worlds and a slalom made of files alone.
+  basic shapes; a van, a biplane, a trawler, three generated worlds and a slalom made of files alone.
 - **M6.** A rigid core in a shell of springs that takes dents, the same handling to the centimetre, crashes that
   grow with the speed; dents as drawn, a report of what the hull hits, sparks, dust, crunch and scrape.
 

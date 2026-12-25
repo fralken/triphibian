@@ -167,6 +167,7 @@ attack, lift, thrust and the controls.
 cargo run --release -p triphibian-game -- --vehicle plane                    # from the runway
 cargo run --release -p triphibian-game -- --vehicle plane --altitude 300     # already flying
 cargo run --release -p triphibian-game -- --vehicle plane --wind 8           # with a breeze
+cargo run --release -p triphibian-game -- --vehicle biplane                  # another plane, made of files alone
 cargo run --release -p triphibian-game -- --vehicle plane --demo --altitude 400   # a hard turn and a stall
 ```
 

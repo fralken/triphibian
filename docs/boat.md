@@ -1,7 +1,8 @@
 # The boat
 
 A small open motorboat with an outboard engine, 5 m long and 900 kg. It is driven with
-`--vehicle boat`; its values are in [`assets/vehicles/boat.toml`](../assets/vehicles/boat.toml).
+`--vehicle boat`; its values are in [`assets/vehicles/boat.toml`](../assets/vehicles/boat.toml). `--vehicle trawler` is a heavy,
+slow one, made of [files alone](assets.md#the-shipped-variants).
 
 ## What it is made of
 

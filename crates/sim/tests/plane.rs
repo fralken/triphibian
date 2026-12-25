@@ -26,8 +26,12 @@ fn on_runway() -> (Simulation, VehicleId) {
 
 /// The plane flying level towards -z at `speed`, high above the ground.
 fn in_flight(speed: f64) -> (Simulation, VehicleId) {
+    in_flight_of(&PlaneConfig::standard(), speed)
+}
+
+fn in_flight_of(config: &PlaneConfig, speed: f64) -> (Simulation, VehicleId) {
     let mut sim = Simulation::new(PlaneWorld::flat(asphalt()));
-    let mut spec = PlaneConfig::standard().vehicle(DVec3::new(0.0, 500.0, 0.0), DQuat::IDENTITY);
+    let mut spec = config.vehicle(DVec3::new(0.0, 500.0, 0.0), DQuat::IDENTITY);
     spec.velocity = DVec3::new(0.0, 0.0, -speed);
     let plane = sim.spawn(spec);
     (sim, plane)
@@ -598,6 +602,65 @@ fn the_propeller_and_the_drag_of_the_hull_act_only_in_air() {
     };
     assert!(slowed(AIR_DENSITY) > 0.1, "air slows the hull");
     assert_eq!(slowed(1025.0), 0.0, "water, for these models, does not");
+}
+
+/// The biplane is only a file: the same models with other numbers, and one more wing.
+#[test]
+fn the_biplane_takes_off_sooner_flies_level_and_rolls_faster() {
+    let file = include_str!("../../../assets/vehicles/biplane.toml");
+    let biplane = PlaneConfig::from_toml(file).expect("the shipped biplane is valid");
+    let standard = PlaneConfig::standard();
+
+    // Metres to leave the ground, with a light pull above 25 m/s.
+    let run = |config: &PlaneConfig| {
+        let mut sim = Simulation::new(PlaneWorld::flat(asphalt()));
+        let id = sim.spawn(config.vehicle(DVec3::ZERO, DQuat::IDENTITY));
+        drive(&mut sim, id, Controls::default(), 2.0);
+        assert!(pitch(&sim, id).abs() < 2.0 && airspeed(&sim, id) < 0.02);
+        for _ in 0..(40.0 / STEP) as usize {
+            let controls = Controls {
+                throttle: 1.0,
+                pitch: if airspeed(&sim, id) > 25.0 { 0.35 } else { 0.0 },
+                ..Controls::default()
+            };
+            sim.set_controls(id, controls);
+            sim.step();
+            if sim.telemetry(id).wheels.iter().all(|w| w.contact.is_none()) {
+                return -sim.state(id).position.z;
+            }
+        }
+        panic!("never left the ground");
+    };
+    let (short, long) = (run(&biplane), run(&standard));
+
+    // Roll reached in a second of full aileron, in rad/s.
+    let roll = |config: &PlaneConfig| {
+        let (mut sim, id) = in_flight_of(config, 45.0);
+        let controls = Controls {
+            throttle: 0.6,
+            roll: 1.0,
+            ..Controls::default()
+        };
+        drive(&mut sim, id, controls, 1.0);
+        rates(&sim, id).1
+    };
+    let (fast, slow) = (roll(&biplane), roll(&standard));
+    println!(
+        "off after {short:.0} m against {long:.0}, rolls at {fast:.1} rad/s against {slow:.1}"
+    );
+    assert!(short < 0.9 * long, "{short} against {long}");
+    assert!(fast > 1.5 * slow, "{fast} against {slow}");
+
+    let (mut sim, id) = in_flight_of(&biplane, 40.0);
+    let cruise = Controls {
+        throttle: 0.6,
+        ..Controls::default()
+    };
+    drive(&mut sim, id, cruise, 60.0);
+    let state = sim.state(id);
+    println!("hands off for a minute: {:.0} m", state.position.y);
+    assert!((state.position.y - 500.0).abs() < 100.0 && state.velocity.y.abs() < 3.0);
+    assert!(bank(&sim, id).abs() < 5.0);
 }
 
 #[test]

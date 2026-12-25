@@ -1,0 +1,261 @@
+# How the fishing boat of trawler.toml is drawn: a high bow, a wheelhouse forward and an open deck aft
+# with a mast and its boom. The plan of the bow and the place of the engine come from the physics. See
+# docs/assets.md.
+
+drawn_for = [1.25, 1.25, 3.5]
+
+[paints.bottom]
+colour = [0.42, 0.1, 0.07]
+roughness = 0.7
+
+[paints.hull]
+colour = [0.04, 0.27, 0.24]
+roughness = 0.4
+
+[paints.white]
+colour = [0.9, 0.9, 0.86]
+roughness = 0.45
+
+[paints.deck]
+colour = [0.5, 0.36, 0.22]
+roughness = 0.85
+
+[paints.glass]
+colour = [0.12, 0.18, 0.24]
+roughness = 0.1
+metallic = 0.6
+
+[paints.roof]
+colour = [0.85, 0.32, 0.06]
+roughness = 0.45
+
+[paints.dark]
+colour = [0.08, 0.08, 0.09]
+roughness = 0.5
+metallic = 0.2
+
+[paints.bronze]
+colour = [0.7, 0.5, 0.25]
+roughness = 0.35
+metallic = 0.8
+
+[paints.left_light]
+colour = [0.6, 0.0, 0.0]
+glow = [4.0, 0.0, 0.0]
+
+[paints.right_light]
+colour = [0.0, 0.5, 0.0]
+glow = [0.0, 3.0, 0.0]
+
+# The bottom, painted red to just above the water line.
+[[parts]]
+shape = "keel"
+paint = "bottom"
+floor = -0.5
+rise = 0.4
+
+# The hull up to the deck.
+[[parts]]
+shape = "slab"
+paint = "hull"
+across = "whole"
+from = -3.5
+to = 3.5
+low = -0.5
+high = -0.3
+
+# The planks of the deck.
+[[parts]]
+shape = "slab"
+paint = "deck"
+across = "inside"
+wall = 0.12
+from = -1.6
+to = 3.38
+low = -0.3
+high = -0.28
+
+# Bulwarks and stern, with a white rail.
+[[parts]]
+shape = "slab"
+paint = "hull"
+across = "sides"
+wall = 0.12
+from = -1.6
+to = 3.5
+low = -0.3
+high = 0.08
+
+[[parts]]
+shape = "slab"
+paint = "white"
+across = "sides"
+wall = 0.12
+from = -1.6
+to = 3.5
+low = 0.08
+high = 0.14
+
+[[parts]]
+shape = "slab"
+paint = "hull"
+across = "inside"
+wall = 0.12
+from = 3.38
+to = 3.5
+low = -0.3
+high = 0.08
+
+[[parts]]
+shape = "slab"
+paint = "white"
+across = "inside"
+wall = 0.12
+from = 3.38
+to = 3.5
+low = 0.08
+high = 0.14
+
+# The high bow and its deck.
+[[parts]]
+shape = "slab"
+paint = "hull"
+across = "sides"
+wall = 0.12
+from = -3.5
+to = -1.6
+low = -0.3
+high = 0.42
+
+[[parts]]
+shape = "slab"
+paint = "white"
+across = "sides"
+wall = 0.12
+from = -3.5
+to = -1.6
+low = 0.42
+high = 0.48
+
+[[parts]]
+shape = "slab"
+paint = "deck"
+across = "inside"
+wall = 0.12
+from = -3.5
+to = -1.6
+low = -0.3
+high = 0.34
+
+# The wheelhouse, whose roof ends at the top of the hull box.
+[[parts]]
+shape = "box"
+paint = "white"
+size = [1.7, 0.92, 2.0]
+at = [0.0, 0.16, -0.6]
+
+[[parts]]
+shape = "frustum"
+paint = "glass"
+bottom = [1.7, 2.0]
+top = [1.6, 1.8]
+height = 0.46
+shift = 0.06
+at = [0.0, 0.85, -0.6]
+
+[[parts]]
+shape = "frustum"
+paint = "roof"
+bottom = [1.6, 1.8]
+top = [1.45, 1.6]
+height = 0.17
+shift = 0.02
+at = [0.0, 1.165, -0.54]
+
+# Its door.
+[[parts]]
+shape = "box"
+paint = "dark"
+size = [0.6, 0.86, 0.03]
+at = [0.35, 0.15, 0.41]
+
+# Lights on its sides: red on the left, green on the right.
+[[parts]]
+shape = "box"
+paint = "left_light"
+size = [0.06, 0.1, 0.16]
+at = [-0.88, 0.5, -1.2]
+
+[[parts]]
+shape = "box"
+paint = "right_light"
+size = [0.06, 0.1, 0.16]
+at = [0.88, 0.5, -1.2]
+
+# The mast and the boom over the hold.
+[[parts]]
+shape = "box"
+paint = "white"
+size = [0.12, 1.5, 0.12]
+at = [0.0, 0.45, 0.85]
+
+[[parts]]
+shape = "box"
+paint = "white"
+size = [0.09, 0.09, 2.1]
+at = [0.0, 0.95, 1.95]
+
+# The hatch of the hold, and two crates.
+[[parts]]
+shape = "box"
+paint = "white"
+size = [1.1, 0.18, 1.0]
+at = [0.0, -0.2, 1.8]
+
+[[parts]]
+shape = "box"
+paint = "roof"
+size = [0.5, 0.26, 0.36]
+at = [0.7, -0.16, 2.85]
+mirrored = true
+
+# The leg behind the stern with its gear case: it turns with the helm about its origin, which is over
+# the propeller at the height of the centre of the hull.
+[[parts]]
+shape = "box"
+paint = "dark"
+mount = "engine"
+size = [0.12, 0.85, 0.26]
+at = [0.0, -0.7, 0.0]
+
+[[parts]]
+shape = "box"
+paint = "dark"
+mount = "engine"
+size = [0.18, 0.18, 0.5]
+at = [0.0, -1.05, 0.0]
+
+[[parts]]
+shape = "blades"
+paint = "bronze"
+mount = "propeller"
+count = 4
+radius = 0.28
+hub = 0.04
+chord = 0.16
+pitch = 30.0
+thickness = 0.1
+camber = 0.03
+at = [0.0, 0.0, 0.3]
+
+[camera]
+behind = 13.0
+above = 4.8
+# Or the view would nod with every wave.
+follow_slope = false
+
+[sound]
+pitch = 0.6
+
+[wake]
+width = 0.9

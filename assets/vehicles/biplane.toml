@@ -1,0 +1,194 @@
+# A small biplane for aerobatics: lighter and shorter than the aeroplane of plane.toml, with two short
+# wings, so that it rolls and turns faster. SI units; angles in degrees. Coordinates: x right, y up,
+# z towards the tail.
+
+[body]
+mass = 700.0
+# Fuselage only; the surfaces below add their own shape for collisions.
+half_extents = [0.42, 0.5, 2.1]
+centre_of_mass = [0.0, 0.0, 0.0]
+# Pitch, yaw, roll.
+inertia = [950.0, 1300.0, 550.0]
+# With the struts and wires between the wings.
+drag_area = 0.6
+friction = 0.4
+
+# How the fuselage floats. See docs/water.md.
+[buoyancy]
+share = 0.35
+cells = [3, 2, 5]
+damping = 0.3
+
+# The bodywork, which is dented by what it hits. See docs/bodywork.md.
+[shell]
+nodes = [3, 2, 7]
+mass_share = 0.15
+stiffness = 110.0
+yield_strain = 0.03
+crush = 0.5
+
+[engine]
+power = 190000.0
+static_thrust = 3800.0
+efficiency = 0.8
+idle_rpm = 700.0
+max_rpm = 2400.0
+position = [0.0, 0.0, -2.2]
+# With the throttle closed the air turns the propeller, which brakes the aircraft as a flat plate
+# of this area would.
+idle_drag_area = 0.2
+
+[travel]
+aileron = 24.0
+elevator = 22.0
+rudder = 25.0
+
+# Nose wheel, steered by the rudder pedals, less the faster it goes.
+[steering]
+max_angle = 30.0
+rate = 120.0
+fade_speed = 14.0
+
+[wheel]
+radius = 0.22
+inertia = 0.15
+
+[tyre]
+grip = 1.0
+peak_slip_ratio = 0.12
+peak_slip_angle = 8.0
+shape_long = 1.5
+shape_lat = 1.35
+relaxation_long = 0.15
+relaxation_lat = 0.3
+load_sensitivity = 0.08
+reference_load = 3000.0
+rolling_resistance = 0.015
+
+# Nose wheel.
+[[gear]]
+position = [0.0, -0.45, -1.4]
+steered = true
+brake_torque = 0.0
+handbrake_torque = 0.0
+
+[gear.suspension]
+rest_length = 0.5
+travel = 0.25
+stiffness = 18000.0
+damping_bump = 1600.0
+damping_rebound = 2000.0
+bump_stop = 150000.0
+
+# Main wheels.
+[[gear]]
+position = [-1.05, -0.45, 0.35]
+steered = false
+brake_torque = 500.0
+handbrake_torque = 700.0
+
+[gear.suspension]
+rest_length = 0.5
+travel = 0.25
+stiffness = 32000.0
+damping_bump = 2800.0
+damping_rebound = 3600.0
+bump_stop = 150000.0
+
+[[gear]]
+position = [1.05, -0.45, 0.35]
+steered = false
+brake_torque = 500.0
+handbrake_torque = 700.0
+
+[gear.suspension]
+rest_length = 0.5
+travel = 0.25
+stiffness = 32000.0
+damping_bump = 2800.0
+damping_rebound = 3600.0
+bump_stop = 150000.0
+
+# Upper wing: two strips a side, a little ahead of the lower one. Each wing works in air that the
+# other has already turned, so both count as less slender than they are.
+[[surfaces]]
+position = [1.25, 1.05, -0.45]
+span = 1.5
+chord = 1.1
+dihedral = 0.0
+incidence = 1.5
+zero_lift = -2.0
+stall = 16.0
+drag = 0.012
+aspect = 4.5
+mirrored = true
+
+[[surfaces]]
+position = [2.75, 1.05, -0.45]
+span = 1.5
+chord = 1.1
+dihedral = 0.0
+incidence = 1.5
+zero_lift = -2.0
+stall = 16.0
+drag = 0.012
+aspect = 4.5
+mirrored = true
+control = "aileron"
+effectiveness = 0.6
+
+# Lower wing, from the sides of the fuselage.
+[[surfaces]]
+position = [1.1, -0.36, -0.05]
+span = 1.4
+chord = 1.1
+dihedral = 2.0
+incidence = 1.5
+zero_lift = -2.0
+stall = 16.0
+drag = 0.012
+aspect = 4.5
+mirrored = true
+
+[[surfaces]]
+position = [2.5, -0.311, -0.05]
+span = 1.4
+chord = 1.1
+dihedral = 2.0
+incidence = 1.5
+zero_lift = -2.0
+stall = 16.0
+drag = 0.012
+aspect = 4.5
+mirrored = true
+control = "aileron"
+effectiveness = 0.6
+
+# Tailplane with elevator.
+[[surfaces]]
+position = [0.75, 0.15, 3.5]
+span = 1.3
+chord = 0.85
+dihedral = 0.0
+incidence = 0.0
+zero_lift = 0.0
+stall = 15.0
+drag = 0.012
+aspect = 3.5
+mirrored = true
+control = "elevator"
+effectiveness = 0.65
+
+# Fin with rudder.
+[[surfaces]]
+position = [0.0, 0.8, 3.4]
+span = 1.2
+chord = 0.9
+dihedral = 90.0
+incidence = 0.0
+zero_lift = 0.0
+stall = 18.0
+drag = 0.012
+aspect = 1.6
+control = "rudder"
+effectiveness = 0.6

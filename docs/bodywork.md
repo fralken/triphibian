@@ -1,8 +1,8 @@
 # Bodywork that dents
 
 A vehicle that hits something is dented where it was hit, and stays dented. The harder the blow, the
-further it is crushed and the longer it takes to stop, as with the crumple zones of a real car. Car,
-van, plane and boat all have it.
+further it is crushed and the longer it takes to stop, as with the crumple zones of a real car. All
+the shipped vehicles have it.
 
 ## A core inside a shell
 

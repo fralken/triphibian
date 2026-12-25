@@ -293,10 +293,13 @@ mod tests {
 
     /// The parts on the hull, each with its corners.
     fn on_hull(vehicle: &VehicleConfig) -> Vec<(Part, Vec<Vec3>)> {
-        let look = VehicleLook::standard(vehicle);
+        on_hull_of(&VehicleLook::standard(vehicle), vehicle)
+    }
+
+    fn on_hull_of(look: &VehicleLook, vehicle: &VehicleConfig) -> Vec<(Part, Vec<Vec3>)> {
         let parts = look.parts.iter().filter(|p| p.mount == Mount::Hull);
         parts
-            .map(|part| (part.clone(), corners(part, &look, vehicle)))
+            .map(|part| (part.clone(), corners(part, look, vehicle)))
             .collect()
     }
 
@@ -327,6 +330,37 @@ mod tests {
             // Lights stand out by the thickness of a plate.
             let out = (low.abs().max(high.abs()) - half).max_element();
             assert!(out < 0.03, "{low} {high} outside {half}");
+        }
+    }
+
+    /// The same for the two that are not built in, whose roof is the wheelhouse or the load.
+    #[test]
+    fn the_van_and_the_trawler_fill_their_hull_boxes_too() {
+        let files = [
+            (
+                include_str!("../../../../assets/vehicles/van.toml"),
+                include_str!("../../../../assets/vehicles/van.look.toml"),
+            ),
+            (
+                include_str!("../../../../assets/vehicles/trawler.toml"),
+                include_str!("../../../../assets/vehicles/trawler.look.toml"),
+            ),
+        ];
+        for (physics, look) in files {
+            let vehicle = VehicleConfig::from_toml(physics).expect("a sound file");
+            let look = VehicleLook::from_toml(look, &vehicle).expect("a sound look");
+            let half = plan(&vehicle).half;
+            let parts = on_hull_of(&look, &vehicle);
+            let all: Vec<Vec3> = parts.iter().flat_map(|p| p.1.clone()).collect();
+            let (low, high) = box_of(&all);
+            assert!((high.y - half.y).abs() < 1e-3, "{high} against {half}");
+            let out = (low.abs().max(high.abs()) - half).max_element();
+            assert!(out < 0.03, "{low} {high} outside {half}");
+            if let VehicleConfig::Boat(boat) = &vehicle {
+                let deck = parts.iter().find(|(p, _)| p.paint == "deck");
+                let deck = box_of(&deck.expect("a deck").1).0.y;
+                assert!(deck > 0.1 - boat.ride_height() as f32, "deck at {deck}");
+            }
         }
     }
 

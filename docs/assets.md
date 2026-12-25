@@ -17,7 +17,7 @@ They are in [`assets/vehicles`](../assets/vehicles) and [`assets/worlds`](../ass
 
 | Vehicles | Worlds |
 |---|---|
-| `car`, `plane`, `boat`, `van` | generated: `endless`, `archipelago`, `desert`, `alps`; flat: `proving`, `slalom` |
+| `car`, `van`; `plane`, `biplane`; `boat`, `trawler` | generated: `endless`, `archipelago`, `desert`, `alps`; flat: `proving`, `slalom` |
 
 `--vehicle` and `--world` take a **name** or a **path**:
 
@@ -85,8 +85,18 @@ rigid. Each of its keys can be left out:
    metallic = 0.5
    ```
 
-The van is the same idea taken further: [van.look.toml](../assets/vehicles/van.look.toml) has parts of
-its own.
+### The shipped variants
+
+There are two vehicles of each kind, and the second of each is nothing but files: the same code reads both.
+
+| Files | Beside | What the numbers change |
+|---|---|---|
+| [van](../assets/vehicles/van.toml), [look](../assets/vehicles/van.look.toml) | `car` | taller, half as heavy again, softer |
+| [biplane](../assets/vehicles/biplane.toml), [look](../assets/vehicles/biplane.look.toml) | `plane` | a second wing is two more `[[surfaces]]`; lighter and shorter, it takes off sooner and rolls more than twice as fast |
+| [trawler](../assets/vehicles/trawler.toml), [look](../assets/vehicles/trawler.look.toml) | `boat` | more than five times as heavy, with a hull box up to the roof of the wheelhouse; it pushes through the water at 17 km/h where the motorboat planes at 60 |
+
+They are good files to start from. In a biplane each wing works in air that the other has already turned. The
+simulation does not work that out, so the file says it, with a lower `aspect` for both.
 
 ### The look
 
