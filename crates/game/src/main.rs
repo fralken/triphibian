@@ -101,13 +101,13 @@ struct Options {
     /// Bodywork that does not dent, whatever the vehicle description says.
     #[arg(long)]
     rigid: bool,
-    /// Let the car drive a short stunt by itself.
+    /// Let the vehicle do a short stunt by itself.
     #[arg(long)]
     demo: bool,
     /// Start with the force arrows shown.
     #[arg(long)]
     arrows: bool,
-    /// Start this many metres above the ground, flying.
+    /// Start this many metres above the ground or the sea: a plane flying, anything else falling.
     #[arg(long)]
     altitude: Option<f64>,
     /// Speed of the wind over a generated world, in m/s, instead of that in its file. Its
@@ -118,7 +118,7 @@ struct Options {
     /// in the file of the world. Hulls are tested up to 1.
     #[arg(long, value_parser = waves, allow_hyphen_values = true)]
     waves: Option<f64>,
-    /// Seconds a steering key takes to reach full lock. A gamepad stick is not affected.
+    /// Seconds a steering or stick key takes to reach its end. A gamepad stick is not affected.
     #[arg(long, default_value_t = 0.5)]
     steer_time: f64,
     /// Do not wait for the screen to refresh: frames come as fast as they can, for measuring.
@@ -244,6 +244,19 @@ fn play() -> Result<AppExit, Box<dyn std::error::Error>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use clap::CommandFactory;
+
+    #[test]
+    fn the_readme_lists_every_option() {
+        let readme = include_str!("../../../README.md");
+        for option in Options::command().get_arguments() {
+            let name = option.get_long().expect("only named options");
+            assert!(
+                readme.contains(&format!("| `--{name}")),
+                "--{name} is missing"
+            );
+        }
+    }
 
     #[test]
     fn the_height_of_the_waves_is_checked() {

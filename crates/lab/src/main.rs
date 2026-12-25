@@ -41,3 +41,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::{CommandFactory, ValueEnum};
+
+    #[test]
+    fn the_readme_lists_every_option_and_scenario() {
+        let readme = include_str!("../../../README.md");
+        let lab = readme.split("### The lab").nth(1).expect("a section");
+        let lab = lab.split("### The map").next().expect("its end");
+        for option in Args::command().get_arguments() {
+            if let Some(name) = option.get_long() {
+                assert!(lab.contains(&format!("| `--{name}")), "--{name} is missing");
+            }
+        }
+        for scenario in Scenario::value_variants() {
+            let value = scenario.to_possible_value().expect("none is hidden");
+            let name = value.get_name();
+            assert!(lab.contains(&format!("| `{name}` |")), "{name} is missing");
+        }
+    }
+}

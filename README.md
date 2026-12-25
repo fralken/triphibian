@@ -25,26 +25,129 @@ What was planned at the start is done; the [work plan](docs/plan.md) lists what 
 A recent stable Rust toolchain is needed (edition 2024). The first build takes several minutes and
 several gigabytes of disk space. On Linux the ALSA and udev development files are needed too.
 
+There are three programs, all started from the root of the repository:
+
+| Program | What it does | Start it with |
+|---|---|---|
+| [the game](#the-game) | drive, fly and sail | `cargo run --release -p triphibian-game -- [options]` |
+| [the lab](#the-lab) | runs a scenario without graphics and writes its numbers | `cargo run --release -p triphibian-lab -- <scenario> [options]` |
+| [the map](#the-map) | draws a generated world from above | `cargo run --release -p triphibian-environment --example map -- [arguments]` |
+
+What comes before the lone `--` is for cargo, what comes after is for the program. `--release` takes
+longer to build and runs faster; without it everything works the same. `--help` after the `--` lists
+the options of the game and of the lab.
+
+### The game
+
+Without options: the car, on the home airstrip of the generated world of seed 42.
+
+**What to drive, and where**
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--vehicle <name or path>` | `car` | `car`, `van`, `plane`, `boat`, or a [file of your own](docs/assets.md#vehicles) |
+| `--world <name or path>` | `endless` | generated: `endless`, `archipelago`, `desert`, `alps`; flat, with obstacles: `proving`, `slalom`; or a [file of your own](docs/assets.md#worlds) |
+| `--seed <number>` | 42 | which generated world: the same number always gives the same one |
+| `--assets <folder>` | `assets` | where the names of vehicles and worlds are looked up |
+| `--rigid` | off | bodywork that [does not dent](docs/bodywork.md) |
+
+**How to start**
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--at <x,z>` or `<x,z,heading>` | the usual start | place in metres, x to the east and z to the south; heading in degrees to the left of north, so `90` is west and `-90` east. A boat starts in the nearest open water |
+| `--altitude <metres>` | on the ground | start this high above the ground or the sea. A plane starts flying at 45 m/s; anything else falls |
+
+**Weather and time**
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--time <hours>` | from the file of the world | time of day: `6` is dawn, `18` sunset, `21.5` half past nine in the evening |
+| `--wind <m/s>` | from the file of the world, 0 in `endless` | speed of the wind; its direction follows from the seed. Generated worlds only |
+| `--waves <metres>` | from the file of the world, 0.3 in `endless` | height of the waves, from 0 to 2. Hulls are tested up to 1. Generated worlds only |
+
+**Controls and screen**
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--steer-time <seconds>` | 0.5 | how long a steering or stick key takes to reach its end: 0.8 is gentler, 0.2 quicker. Gamepad sticks are not affected |
+| `--arrows` | off | start with the force arrows shown, as `F` does |
+| `--msaa <1, 2 or 4>` | 2 | samples per pixel to smooth the edges; `1` is the fastest |
+| `--no-vsync` | off | draw as many frames as possible, to measure |
+
+**Demonstration and pictures**
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--demo` | off | the vehicle drives, flies or sails a short stunt by itself; the driving keys do nothing |
+| `--screenshot <file>` | none | save one frame to this image, such as `car.png`, and quit |
+| `--after <seconds>` | 2 | how long to play before `--screenshot`; at least 120 frames are drawn first |
+
+Some to try:
+
 ```sh
-cargo run -p triphibian-game                                           # drive
-cargo run --release -p triphibian-game -- --vehicle plane              # fly, from the runway
-cargo run --release -p triphibian-game -- --vehicle plane --altitude 300 --wind 8   # in the air
-cargo run --release -p triphibian-game -- --vehicle boat               # on the sea
-cargo run --release -p triphibian-game -- --vehicle boat --waves 1     # higher waves (0 to 2 m)
-cargo run --release -p triphibian-game -- --seed 7                     # another world, optimised
-cargo run --release -p triphibian-game -- --world alps --vehicle plane # also archipelago, desert
-cargo run -p triphibian-game -- --world proving                        # ramp and obstacles; also slalom
-cargo run -p triphibian-game -- --at 5000,-2000,90 --time 18           # elsewhere, at sunset
-cargo run --release -p triphibian-game -- --rigid                      # bodywork that does not dent
-cargo run -p triphibian-game -- --msaa 1                               # for slower graphics cards
-cargo run --release -p triphibian-game -- --no-vsync                  # as many frames as it can, to measure
-cargo run -p triphibian-game -- --demo --arrows                        # a short stunt, with forces
-cargo run --release -p triphibian-game -- --vehicle van                # any file in assets/vehicles
-cargo run -p triphibian-game -- --vehicle my/truck.toml                # or anywhere else
-cargo run -p triphibian-game -- --demo --screenshot car.png --after 4  # capture one frame and exit
-cargo run -p triphibian-lab -- car-brake --seconds 6 --out brake.csv   # without graphics
-cargo run -p triphibian-lab -- plane-takeoff --out takeoff.csv         # the same for the plane
-cargo run -p triphibian-environment --example map -- 42 map.ppm 20     # 20 km of a world, from above
+cargo run --release -p triphibian-game -- --vehicle plane --altitude 300 --wind 8         # flying in the wind
+cargo run --release -p triphibian-game -- --vehicle boat --world archipelago --waves 1    # rough sea among islands
+cargo run --release -p triphibian-game -- --world alps --seed 7 --time 18                 # mountains at sunset
+cargo run --release -p triphibian-game -- --world slalom --arrows                         # poles, with forces
+cargo run --release -p triphibian-game -- --vehicle my/truck.toml --at 5000,-2000,90      # your own, elsewhere
+cargo run --release -p triphibian-game -- --demo --screenshot car.png --after 4           # a picture
+```
+
+### The lab
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `<scenario>` | needed | one of those below |
+| `--seconds <seconds>` | 4 | simulated time, up to 3600 |
+| `--out <file>` | the terminal | where to write the CSV: one row for each step of 1/240 s |
+| `--vehicle <path>` | the shipped one | vehicle file for the scenarios of a car, a plane or a boat. A path, not a name, and of the same kind |
+| `--engine <rapier or mini>` | `rapier` | `rapier` is the physics of the game, `mini` our [own small core](docs/physics.md#a-physics-engine-in-small-miniphysics), for the first three scenarios only |
+
+| Scenario | What happens |
+|---|---|
+| `free-fall` | a box thrown sideways from 100 m |
+| `slope` | a box on a 35 degree slope, too steep to hold it |
+| `tumble` | a box spinning without gravity, which keeps flipping |
+| `ramp` | a box sliding at 25 m/s up a ramp and off its end |
+| `car-accelerate` | full throttle from rest |
+| `car-brake` | hard braking from 30 m/s |
+| `car-turn` | a steady turn at 15 m/s |
+| `car-skid` | the handbrake pulled in a turn at 22 m/s |
+| `car-jump` | a jump from a ramp at 18 m/s |
+| `crash-wall` | a car that dents, into a wall at 15 m/s |
+| `crash-pole` | the same into a pole at 20 m/s |
+| `roof-slide` | the same sliding on its roof from 20 m/s |
+| `plane-takeoff` | a take-off at full throttle |
+| `plane-glide` | a glide from 300 m with the engine off |
+| `float-calm` | a box dropped into a flat sea |
+| `float-waves` | a box on waves of half a metre |
+| `boat-run` | full throttle from rest |
+| `boat-turn` | the helm hard over at full speed |
+| `boat-waves` | full throttle with waves of half a metre from the side |
+
+```sh
+cargo run --release -p triphibian-lab -- car-brake --seconds 6 --out brake.csv
+cargo run --release -p triphibian-lab -- car-turn --seconds 10 --vehicle assets/vehicles/van.toml --out van.csv
+cargo run --release -p triphibian-lab -- tumble --engine mini --out tumble.csv
+```
+
+### The map
+
+It takes up to four arguments, in this order; to give one, give those before it too.
+
+| Argument | Default | Meaning |
+|---|---|---|
+| 1. seed | 42 | as `--seed` of the game |
+| 2. image | `map.ppm` | file to write, a PPM image of 1000 by 1000 pixels |
+| 3. side | 20 | length of the side, in km |
+| 4. world | the `endless` world | path of the file of a generated world |
+
+North is up. The start is the red mark in the middle and airstrips are black. The coordinates of the start
+are printed, so that a place on the map can be given to `--at`.
+
+```sh
+cargo run --release -p triphibian-environment --example map -- 7 alps.ppm 40 assets/worlds/alps.toml
 ```
 
 ## Driving
