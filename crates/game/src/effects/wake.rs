@@ -1,4 +1,5 @@
-//! The wake behind a hull: two bright lines that open in a V and churned water between them.
+//! The wake behind a hull: two bright lines that open in a V and churned water between them. A
+//! vehicle on two floats leaves two.
 //!
 //! A hull under way drops a point behind itself every half metre. Each point ages, spreads and
 //! fades, and the strip through them is built again every frame, with its height read from the
@@ -14,7 +15,7 @@ use bevy::{
     mesh::{Indices, PrimitiveTopology},
     prelude::*,
 };
-use triphibian_sim::{DVec3, SEA_LEVEL};
+use triphibian_sim::{DVec3, HullShape, SEA_LEVEL};
 
 use crate::files::vehicle_look::VehicleLook;
 use crate::physics::Physics;
@@ -160,14 +161,12 @@ impl Wake {
     }
 }
 
-#[derive(Resource)]
+/// The wake of one hull of the vehicle, on the entity that draws it.
+#[derive(Component)]
 struct HullWake {
     wake: Wake,
-    mesh: Handle<Mesh>,
+    hull: HullShape,
 }
-
-#[derive(Component)]
-struct WakeMesh;
 
 pub struct WakePlugin;
 
@@ -195,6 +194,7 @@ fn foam() -> Image {
 fn build(
     mut commands: Commands,
     scene: Res<Scene>,
+    physics: Res<Physics>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -202,36 +202,37 @@ fn build(
     if matches!(*scene, Scene::Flat(_)) {
         return;
     }
-    let mesh = meshes.add(Mesh::new(
-        PrimitiveTopology::TriangleList,
-        RenderAssetUsages::default(),
-    ));
-    commands.spawn((
-        WakeMesh,
-        Mesh3d(mesh.clone()),
-        // Lit, so that it is dark at night.
-        MeshMaterial3d(materials.add(StandardMaterial {
-            base_color_texture: Some(images.add(foam())),
-            perceptual_roughness: 1.0,
-            reflectance: 0.1,
-            alpha_mode: AlphaMode::Blend,
-            cull_mode: None,
-            ..default()
-        })),
-        Visibility::Hidden,
-        // The strip moves away from where the mesh was first measured.
-        NoFrustumCulling,
-        NotShadowCaster,
-    ));
-    commands.insert_resource(HullWake {
-        wake: Wake::default(),
-        mesh,
+    // Lit, so that it is dark at night.
+    let material = materials.add(StandardMaterial {
+        base_color_texture: Some(images.add(foam())),
+        perceptual_roughness: 1.0,
+        reflectance: 0.1,
+        alpha_mode: AlphaMode::Blend,
+        cull_mode: None,
+        ..default()
     });
+    for hull in physics.config.hulls() {
+        commands.spawn((
+            HullWake {
+                wake: Wake::default(),
+                hull,
+            },
+            Mesh3d(meshes.add(Mesh::new(
+                PrimitiveTopology::TriangleList,
+                RenderAssetUsages::default(),
+            ))),
+            MeshMaterial3d(material.clone()),
+            Visibility::Hidden,
+            // The strip moves away from where the mesh was first measured.
+            NoFrustumCulling,
+            NotShadowCaster,
+        ));
+    }
 }
 
 /// What the hull throws behind itself now, if it is in the water and under way.
 /// `share` is the width of the wake as a share of that of the hull.
-fn stern(physics: &Physics, share: f64) -> Option<Stern> {
+fn stern(physics: &Physics, hull: &HullShape, share: f64) -> Option<Stern> {
     if physics.telemetry().water.is_empty() {
         return None;
     }
@@ -242,17 +243,17 @@ fn stern(physics: &Physics, share: f64) -> Option<Stern> {
         return None;
     }
     // The end of the hull that is last: the bow when going astern.
-    let half = physics.config.half_extents();
+    let half = hull.half_extents;
     let end = if physics.forward_speed() < 0.0 {
-        -half[2]
+        -half.z
     } else {
-        half[2]
+        half.z
     };
     Some(Stern {
-        at: state.position + state.rotation * DVec3::new(0.0, 0.0, end),
+        at: state.position + state.rotation * (hull.centre + DVec3::Z * end),
         across: going.cross(DVec3::Y) / speed,
         speed,
-        half: share * half[0],
+        half: share * half.x,
     })
 }
 
@@ -261,30 +262,36 @@ fn lay(
     (physics, look): (Res<Physics>, Res<VehicleLook>),
     origin: Res<Origin>,
     fixed: Res<Time<Fixed>>,
-    wake: Option<ResMut<HullWake>>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut entity: Query<(&mut Transform, &mut Visibility), With<WakeMesh>>,
+    mut wakes: Query<(&mut HullWake, &Mesh3d, &mut Transform, &mut Visibility)>,
 ) {
-    let (Scene::Endless(world), Some(mut wake)) = (&*scene, wake) else {
+    let Scene::Endless(world) = &*scene else {
         return;
     };
     let now = physics.drawn_time(fixed.overstep_fraction());
-    wake.wake.advance(now, stern(&physics, look.wake.width));
     let waves = world.waves();
-    let strip = wake
-        .wake
-        .strip(now, |x, z| SEA_LEVEL + waves.height(x, z, now));
-    let Ok((mut transform, mut visibility)) = entity.single_mut() else {
-        return;
-    };
-    if strip.indices.is_empty() {
-        *visibility = Visibility::Hidden;
-        return;
+    for (mut wake, mesh, mut transform, mut visibility) in &mut wakes {
+        let stern = stern(&physics, &wake.hull, look.wake.width);
+        wake.wake.advance(now, stern);
+        let strip = wake
+            .wake
+            .strip(now, |x, z| SEA_LEVEL + waves.height(x, z, now));
+        if strip.indices.is_empty() {
+            *visibility = Visibility::Hidden;
+            continue;
+        }
+        *visibility = Visibility::Inherited;
+        // The mesh sits at its newest point, which is also what its order of drawing is judged by.
+        let middle = strip.positions[strip.positions.len() - ACROSS + ACROSS / 2];
+        transform.translation = origin.drawn(middle);
+        if let Some(mut mesh) = meshes.get_mut(&mesh.0) {
+            write(&mut mesh, strip, middle);
+        }
     }
-    *visibility = Visibility::Inherited;
-    // The mesh sits at its newest point, which is also what its order of drawing is judged by.
-    let middle = strip.positions[strip.positions.len() - ACROSS + ACROSS / 2];
-    transform.translation = origin.drawn(middle);
+}
+
+/// Puts the strip in the mesh, in coordinates from `middle`.
+fn write(mesh: &mut Mesh, strip: Strip, middle: DVec3) {
     let positions: Vec<[f32; 3]> = strip
         .positions
         .iter()
@@ -295,17 +302,14 @@ fn lay(
         .iter()
         .map(|&a| [0.9, 0.93, 0.95, a])
         .collect();
-    let handle = wake.mesh.clone();
-    if let Some(mut mesh) = meshes.get_mut(&handle) {
-        mesh.insert_attribute(
-            Mesh::ATTRIBUTE_NORMAL,
-            vec![[0.0, 1.0, 0.0]; positions.len()],
-        );
-        mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, positions);
-        mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, strip.uvs);
-        mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colours);
-        mesh.insert_indices(Indices::U32(strip.indices));
-    }
+    mesh.insert_attribute(
+        Mesh::ATTRIBUTE_NORMAL,
+        vec![[0.0, 1.0, 0.0]; positions.len()],
+    );
+    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, positions);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, strip.uvs);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colours);
+    mesh.insert_indices(Indices::U32(strip.indices));
 }
 
 #[cfg(test)]
@@ -329,6 +333,34 @@ mod tests {
             wake.advance(t, Some(stern_at(0.0, -10.0 * t)));
         }
         f64::from(frames) / 60.0
+    }
+
+    #[test]
+    fn two_floats_leave_two_wakes_as_far_apart_as_they_are() {
+        let text = include_str!("../../../../assets/vehicles/seaplane.toml");
+        let seaplane = triphibian_sim::VehicleConfig::from_toml(text).expect("sound");
+        let world = std::sync::Arc::new(triphibian_sim::EndlessWorld::new(42));
+        let mut physics = Physics::new(seaplane, &Scene::Endless(world), None, None);
+        let hulls = physics.config.hulls();
+        assert!(
+            hulls
+                .iter()
+                .all(|hull| stern(&physics, hull, 0.6).is_none())
+        );
+        let ahead = physics.state().rotation * DVec3::NEG_Z;
+        physics.sim.set_velocity(physics.id, ahead * 8.0);
+        physics.sim.step();
+        let sterns: Vec<Stern> = hulls
+            .iter()
+            .map(|hull| stern(&physics, hull, 0.6).expect("under way in the water"))
+            .collect();
+        let apart = (sterns[0].at - sterns[1].at).dot(sterns[0].across).abs();
+        assert_eq!(sterns.len(), 2);
+        assert!((apart - 2.2).abs() < 0.05, "{apart}");
+        assert!(
+            sterns.iter().all(|s| s.half < 0.35),
+            "narrower than a float"
+        );
     }
 
     #[test]

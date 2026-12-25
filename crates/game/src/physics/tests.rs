@@ -530,10 +530,66 @@ fn t_takes_a_boat_that_is_aground_out_to_open_water() {
     drive(&mut physics, 0.0, 1.0, |_| {});
     assert!(physics.telemetry().water.is_empty());
 
-    assert!(!physics.set_upright(), "it was not taken to dry land");
+    assert!(physics.set_upright(), "it was not taken elsewhere");
     drive(&mut physics, 0.0, 3.0, |_| {});
     let at = physics.state().position;
     assert!(world.height(at.x, at.z) < SEA_LEVEL - 3.0, "{at}");
     assert!(at.y.abs() < 1.0 && upright(&physics) > 0.95, "{at}");
     assert!(!physics.telemetry().water.is_empty());
+}
+
+fn seaplane() -> VehicleConfig {
+    let text = include_str!("../../../../assets/vehicles/seaplane.toml");
+    VehicleConfig::from_toml(text).expect("a sound file")
+}
+
+#[test]
+fn a_seaplane_starts_afloat_and_t_brings_it_back_from_a_beach() {
+    let world = Arc::new(EndlessWorld::new(42));
+    let mut physics = Physics::new(seaplane(), &Scene::Endless(world.clone()), None, None);
+    let afloat = |physics: &mut Physics| {
+        drive(physics, 0.0, 5.0, |_| {});
+        let at = physics.state().position;
+        assert!(world.height(at.x, at.z) < SEA_LEVEL - 3.0, "{at}");
+        assert!(upright(physics) > 0.95, "{at}");
+        assert!(!physics.telemetry().water.is_empty());
+        assert!(!physics.flight().airborne);
+        at
+    };
+    let at = afloat(&mut physics);
+    // Afloat, it stays where it is.
+    assert!(!physics.set_upright());
+    let after = physics.state().position;
+    assert!((after - at).with_y(0.0).length() < 0.1, "{after}");
+
+    // The first dry place on the way to the runway.
+    let ashore = world.start();
+    let beach = (0..=1000)
+        .map(|k| at.lerp(DVec3::new(ashore.x, 0.0, ashore.z), f64::from(k) / 1000.0))
+        .find(|p| world.height(p.x, p.z) > SEA_LEVEL + 1.0)
+        .expect("a shore");
+    physics.place(beach.x, beach.z, 0.0);
+    drive(&mut physics, 0.0, 2.0, |_| {});
+    assert!(physics.telemetry().water.is_empty());
+    assert!(!physics.flight().airborne, "it stands on the beach");
+    assert!(physics.set_upright(), "it was not taken elsewhere");
+    afloat(&mut physics);
+}
+
+#[test]
+fn a_seaplane_is_in_the_air_only_once_it_has_left_the_water() {
+    let world = Arc::new(EndlessWorld::new(42));
+    let scene = Scene::Endless(world);
+    let physics = Physics::new(seaplane(), &scene, None, None);
+    assert!(!physics.flight().airborne, "nothing says so yet");
+    let mut physics = Physics::new(seaplane(), &scene, None, Some(200.0));
+    drive(&mut physics, 0.8, 1.0, |_| {});
+    let flight = physics.flight();
+    assert!(flight.airborne && flight.above_ground > 150.0);
+    // The rudders in the water hold nothing up: the wing alone carries it.
+    assert!(
+        (0.3..2.5).contains(&flight.load_factor),
+        "{}",
+        flight.load_factor
+    );
 }

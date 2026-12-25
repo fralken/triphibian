@@ -10,6 +10,8 @@ use crate::scene::{Origin, Scene};
 
 /// A vehicle this far below the ground has fallen through it.
 const SUNK: f64 = 2.0;
+/// A vehicle without wheels is flying when all of it is higher than this over the ground, in metres.
+const CLEAR: f64 = 0.3;
 /// Speed of an aircraft that starts in the air, in m/s.
 const LAUNCH: f64 = 45.0;
 /// Margin below the stall angle at which the warning sounds, in radians.
@@ -133,8 +135,8 @@ impl Physics {
                 yaw: yaw.unwrap_or(start.yaw),
             };
         }
-        // A boat starts afloat, as near as can be to where it was asked for.
-        if matches!(config, VehicleConfig::Boat(_)) {
+        // What lives on the water starts there, as near as can be to where it was asked for.
+        if config.afloat() {
             match open_water(sim.environment(), start.x, start.z) {
                 Some(found) => {
                     let asked = at.and_then(|(_, _, yaw)| yaw);
@@ -227,12 +229,15 @@ impl Physics {
         let local = state.rotation.inverse() * relative;
         let airspeed = relative.length();
         let telemetry = self.telemetry();
-        let airborne = in_the_air(telemetry);
+        let airborne = self.in_the_air();
         // Slower than this, the angle of the flow means nothing.
         let flying = airspeed > 10.0;
         let (mut stalled, mut lift) = (false, 0.0);
         for (strip, foil) in self.strips.iter().zip(&telemetry.foils) {
-            lift += foil.lift;
+            // What stands upright, as a fin or a rudder in the water, holds nothing up.
+            if strip.normal.y.abs() > 0.5 {
+                lift += foil.lift;
+            }
             // Only the wing counts: the strips ahead of the middle.
             if flying && airborne && strip.position.z < 1.0 {
                 stalled |= foil.stalled;
@@ -257,7 +262,7 @@ impl Physics {
     /// below it when the aircraft is not flying.
     fn wing_margin_now(&self) -> f64 {
         let telemetry = self.telemetry();
-        let flying = self.state().velocity.length() > 10.0 && in_the_air(telemetry);
+        let flying = self.state().velocity.length() > 10.0 && self.in_the_air();
         if !flying {
             return -FAR;
         }
@@ -296,16 +301,15 @@ impl Physics {
         self.launch();
     }
 
-    /// Puts the vehicle upright where it is, heading the same way, dents and all. Over water, a car or a plane
-    /// is taken to the nearest dry land instead; a boat that is not in open water, aground
-    /// included, is taken to the nearest that is. Returns whether the vehicle was taken to dry
-    /// land.
+    /// Puts the vehicle upright where it is, heading the same way, dents and all. Over water, what
+    /// has wheels is taken to the nearest dry land instead; what lives on the water and is not in
+    /// open water, aground included, is taken to the nearest that is. Returns whether the vehicle
+    /// was taken elsewhere.
     pub fn set_upright(&mut self) -> bool {
         let state = self.state();
         let (x, z) = (state.position.x, state.position.z);
         let environment = self.sim.environment();
-        let boat = matches!(self.config, VehicleConfig::Boat(_));
-        let elsewhere = if boat {
+        let elsewhere = if self.config.afloat() {
             open_water(environment, x, z)
         } else {
             environment
@@ -317,7 +321,37 @@ impl Physics {
             Some(found) => self.place(found.x, found.z, found.yaw),
             None => self.place(x, z, heading(state.rotation)),
         }
-        elsewhere.is_some() && !boat
+        elsewhere.is_some()
+    }
+
+    /// Whether the vehicle is flying: off the ground and out of the water. Before the first step,
+    /// or when the telemetry has just been cleared, nothing says it is.
+    fn in_the_air(&self) -> bool {
+        let telemetry = self.telemetry();
+        if !telemetry.water.is_empty() {
+            return false;
+        }
+        if self.config.has_wheels() {
+            let wheels = &telemetry.wheels;
+            return !wheels.is_empty() && wheels.iter().all(|w| w.contact.is_none());
+        }
+        // With no wheel to ask, by how high the lowest corner of its hulls is.
+        !telemetry.engines.is_empty() && self.clearance() > CLEAR
+    }
+
+    /// Height over the ground, or the bed of the sea, of the lowest corner of the hulls.
+    fn clearance(&self) -> f64 {
+        let state = self.state();
+        let environment = self.sim.environment();
+        let mut lowest = f64::MAX;
+        for hull in self.config.hulls() {
+            for (x, z) in [(-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)] {
+                let corner = hull.centre + hull.half_extents * DVec3::new(x, -1.0, z);
+                let at = state.position + state.rotation * corner;
+                lowest = lowest.min(at.y - environment.height(at.x, at.z));
+            }
+        }
+        lowest
     }
 
     pub fn state(&self) -> VehicleState {
@@ -421,14 +455,6 @@ impl Physics {
 fn heading(rotation: DQuat) -> f64 {
     let nose = rotation * DVec3::NEG_Z;
     (-nose.x).atan2(-nose.z)
-}
-
-/// Whether a vehicle that stands on wheels is flying: off the ground and out of the water. With no wheel to ask, as before
-/// the first step or when the telemetry has just been cleared, nothing says it has.
-fn in_the_air(telemetry: &Telemetry) -> bool {
-    !telemetry.wheels.is_empty()
-        && telemetry.wheels.iter().all(|w| w.contact.is_none())
-        && telemetry.water.is_empty()
 }
 
 fn pose(state: &VehicleState) -> Pose {

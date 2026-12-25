@@ -14,6 +14,8 @@ use triphibian_sim::VehicleConfig;
 /// The looks that are part of the program.
 pub const CAR: &str = include_str!("../../../../assets/vehicles/car.look.toml");
 pub const PLANE: &str = include_str!("../../../../assets/vehicles/plane.look.toml");
+/// For any aircraft on floats.
+pub const SEAPLANE: &str = include_str!("../../../../assets/vehicles/seaplane.look.toml");
 pub const BOAT: &str = include_str!("../../../../assets/vehicles/boat.look.toml");
 
 /// Why the look of a vehicle was refused.
@@ -176,7 +178,7 @@ pub struct WheelsLook {
     pub spokes: String,
 }
 
-/// The legs of a landing gear.
+/// The legs of a landing gear, and those that hold the floats.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StrutsLook {
@@ -185,8 +187,16 @@ pub struct StrutsLook {
     pub size: [f32; 2],
     /// Largest distance of the top of a leg from the middle of the fuselage.
     pub inset: f32,
-    /// Height of the top of a leg over the point where the wheel is mounted.
+    /// Height of the top of a leg over the point where the wheel is mounted, or over the bottom of
+    /// the hull box for the leg of a float.
     pub rise: f32,
+}
+
+/// The floats, whose place and shape are those of the physics.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FloatsLook {
+    pub paint: String,
 }
 
 /// Wings, tail and fins, whose place, size and camber are those of the physics.
@@ -261,6 +271,7 @@ struct File {
     #[serde(default)]
     parts: Vec<toml::Table>,
     wheels: Option<WheelsLook>,
+    floats: Option<FloatsLook>,
     struts: Option<StrutsLook>,
     surfaces: Option<SurfacesLook>,
     #[serde(default)]
@@ -279,6 +290,7 @@ pub struct VehicleLook {
     pub paints: BTreeMap<String, Paint>,
     pub parts: Vec<Part>,
     pub wheels: Option<WheelsLook>,
+    pub floats: Option<FloatsLook>,
     pub struts: Option<StrutsLook>,
     pub surfaces: Option<SurfacesLook>,
     pub camera: CameraLook,
@@ -307,6 +319,7 @@ impl VehicleLook {
             paints: file.paints,
             parts,
             wheels: file.wheels,
+            floats: file.floats,
             struts: file.struts,
             surfaces: file.surfaces,
             camera: file.camera,
@@ -317,14 +330,16 @@ impl VehicleLook {
         Ok(look)
     }
 
-    /// The look shipped for vehicles of this kind.
-    pub fn standard(vehicle: &VehicleConfig) -> Self {
+    /// The look shipped for vehicles of this kind. It does not fit all of them: there is none for
+    /// an aircraft with both wheels and floats.
+    pub fn standard(vehicle: &VehicleConfig) -> Result<Self, LookError> {
         let text = match vehicle {
             VehicleConfig::Car(_) => CAR,
+            VehicleConfig::Plane(plane) if plane.floats.is_some() => SEAPLANE,
             VehicleConfig::Plane(_) => PLANE,
             VehicleConfig::Boat(_) => BOAT,
         };
-        Self::from_toml(text, vehicle).expect("the shipped looks are valid")
+        Self::from_toml(text, vehicle)
     }
 
     /// Width of the tyres, in metres: 0 without wheels.
@@ -368,13 +383,11 @@ impl VehicleLook {
         for (index, part) in self.parts.iter().enumerate() {
             self.has(&part.paint).map_err(|e| in_part(index, &e))?;
         }
-        match (&self.wheels, vehicle) {
-            (None, VehicleConfig::Car(_) | VehicleConfig::Plane(_)) => {
-                return refuse("a vehicle with wheels needs a [wheels] table");
-            }
-            (Some(_), VehicleConfig::Boat(_)) => return refuse("wheels: a boat has none"),
-            (None, VehicleConfig::Boat(_)) => {}
-            (Some(wheels), _) => {
+        match (&self.wheels, vehicle.has_wheels()) {
+            (None, true) => return refuse("a vehicle with wheels needs a [wheels] table"),
+            (Some(_), false) => return refuse("wheels: the vehicle has none"),
+            (None, false) => {}
+            (Some(wheels), true) => {
                 if !positive(&[wheels.width]) {
                     return refuse("wheels: width must be positive");
                 }
@@ -382,6 +395,13 @@ impl VehicleLook {
                     self.has(paint).map_err(|e| within("wheels", &e))?;
                 }
             }
+        }
+        let has_floats = matches!(vehicle, VehicleConfig::Plane(plane) if plane.floats.is_some());
+        match (&self.floats, has_floats) {
+            (None, true) => return refuse("a vehicle with floats needs a [floats] table"),
+            (Some(_), false) => return refuse("floats: the vehicle has none"),
+            (None, false) => {}
+            (Some(floats), true) => self.has(&floats.paint).map_err(|e| within("floats", &e))?,
         }
         if let Some(struts) = &self.struts {
             if !matches!(vehicle, VehicleConfig::Plane(_)) {
@@ -584,10 +604,45 @@ mod tests {
         VehicleConfig::Boat(BoatConfig::standard())
     }
 
+    fn seaplane() -> VehicleConfig {
+        let text = include_str!("../../../../assets/vehicles/seaplane.toml");
+        VehicleConfig::from_toml(text).expect("a sound file")
+    }
+
+    #[test]
+    fn wheels_and_floats_are_drawn_when_the_vehicle_has_them_and_only_then() {
+        let said = |text: &str, vehicle: &VehicleConfig| {
+            let look = VehicleLook::from_toml(text, vehicle);
+            look.expect_err("it does not fit").to_string()
+        };
+        let plane = PlaneConfig::standard();
+        assert!(said(PLANE, &seaplane()).contains("wheels: the vehicle has none"));
+        assert!(said(SEAPLANE, &VehicleConfig::Plane(plane.clone())).contains("[wheels]"));
+        let bare = SEAPLANE.replace("[floats]\npaint = \"white\"", "");
+        assert!(said(&bare, &seaplane()).contains("[floats]"));
+        let wrong = SEAPLANE.replace("[floats]\npaint = \"white\"", "[floats]\npaint = \"wite\"");
+        let error = said(&wrong, &seaplane());
+        assert!(
+            error.contains("floats") && error.contains("wite"),
+            "{error}"
+        );
+        // On wheels and floats there is no shipped look, which is said and not a panic.
+        let VehicleConfig::Plane(floating) = seaplane() else {
+            unreachable!("it has wings");
+        };
+        let both = PlaneConfig {
+            floats: floating.floats,
+            ..plane
+        };
+        assert!(VehicleLook::standard(&VehicleConfig::Plane(both)).is_err());
+    }
+
     #[test]
     fn the_shipped_looks_are_valid_and_drawn_for_the_shipped_hulls() {
-        for vehicle in [car(), VehicleConfig::Plane(PlaneConfig::standard()), boat()] {
-            assert_eq!(VehicleLook::standard(&vehicle).scale, Vec3::ONE);
+        let plane = VehicleConfig::Plane(PlaneConfig::standard());
+        for vehicle in [car(), plane, boat(), seaplane()] {
+            let look = VehicleLook::standard(&vehicle).expect("a sound look");
+            assert_eq!(look.scale, Vec3::ONE);
         }
     }
 

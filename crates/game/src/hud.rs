@@ -59,6 +59,23 @@ triggers throttle, A brakes, Y back on the wheels,
 right bumper and right stick look round, D-pad up and down zoom,
 click the stick for the chase view";
 
+const SEAPLANE_HELP: &str = "\
+W / S    throttle up / down (the lever stays where you leave it)
+Down     pull the nose up (hold it until you fly)     Up      push it down
+Left / Right    roll
+A / D    rudder, and those in the water
+R        back to the start          T    upright, or out to open water
+F        force arrows               P    pause
+M        sound on/off               H    hide this help
+N        later in the day
+Mouse    drag with a button: look round; wheel or two fingers: zoom
+C        back to the chase view
+
+Gamepad: left stick pitch and roll, right stick rudder,
+triggers throttle, Y as T,
+right bumper and right stick look round, D-pad up and down zoom,
+click the stick for the chase view";
+
 const BOAT_HELP: &str = "\
 W / S    throttle / slow down (press S again when stopped to go astern)
 A / D    helm
@@ -142,7 +159,8 @@ fn build(mut commands: Commands, mut gizmos: ResMut<GizmoConfigStore>, physics: 
         Help,
         Text::new(match physics.config {
             VehicleConfig::Car(_) => CAR_HELP,
-            VehicleConfig::Plane(_) => PLANE_HELP,
+            VehicleConfig::Plane(_) if physics.config.has_wheels() => PLANE_HELP,
+            VehicleConfig::Plane(_) => SEAPLANE_HELP,
             VehicleConfig::Boat(_) => BOAT_HELP,
         }),
         text(14.0, Color::WHITE),
@@ -170,9 +188,16 @@ fn build(mut commands: Commands, mut gizmos: ResMut<GizmoConfigStore>, physics: 
             lines
         }
         VehicleConfig::Plane(_) => {
-            let mut lines = wheels.to_vec();
+            let (mut lines, on_strips) = if physics.config.has_wheels() {
+                (wheels.to_vec(), "cyan     air on a strip of wing or tail")
+            } else {
+                (
+                    Vec::new(),
+                    "cyan     air on a strip of wing or tail, water on a rudder",
+                )
+            };
             lines.extend([
-                ("cyan     air on a strip of wing or tail", AIR),
+                (on_strips, AIR),
                 ("magenta  a strip that has stalled", SEPARATED),
                 (
                     "white    thrust of the propeller (backwards at idle)",
@@ -370,16 +395,16 @@ fn arrows(show: Res<ShowArrows>, physics: Res<Physics>, origin: Res<Origin>, mut
     // Where the propeller is and which way it pushes, in hull coordinates.
     let propeller = match &physics.config {
         VehicleConfig::Car(_) => None,
-        VehicleConfig::Plane(plane) => Some((plane.engine.position, DQuat::IDENTITY)),
+        VehicleConfig::Plane(plane) => Some((plane.engine_position(), DQuat::IDENTITY)),
         VehicleConfig::Boat(boat) => {
             let helm = physics.sim.controls(physics.id).steering;
             let turn = DQuat::from_rotation_y(helm * boat.outboard.max_angle.to_radians());
-            Some((boat.outboard.position, turn))
+            Some((DVec3::from_array(boat.outboard.position), turn))
         }
     };
     if let (Some((position, turn)), Some(engine)) = (propeller, telemetry.engines.first()) {
         let nose = state.rotation * turn * DVec3::NEG_Z;
-        let hub = state.position + state.rotation * DVec3::from_array(position);
+        let hub = state.position + state.rotation * position;
         let from = origin.drawn(hub);
         gizmos.arrow(
             from,

@@ -115,7 +115,7 @@ impl FloatsConfig {
     }
 
     /// The four halves: front and back of the right float, then of the left.
-    pub(crate) fn pieces(&self) -> Vec<FloatPiece> {
+    pub fn pieces(&self) -> Vec<FloatPiece> {
         let [front, back] = self.hulls();
         let (tilt, rise) = (self.front_angle.to_radians(), -self.back_angle.to_radians());
         let (ahead, behind) = (

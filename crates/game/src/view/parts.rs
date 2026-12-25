@@ -10,7 +10,7 @@ use super::shape::{self, Plan, Profile, Section};
 use super::{
     Hull, Wheels,
     dents::{Bends, Grid},
-    gear,
+    floats, gear,
     lights::Lights,
     propeller, surfaces,
 };
@@ -253,6 +253,9 @@ pub(super) fn build(
     if let Some(surfaces) = &look.surfaces {
         surfaces::spawn(&mut commands, &mut meshes, &paints, surfaces, vehicle, hull);
     }
+    if let Some(floats) = &look.floats {
+        floats::spawn(&mut commands, &mut meshes, &paints, floats, vehicle, hull);
+    }
     if let Some(struts) = &look.struts {
         gear::spawn(&mut commands, &mut meshes, &paints, struts, vehicle, hull);
     }
@@ -278,6 +281,10 @@ mod tests {
 
     use super::*;
 
+    fn standard(vehicle: &VehicleConfig) -> VehicleLook {
+        VehicleLook::standard(vehicle).expect("a sound look")
+    }
+
     /// The corners of a part, in the coordinates of its mount.
     fn corners(part: &Part, look: &VehicleLook, vehicle: &VehicleConfig) -> Vec<Vec3> {
         pieces(part, look.scale, plan(vehicle))
@@ -295,7 +302,7 @@ mod tests {
 
     /// The parts on the hull, each with its corners.
     fn on_hull(vehicle: &VehicleConfig) -> Vec<(Part, Vec<Vec3>)> {
-        on_hull_of(&VehicleLook::standard(vehicle), vehicle)
+        on_hull_of(&standard(vehicle), vehicle)
     }
 
     fn on_hull_of(look: &VehicleLook, vehicle: &VehicleConfig) -> Vec<(Part, Vec<Vec3>)> {
@@ -414,10 +421,7 @@ mod tests {
         let before = VehicleConfig::Plane(config.clone());
         config.body.half_extents[2] *= 2.0;
         let after = VehicleConfig::Plane(config);
-        let (one, two) = (
-            VehicleLook::standard(&before),
-            VehicleLook::standard(&after),
-        );
+        let (one, two) = (standard(&before), standard(&after));
         assert_eq!(two.scale, Vec3::new(1.0, 1.0, 2.0));
         for (a, b) in one.parts.iter().zip(&two.parts) {
             let stretch = if a.mount == Mount::Hull {

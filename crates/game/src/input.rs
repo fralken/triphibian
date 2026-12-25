@@ -311,7 +311,11 @@ fn aim(attitude: &Attitude, pitch: f64, bank: f64) -> (f64, f64) {
 /// A scripted flight, for screenshots and demonstrations: take off from the start, climb, bank
 /// hard so that the wing tips leave trails, and then pull up until the wing stalls. Starting in
 /// the air, it banks at once.
-fn demo_fly(mut physics: ResMut<Physics>, mut line: Local<Option<(DVec3, DVec3, bool)>>) {
+fn demo_fly(
+    mut physics: ResMut<Physics>,
+    mut line: Local<Option<(DVec3, DVec3, bool)>>,
+    mut turned_at: Local<Option<f64>>,
+) {
     let time = physics.sim.time();
     let flight = physics.flight();
     let state = physics.state();
@@ -338,9 +342,12 @@ fn demo_fly(mut physics: ResMut<Physics>, mut line: Local<Option<(DVec3, DVec3, 
         controls.yaw = rudder;
     }
     let turn_at = if in_the_air { 1.0 } else { 12.0 };
-    let turning = time - turn_at;
-    let (pitch, roll) = if flight.airborne && flight.above_ground > 40.0 && turning > 0.0 {
-        if turning < 7.0 {
+    let high = flight.airborne && flight.above_ground > 40.0;
+    if high && time > turn_at {
+        turned_at.get_or_insert(time);
+    }
+    let (pitch, roll) = if let (true, Some(from)) = (high, *turned_at) {
+        if time - from < 7.0 {
             // A hard turn: bank, and pull to hold the height.
             let (_, roll) = aim(&current, 0.0, 1.15);
             ((0.7 - 0.04 * state.velocity.y).clamp(0.0, 1.0), roll)
@@ -349,6 +356,10 @@ fn demo_fly(mut physics: ResMut<Physics>, mut line: Local<Option<(DVec3, DVec3, 
             let (_, roll) = aim(&current, 0.0, 0.0);
             (1.0, roll)
         }
+    } else if physics.config.afloat() && flight.above_ground < 10.0 {
+        // Nose up from the start, for the floats to slide, and between one wave and the next: they
+        // dig in and turn the seaplane over if it comes down on their bows.
+        aim(&current, 0.12, 0.0)
     } else if flight.airspeed > 32.0 {
         aim(&current, 0.17, 0.0)
     } else {
@@ -374,7 +385,7 @@ fn reset_vehicle(
         // The lever of an aircraft goes back to idle, or part way up if it starts in the air.
         stick.throttle = None;
     } else if keys.just_pressed(KeyCode::KeyT) || pad(GamepadButton::North) {
-        // An aircraft brought ashore waits at idle: at cruise power it would roll off.
+        // An aircraft taken elsewhere waits at idle: at cruise power it would run off.
         if physics.set_upright() && physics.is_plane() {
             stick.throttle = Some(0.0);
         }

@@ -38,7 +38,7 @@ modules and data; it does not change the force models that exist.**
 | M8 | Water and boat | done | [water.md](water.md), [boat.md](boat.md) |
 | M10 | Vehicles and worlds from files | done | [assets.md](assets.md) |
 | M6 | Bodywork that deforms | done | [bodywork.md](bodywork.md) |
-| **M9a** | **Seaplane and amphibious car** | **steps 1 and 2 done** | [below](#m9a-seaplane-then-amphibious-car) |
+| **M9a** | **Seaplane and amphibious car** | **steps 1 to 4 done** | [below](#m9a-seaplane-then-amphibious-car) |
 | M9 | More extensions | to be chosen | [below](#m9-extensions-to-choose-from) |
 
 M6 was put off until after M8: water needed only the three interfaces, and the reference results of M7 are
@@ -98,6 +98,7 @@ hull, wheels that fold into floats, floats that dent, vehicles composed freely.
 
 Among waves it hops from one to the next for some ten seconds before it stays in the air. With 220 kW: 32 s in calm water. Keys only, full back in calm water: 21 s. Across 0.6 m waves, engine off: 8 degrees of bank.
 In waves from 0.6 m, a fixed stick or a landing without a flare turned some versions over: a limit to write down, not to hide.
+The stick must be held back until the seaplane flies. Held at 0.3, 0.6 or all the way back it took off in 36 runs of 36, in waves of 0.2, 0.3 and 0.6 m; let go between one wave and the next it turned over in 36 of 36. The help on the screen says so.
 Cost: 56 µs a step, floats and fuselage.
 
 **Amphibious car**: `car.toml` with deadrise, bow and an outboard engine.
@@ -226,7 +227,7 @@ Commits after 2, 4, 6 and 7.
 
 4. **Its look.** `view/floats.rs` draws each float from `FloatsConfig`: a pointed front following the bow, V bottom, visible step, closed top.
    Optional `[floats] paint` in the look; a plane with floats must have it. `[wheels]` is asked for only when `has_wheels()`.
-   Write `seaplane.look.toml`: the plane's, other colours, struts from fuselage to floats as `[[parts]]`.
+   Write `seaplane.look.toml`: the plane's, other colours. The legs from fuselage to floats are drawn by `[struts]`, as those of the wheels: they follow the floats of the physics file and, unlike `[[parts]]`, do not bend with the fuselage.
    Test: the drawn float stays within 2 cm of the collision boxes and its bottom is the bottom of the physics.
    **Stop and show the user**: at rest, planing, in flight, after landing; ask for a flight by hand.
 

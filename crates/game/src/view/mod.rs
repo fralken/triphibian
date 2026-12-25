@@ -2,6 +2,7 @@
 //! steer, spin and follow the suspension, control surfaces, propeller, lights, dents.
 
 mod dents;
+mod floats;
 mod gear;
 mod lights;
 mod parts;

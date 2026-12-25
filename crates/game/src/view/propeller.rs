@@ -29,10 +29,7 @@ pub(super) struct Disc(Handle<StandardMaterial>);
 pub(super) fn places(vehicle: &VehicleConfig) -> (Vec3, Vec3) {
     match vehicle {
         VehicleConfig::Car(_) => (Vec3::ZERO, Vec3::ZERO),
-        VehicleConfig::Plane(plane) => (
-            Vec3::from_array(plane.engine.position.map(|v| v as f32)),
-            Vec3::ZERO,
-        ),
+        VehicleConfig::Plane(plane) => (plane.engine_position().as_vec3(), Vec3::ZERO),
         VehicleConfig::Boat(boat) => {
             let [x, y, z] = boat.outboard.position.map(|v| v as f32);
             (Vec3::new(x, 0.0, z), Vec3::new(0.0, y, 0.0))

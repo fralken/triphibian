@@ -130,6 +130,7 @@ pub fn vehicle(asked: &str, assets: &Path) -> Result<(VehicleConfig, VehicleLook
         None => {
             info!("{} has no look: drawn as the shipped vehicle", found.from);
             VehicleLook::standard(&vehicle)
+                .map_err(|e| format!("{} needs a look of its own beside it: {e}", found.from))?
         }
     };
     Ok((vehicle, look))

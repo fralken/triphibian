@@ -20,7 +20,7 @@ use std::sync::Arc;
 
 use bevy::prelude::*;
 use clap::Parser;
-use triphibian_sim::{EndlessWorld, FlatWorld, VehicleConfig, WorldFile, open_water};
+use triphibian_sim::{EndlessWorld, FlatWorld, WorldFile, open_water};
 
 use crate::files::library;
 use crate::scene::Scene;
@@ -153,7 +153,7 @@ fn play() -> Result<AppExit, Box<dyn std::error::Error>> {
         }
         WorldFile::Flat(config) => Scene::Flat(Arc::new(FlatWorld::new(config))),
     };
-    if matches!(vehicle, VehicleConfig::Boat(_)) {
+    if vehicle.afloat() {
         let afloat = match &scene {
             Scene::Endless(world) => {
                 let start = world.start();
@@ -164,8 +164,8 @@ fn play() -> Result<AppExit, Box<dyn std::error::Error>> {
         };
         if !afloat {
             return Err(format!(
-                "a boat needs open water, and the world {:?} has none near the start",
-                options.world
+                "{:?} needs open water, and the world {:?} has none near the start",
+                options.vehicle, options.world
             )
             .into());
         }

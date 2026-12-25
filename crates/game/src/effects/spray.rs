@@ -10,7 +10,7 @@ use bevy::{
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
 use bevy_hanabi::prelude::*;
-use triphibian_sim::{BowConfig, DVec3, GRAVITY, Splash, VehicleConfig, VehicleState};
+use triphibian_sim::{DVec3, GRAVITY, HullShape, Splash, VehicleState};
 
 use super::particles::packed;
 use crate::physics::{self, Physics};
@@ -67,50 +67,53 @@ fn drops(impulse: f64, weight: f64, speed: f64, dt: f64) -> f64 {
     (RUN * load * under_way(speed) + SLAM * (load - HARD).max(0.0)) * dt
 }
 
-/// The part of a hull that spray comes from.
-#[derive(Clone, Copy)]
-struct Hull {
-    weight: f64,
-    half_width: f64,
-    half_length: f64,
-    bow: Option<BowConfig>,
+/// Where along a hull from its middle, forward being negative, its sheet leaves it under way.
+fn shoulder(hull: &HullShape) -> f64 {
+    let half_length = hull.half_extents.z;
+    let back = hull.bow.map_or(0.5 * half_length, |bow| 0.6 * bow.length);
+    back - half_length
 }
 
-impl Hull {
-    fn of(config: &VehicleConfig) -> Self {
-        let half = config.half_extents();
-        let bow = match config {
-            VehicleConfig::Car(_) | VehicleConfig::Plane(_) => None,
-            VehicleConfig::Boat(boat) => boat.buoyancy.bow,
-        };
-        Self {
-            weight: config.mass() * GRAVITY,
-            half_width: half[0],
-            half_length: half[2],
-            bow,
-        }
-    }
-
-    /// Where along the hull, forward being negative, the sheet of a hull under way leaves it.
-    fn shoulder(&self) -> f64 {
-        let back = self
-            .bow
-            .map_or(0.5 * self.half_length, |bow| 0.6 * bow.length);
-        back - self.half_length
-    }
+/// The hull that a point of the vehicle belongs to: the nearest across.
+fn nearest(hulls: &[HullShape], point: DVec3) -> Option<&HullShape> {
+    let away = |hull: &HullShape| (hull.centre.x - point.x).abs();
+    hulls.iter().min_by(|a, b| away(a).total_cmp(&away(b)))
 }
 
 /// Where the drops of a splash start and how they fly: from the side of the hull, outwards, up,
 /// and carried along. At rest they start beside the cell that was hit, under way at the bow.
-fn throw(splash: &Splash, state: &VehicleState, hull: &Hull, load: f64) -> (DVec3, DVec3) {
-    let in_hull = state.rotation.inverse() * (splash.point - state.position);
+fn throw(
+    splash: &Splash,
+    state: &VehicleState,
+    hulls: &[HullShape],
+    load: f64,
+) -> Option<(DVec3, DVec3)> {
+    let in_vehicle = state.rotation.inverse() * (splash.point - state.position);
+    let hull = nearest(hulls, in_vehicle)?;
+    let half = hull.half_extents;
+    let in_hull = in_vehicle - hull.centre;
     let side = if in_hull.x < 0.0 { -1.0 } else { 1.0 };
     let along = state.velocity.with_y(0.0);
     let speed = along.length();
-    let z = in_hull.z + (hull.shoulder() - in_hull.z) * under_way(speed);
-    let breadth = hull.bow.map_or(1.0, |bow| bow.breadth(hull.half_length, z));
-    let beside = DVec3::new(side * hull.half_width * breadth, 0.0, z);
-    let mut at = state.position + state.rotation * beside;
+    let bow = shoulder(hull);
+    // Floats ride nose up with their bows in the air: the sheet leaves where the bottom meets the
+    // water, between the bow and the cell that was hit. That of a boat is drawn from the bow
+    // whatever its trim, which looks better.
+    let bottom = |z: f64| {
+        let point = state.rotation * (hull.centre + DVec3::new(0.0, -half.y, z));
+        state.position.y + point.y - splash.point.y
+    };
+    let (at_bow, at_cell) = (bottom(bow), bottom(in_hull.z));
+    let front = if hulls.len() > 1 && at_bow > 0.0 && at_bow > at_cell {
+        let share = at_bow / (at_bow - at_cell.min(0.0));
+        bow + (in_hull.z - bow) * share
+    } else {
+        bow
+    };
+    let z = in_hull.z + (front - in_hull.z) * under_way(speed);
+    let breadth = hull.bow.map_or(1.0, |bow| bow.breadth(half.z, z));
+    let beside = DVec3::new(side * half.x * breadth, 0.0, z);
+    let mut at = state.position + state.rotation * (hull.centre + beside);
     at.y = splash.point.y + 0.1;
     let outwards = (state.rotation * DVec3::X * side)
         .with_y(0.0)
@@ -118,7 +121,7 @@ fn throw(splash: &Splash, state: &VehicleState, hull: &Hull, load: f64) -> (DVec
     let velocity = along * 0.55
         + outwards * (1.0 + 0.12 * speed)
         + DVec3::Y * (1.2 + 2.5 * load.min(1.0) + 0.08 * speed);
-    (at, velocity)
+    Some((at, velocity))
 }
 
 /// From 0 for a hull that hardly moves to 1 for one at speed.
@@ -275,7 +278,8 @@ fn steer(
     let shift: Vec3 = moved.read().map(|m| m.0).sum();
     let shifted = shift != Vec3::ZERO;
     let state = physics.state();
-    let hull = Hull::of(&physics.config);
+    let hulls = physics.config.hulls();
+    let weight = physics.config.mass() * GRAVITY;
     let speed = state.velocity.with_y(0.0).length();
     let dt = physics.gathered_for;
     store.saved = (store.saved + PER_SECOND * dt).min(SAVED);
@@ -289,7 +293,7 @@ fn steer(
                 store.owed.resize(splash.cell + 1, 0.0);
             }
             let owed = &mut store.owed[splash.cell];
-            *owed = (*owed + drops(splash.impulse.length(), hull.weight, speed, dt)).min(SAVED);
+            *owed = (*owed + drops(splash.impulse.length(), weight, speed, dt)).min(SAVED);
             if *owed >= 1.0 {
                 due.push((*owed, splash));
             }
@@ -320,8 +324,10 @@ fn steer(
         }
         store.saved -= now;
         store.owed[splash.cell] -= now;
-        let load = splash.impulse.length() / (hull.weight * dt);
-        let (at, velocity) = throw(splash, &state, &hull, load);
+        let load = splash.impulse.length() / (weight * dt);
+        let Some((at, velocity)) = throw(splash, &state, &hulls, load) else {
+            continue;
+        };
         transform.translation = origin.drawn(at);
         let forward = (state.rotation * DVec3::NEG_Z).with_y(0.0);
         let long = 0.4 + 1.2 * under_way(speed);
@@ -347,11 +353,21 @@ fn emit(mut emitters: Query<(&Emitter, &mut EffectSpawner)>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use triphibian_sim::{BoatConfig, DQuat};
+    use triphibian_sim::{BoatConfig, DQuat, VehicleConfig};
 
     /// A boat of 900 kg, one frame of a game at 60 per second.
     const WEIGHT: f64 = 900.0 * GRAVITY;
     const FRAME: f64 = 1.0 / 60.0;
+
+    /// Going straight ahead at `speed`.
+    fn state(speed: f64) -> VehicleState {
+        VehicleState {
+            position: DVec3::ZERO,
+            rotation: DQuat::IDENTITY,
+            velocity: DVec3::NEG_Z * speed,
+            angular_velocity: DVec3::ZERO,
+        }
+    }
 
     #[test]
     fn a_hull_at_rest_throws_nothing() {
@@ -380,13 +396,7 @@ mod tests {
 
     #[test]
     fn drops_leave_from_the_side_of_the_hull_and_outwards() {
-        let hull = Hull::of(&VehicleConfig::Boat(BoatConfig::standard()));
-        let state = |speed: f64| VehicleState {
-            position: DVec3::ZERO,
-            rotation: DQuat::IDENTITY,
-            velocity: DVec3::NEG_Z * speed,
-            angular_velocity: DVec3::ZERO,
-        };
+        let hulls = VehicleConfig::Boat(BoatConfig::standard()).hulls();
         for x in [-0.25, 0.25] {
             let splash = Splash {
                 cell: 0,
@@ -395,13 +405,67 @@ mod tests {
                 peak: 100.0,
             };
             // At rest beside the cell that was hit, under way at the bow.
-            let (still, _) = throw(&splash, &state(0.0), &hull, 0.1);
+            let (still, _) = throw(&splash, &state(0.0), &hulls, 0.1).expect("a hull");
             assert!((still.z - 1.0).abs() < 1e-9, "{still}");
-            let (at, velocity) = throw(&splash, &state(FAST), &hull, 0.1);
+            let (at, velocity) = throw(&splash, &state(FAST), &hulls, 0.1).expect("a hull");
             assert!(at.z < -1.0 && at.x * x > 0.0, "{at}");
-            assert!(at.x.abs() < hull.half_width, "the bow is narrower: {at}");
+            assert!(
+                at.x.abs() < hulls[0].half_extents.x,
+                "the bow is narrower: {at}"
+            );
             assert!(velocity.x * x > 0.0 && velocity.y > 1.0, "{velocity}");
             assert!(velocity.z < 0.0, "carried along: {velocity}");
+        }
+    }
+
+    #[test]
+    fn a_float_that_rides_nose_up_throws_from_where_it_meets_the_water() {
+        let text = include_str!("../../../../assets/vehicles/seaplane.toml");
+        let hulls = VehicleConfig::from_toml(text).expect("sound").hulls();
+        let bottom = hulls[0].centre.y - hulls[0].half_extents.y;
+        let splash = Splash {
+            cell: 0,
+            // Near the step, 20 cm above the bottom.
+            point: DVec3::new(1.2, bottom + 0.2, 0.0),
+            impulse: DVec3::Y * 10.0,
+            peak: 100.0,
+        };
+        let from = |nose: f64| {
+            let rotation = DQuat::from_rotation_x(nose.to_radians());
+            let state = VehicleState {
+                rotation,
+                ..state(FAST)
+            };
+            let (at, _) = throw(&splash, &state, &hulls, 0.1).expect("a hull");
+            (rotation.inverse() * at).z
+        };
+        assert!(from(0.0) < -1.0, "level, from the bow");
+        let (some, more) = (from(6.0), from(12.0));
+        assert!(
+            from(0.0) < some && some < more && more < 0.5,
+            "{some} {more}"
+        );
+    }
+
+    #[test]
+    fn drops_leave_from_the_float_that_was_hit_on_either_side_of_it() {
+        let text = include_str!("../../../../assets/vehicles/seaplane.toml");
+        let hulls = VehicleConfig::from_toml(text).expect("sound").hulls();
+        let half = hulls[0].half_extents.x;
+        // Beside each float: outside the pair and between the two.
+        for (float, side) in [(1.1, 1.0), (1.1, -1.0), (-1.1, 1.0), (-1.1, -1.0)] {
+            let splash = Splash {
+                cell: 0,
+                point: DVec3::new(float + side * 0.1, -1.5, 0.0),
+                impulse: DVec3::Y * 10.0,
+                peak: 100.0,
+            };
+            for speed in [0.0, FAST] {
+                let (at, velocity) = throw(&splash, &state(speed), &hulls, 0.1).expect("a hull");
+                let out = (at.x - float) * side;
+                assert!(out > 0.2 * half && out < half + 1e-9, "{at} beside {float}");
+                assert!(velocity.x * side > 0.0, "{velocity}");
+            }
         }
     }
 
