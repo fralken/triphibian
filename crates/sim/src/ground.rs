@@ -7,6 +7,7 @@ use rapier3d_f64::prelude::*;
 use triphibian_environment::{Environment, Surface};
 
 use crate::VehicleId;
+use crate::shell::Shell;
 
 /// The first solid thing found along a ray.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -40,7 +41,9 @@ pub(crate) struct RapierGround<'a> {
     pub surfaces: &'a HashMap<ColliderHandle, Surface>,
     /// Hulls, indexed by vehicle.
     pub vehicles: &'a [RigidBodyHandle],
-    pub ignoring: Option<RigidBodyHandle>,
+    /// Their shells, in the same order.
+    pub shells: &'a [Option<Shell>],
+    pub ignoring: Option<VehicleId>,
 }
 
 /// How far a ray that found nothing is moved for a second try.
@@ -50,8 +53,16 @@ impl Ground for RapierGround<'_> {
     fn cast(&self, origin: DVec3, direction: DVec3, max_distance: f64) -> Option<GroundHit> {
         let direction = direction.try_normalize()?;
         let mut filter = QueryFilter::default();
-        if let Some(body) = self.ignoring {
-            filter = filter.exclude_rigid_body(body);
+        let own_shell = self
+            .ignoring
+            .and_then(|v| self.shells[v.0].as_ref())
+            .map(Shell::root);
+        let not_own_shell = |_: ColliderHandle, c: &Collider| c.parent() != own_shell;
+        if let Some(vehicle) = self.ignoring {
+            filter = filter.exclude_rigid_body(self.vehicles[vehicle.0]);
+        }
+        if own_shell.is_some() {
+            filter = filter.predicate(&not_own_shell);
         }
         let from = |origin: DVec3| {
             let ray = Ray::new(origin, direction);
@@ -65,6 +76,15 @@ impl Ground for RapierGround<'_> {
 
         let point = origin + direction * hit.time_of_impact;
         let parent = self.world.colliders[collider].parent();
+        // Whoever hits the shell of a vehicle pushes its core.
+        let vehicle = parent.and_then(|body| {
+            let shell_of = |s: &Option<Shell>| s.as_ref().is_some_and(|s| s.root() == body);
+            self.vehicles
+                .iter()
+                .position(|v| *v == body)
+                .or_else(|| self.shells.iter().position(shell_of))
+        });
+        let body = vehicle.map(|v| self.vehicles[v]).or(parent);
         let surface = self
             .surfaces
             .get(&collider)
@@ -76,12 +96,10 @@ impl Ground for RapierGround<'_> {
             // A ray that starts inside a solid has no surface normal.
             normal: hit.normal.try_normalize().unwrap_or(-direction),
             surface,
-            velocity: parent.map_or(DVec3::ZERO, |body| {
+            velocity: body.map_or(DVec3::ZERO, |body| {
                 self.world.bodies[body].velocity_at_point(point)
             }),
-            vehicle: parent
-                .and_then(|body| self.vehicles.iter().position(|v| *v == body))
-                .map(VehicleId),
+            vehicle: vehicle.map(VehicleId),
         })
     }
 }

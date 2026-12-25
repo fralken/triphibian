@@ -49,6 +49,12 @@ pub enum Scenario {
     CarSkid,
     /// A car jumping from a ramp at 18 m/s.
     CarJump,
+    /// A car running into a wall at 15 m/s. The crashes are of a car with bodywork that dents.
+    CrashWall,
+    /// A car running into a pole at 20 m/s, in the middle of its nose.
+    CrashPole,
+    /// A car sliding on its roof from 20 m/s.
+    RoofSlide,
     /// A plane taking off at full throttle. Planes run in the simulator only.
     PlaneTakeoff,
     /// A plane gliding with the engine off from 300 m.
@@ -149,6 +155,9 @@ impl Scenario {
             | Self::CarTurn
             | Self::CarSkid
             | Self::CarJump
+            | Self::CrashWall
+            | Self::CrashPole
+            | Self::RoofSlide
             | Self::PlaneTakeoff
             | Self::PlaneGlide
             | Self::BoatRun
@@ -162,8 +171,8 @@ impl Scenario {
     pub fn reference_seconds(self) -> f64 {
         match self {
             Self::FreeFall => 8.0,
-            Self::Slope | Self::Ramp => 4.0,
-            Self::Tumble | Self::CarBrake | Self::CarSkid | Self::CarJump => 6.0,
+            Self::Slope | Self::Ramp | Self::CrashWall | Self::CrashPole => 4.0,
+            Self::Tumble | Self::CarBrake | Self::CarSkid | Self::CarJump | Self::RoofSlide => 6.0,
             Self::CarAccelerate | Self::CarTurn | Self::FloatCalm => 10.0,
             Self::PlaneTakeoff
             | Self::PlaneGlide
@@ -178,7 +187,12 @@ impl Scenario {
         matches!(
             self,
             Self::CarAccelerate | Self::CarBrake | Self::CarTurn | Self::CarSkid | Self::CarJump
-        )
+        ) || self.is_crash()
+    }
+
+    /// A car scenario whose car has a shell.
+    pub fn is_crash(self) -> bool {
+        matches!(self, Self::CrashWall | Self::CrashPole | Self::RoofSlide)
     }
 
     pub fn is_plane(self) -> bool {

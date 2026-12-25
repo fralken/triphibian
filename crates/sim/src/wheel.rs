@@ -125,8 +125,9 @@ impl Wheel {
         let hit = step
             .ground
             .cast(state.position, down, reach)
-            // A wheel cannot stand on a surface seen nearly edge on.
-            .filter(|hit| down.dot(hit.normal) < -0.3);
+            // A wheel cannot stand on a surface seen nearly edge on, nor on the inside of a wall
+            // that its strut has gone into because the bodywork in front of it was crushed.
+            .filter(|hit| hit.distance > 0.0 && down.dot(hit.normal) < -0.3);
         let (compression, rate) = match &hit {
             Some(hit) => {
                 let length = (hit.distance - self.wheel.radius).max(0.0);

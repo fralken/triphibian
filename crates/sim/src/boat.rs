@@ -6,7 +6,7 @@ use serde::Deserialize;
 
 use crate::{
     BodyConfig, BuoyancyConfig, ConfigError, Drag, Floating, Foil, FoilControl, FoilSpec,
-    ForceModel, Outboard, OutboardConfig, SurfaceConfig, VehicleSpec, WATER_DENSITY,
+    ForceModel, Outboard, OutboardConfig, ShellConfig, SurfaceConfig, VehicleSpec, WATER_DENSITY,
 };
 
 /// The boat shipped with the simulator, also used by the tests.
@@ -25,6 +25,9 @@ pub struct BoatConfig {
     /// Leg, keel and rudders. A surface moved by the helm turns as far as the engine.
     #[serde(default)]
     pub surfaces: Vec<SurfaceConfig>,
+    /// Bodywork that can be dented. Without it the hull is rigid.
+    #[serde(default)]
+    pub shell: Option<ShellConfig>,
 }
 
 impl BoatConfig {
@@ -85,7 +88,11 @@ impl BoatConfig {
         match rules.iter().find(|(holds, _)| !holds) {
             Some((_, what)) => Err(ConfigError::Invalid(what)),
             None => Ok(()),
-        }
+        }?;
+        self.shell.map_or(Ok(()), |shell| {
+            let body = &self.body;
+            shell.check(body.half_extents, body.mass, body.centre_of_mass, None)
+        })
     }
 
     /// How deep the hull sits, level and at rest on calm water, in metres.

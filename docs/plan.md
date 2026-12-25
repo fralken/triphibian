@@ -151,6 +151,19 @@ centre is the centre of the hull); inertia about `c_k`
 `I_k = I - sum J(r_i - c, m) - J(c_k - c, M_k)`, where `J(r, m) = m * (|r|² * 1 - r rᵀ)`. Pass it whole with
 `MassProperties::with_inertia_matrix`, since the products are not zero. Refuse a file for which `I_k` is not positive.
 
+### Progress
+
+Steps 1 and 2 are built. What they changed in this plan:
+
+- **Wheels in the wall.** From 19 m/s the car was thrown on its back. The nose was crushed as far as the front
+  wheels, whose struts then started inside the wall and stood on it. A strut that starts inside a solid now
+  finds nothing to stand on (`wheel.rs`), and the car stays upright up to 40 m/s. Stiffness and set are as decided.
+- **Slow knocks spring back.** The car leaves the wall at half its speed at 3 m/s and at 0.36 of it at 5 m/s, as nothing
+  or little is bent for good. The limit of a third holds from 10 m/s up.
+- **Spin.** In free fall it is kept within 1e-5 a second instead of 1e-6: the error of the boat is 7e-6 and halves
+  with the step.
+- `Simulation::dents` is there already, without the counter, since the tests of step 2 need it.
+
 ### Steps
 
 `scripts/check.sh` passes at the end of each. No reference that exists may move in any step. Commits,

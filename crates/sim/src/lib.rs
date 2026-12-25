@@ -20,6 +20,7 @@ mod model;
 mod outboard;
 mod plane;
 mod propeller;
+mod shell;
 mod simulation;
 mod telemetry;
 mod terrain;
@@ -44,9 +45,11 @@ pub use model::{ForceModel, Step};
 pub use outboard::{Outboard, OutboardConfig};
 pub use plane::{PlaneBodyConfig, PlaneConfig, SurfaceConfig, TravelConfig};
 pub use propeller::{Propeller, PropellerConfig};
+pub use shell::ShellConfig;
 pub use simulation::{HullPart, Obstacle, Simulation, VehicleId, VehicleSpec, VehicleState};
 pub use telemetry::{
-    Contact, EngineTelemetry, FoilTelemetry, Splash, Telemetry, WaterTelemetry, WheelTelemetry,
+    Contact, Dents, EngineTelemetry, FoilTelemetry, Splash, Telemetry, WaterTelemetry,
+    WheelTelemetry,
 };
 pub use tyre::{TyreConfig, grip_curve};
 pub use vehicle::VehicleConfig;

@@ -40,9 +40,11 @@ How a new vehicle or world looks and drives is judged by hand.
 ## Reference results
 
 The `lab` has a scenario for every situation the vehicles have been tuned on (free fall, slope,
-tumble, ramp, four of the car, take-off and glide of the plane, a box floating on a calm sea and on
-waves, a run, a turn and a run over waves of the boat). `crates/lab/reference/` keeps one CSV for
-each scenario and engine that can run it, 19 in all, recorded with the standard vehicles.
+tumble, ramp, five of the car, take-off and glide of the plane, a box floating on a calm sea and on
+waves, a run, a turn and a run over waves of the boat), and three crashes of the car with bodywork
+that dents: into a wall, into a pole and on its roof. In all the others the hull is rigid.
+`crates/lab/reference/` keeps one CSV for each scenario and engine that can run it, 22 in all,
+recorded with the standard vehicles.
 
 `cargo test -p triphibian-lab --test reference` runs every scenario again and compares it with its
 file, column by column. A value may differ by `1e-6` plus `1e-6` of the reference value. That is
@@ -90,6 +92,8 @@ difference under about a third is noise on this machine.
 | What | Measured | Budget | Guard |
 |---|---|---|---|
 | One physics step, car, terrain colliders included | 45 µs | 1 ms | `a_car_step_is_cheap` fails above the budget |
+| One physics step, car with bodywork that dents | 0.21 ms | 0.4 ms | by hand |
+| The same car lying on its roof, some 500 contacts | 1.24 ms | 2 ms, a known exception | by hand |
 | One physics step, plane, the same | 63 µs | 1 ms | `a_plane_step_is_cheap` |
 | One physics step, car afloat on waves | 114 µs | 1 ms | by hand |
 | One physics step, boat at full throttle on waves | 145 µs | 1 ms | by hand |

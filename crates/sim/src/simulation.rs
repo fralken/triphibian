@@ -9,8 +9,11 @@ use triphibian_environment::{Environment, ObstacleConfig, ObstacleShape, Surface
 
 use crate::body::{Body, RigidMounts};
 use crate::ground::RapierGround;
+use crate::shell::{Shell, box_inertia, core_box, core_groups};
 use crate::terrain::Terrain;
-use crate::{Controls, ForceModel, GRAVITY, Ground, STEP, Splash, Step, Telemetry};
+use crate::{
+    Controls, Dents, ForceModel, GRAVITY, Ground, STEP, ShellConfig, Splash, Step, Telemetry,
+};
 
 /// Identifies a vehicle of a [`Simulation`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -51,10 +54,12 @@ pub struct VehicleSpec {
     pub angular_velocity: DVec3,
     /// The parts producing forces.
     pub models: Vec<Box<dyn ForceModel>>,
+    /// Bodywork that can be dented. `None` for a hull that is rigid all through.
+    pub shell: Option<ShellConfig>,
 }
 
 impl VehicleSpec {
-    /// A level hull at rest at the origin, with no force models.
+    /// A level, rigid hull at rest at the origin, with no force models.
     pub fn cuboid(half_extents: DVec3, mass: f64) -> Self {
         Self {
             half_extents,
@@ -68,6 +73,7 @@ impl VehicleSpec {
             velocity: DVec3::ZERO,
             angular_velocity: DVec3::ZERO,
             models: Vec::new(),
+            shell: None,
         }
     }
 }
@@ -218,6 +224,8 @@ pub struct Simulation {
     vehicles: Vec<Vehicle>,
     /// Hulls, in the same order as `vehicles`.
     hulls: Vec<RigidBodyHandle>,
+    /// Shells, in the same order as `vehicles`. The hull of a vehicle that has one is its core.
+    shells: Vec<Option<Shell>>,
     surfaces: HashMap<ColliderHandle, Surface>,
     /// Colliders have changed since ray queries were last brought up to date.
     stale_queries: bool,
@@ -238,6 +246,7 @@ impl Simulation {
             terrain: Terrain::default(),
             vehicles: Vec::new(),
             hulls: Vec::new(),
+            shells: Vec::new(),
             surfaces: HashMap::new(),
             stale_queries: false,
             steps: 0,
@@ -258,18 +267,28 @@ impl Simulation {
     }
 
     /// Adds a vehicle.
+    ///
+    /// # Panics
+    ///
+    /// If its shell is too heavy for the inertia of the hull. Vehicle files are checked for that
+    /// when they are read.
     pub fn spawn(&mut self, spec: VehicleSpec) -> VehicleId {
         let size = spec.half_extents;
-        let squares = (size * 2.0) * (size * 2.0);
-        let inertia = spec.inertia.unwrap_or_else(|| {
-            spec.mass / 12.0
-                * DVec3::new(
-                    squares.y + squares.z,
-                    squares.x + squares.z,
-                    squares.x + squares.y,
-                )
-        });
-        let mass = MassProperties::new(spec.centre_of_mass, spec.mass, inertia);
+        let inertia = spec.inertia.unwrap_or_else(|| box_inertia(size, spec.mass));
+        let (mass, solid, groups) = match &spec.shell {
+            None => (
+                MassProperties::new(spec.centre_of_mass, spec.mass, inertia),
+                size,
+                InteractionGroups::default(),
+            ),
+            Some(shell) => (
+                shell
+                    .core(size, spec.mass, spec.centre_of_mass, inertia)
+                    .expect("the shell must leave a sound core"),
+                core_box(size),
+                core_groups(),
+            ),
+        };
         let body = RigidBodyBuilder::dynamic()
             .additional_mass_properties(mass)
             .pose(Pose::from_parts(spec.position, spec.rotation))
@@ -280,8 +299,9 @@ impl Simulation {
             // The terrain mesh has no thickness: fast hulls need continuous detection.
             .ccd_enabled(true);
         // The mass is all given to the body, so that its centre can be chosen.
-        let collider = ColliderBuilder::cuboid(size.x, size.y, size.z)
+        let collider = ColliderBuilder::cuboid(solid.x, solid.y, solid.z)
             .density(0.0)
+            .collision_groups(groups)
             .friction(spec.friction);
         let (hull, collider) = self.world.insert(body, collider);
         self.world.bodies[hull].recompute_mass_properties_from_colliders(&self.world.colliders);
@@ -295,8 +315,22 @@ impl Simulation {
             let collider = ColliderBuilder::cuboid(half.x, half.y, half.z)
                 .position(Pose::from_parts(part.position, part.rotation))
                 .density(0.0)
+                .collision_groups(groups)
                 .friction(spec.friction);
             let collider = self.world.insert_collider(collider, Some(hull));
+            self.surfaces.insert(collider, skin);
+        }
+        let shell = spec.shell.map(|config| {
+            Shell::build(
+                config,
+                size,
+                spec.mass,
+                spec.friction,
+                hull,
+                &mut self.world,
+            )
+        });
+        for collider in shell.iter().flat_map(|s| s.colliders(&self.world)) {
             self.surfaces.insert(collider, skin);
         }
 
@@ -314,6 +348,7 @@ impl Simulation {
             splashes: Vec::new(),
         });
         self.hulls.push(hull);
+        self.shells.push(shell);
         self.stale_queries = true;
         self.prepare(true);
         VehicleId(self.vehicles.len() - 1)
@@ -338,7 +373,11 @@ impl Simulation {
 
     /// Gives a vehicle a velocity, in m/s, as when it starts in the air.
     pub fn set_velocity(&mut self, vehicle: VehicleId, velocity: DVec3) {
-        self.world.bodies[self.hulls[vehicle.0]].set_linvel(velocity, true);
+        let hull = self.hulls[vehicle.0];
+        self.world.bodies[hull].set_linvel(velocity, true);
+        if let Some(shell) = &self.shells[vehicle.0] {
+            shell.follow(hull, &mut self.world);
+        }
     }
 
     /// Sets the controls of a vehicle. They stay in place until set again.
@@ -347,17 +386,40 @@ impl Simulation {
     }
 
     /// Moves a vehicle and stops it, as after a crash. Its controls stay as they are, and its
-    /// telemetry is cleared: what it recorded was about the place it left.
+    /// telemetry is cleared: what it recorded was about the place it left. Dents stay: see
+    /// [`Simulation::repair`].
     pub fn place(&mut self, vehicle: VehicleId, position: DVec3, rotation: DQuat) {
         let body = &mut self.world.bodies[self.hulls[vehicle.0]];
-        body.set_position(Pose::from_parts(position, rotation), true);
+        let (before, after) = (*body.position(), Pose::from_parts(position, rotation));
+        body.set_position(after, true);
         body.set_linvel(DVec3::ZERO, true);
         body.set_angvel(DVec3::ZERO, true);
+        if let Some(shell) = &self.shells[vehicle.0] {
+            shell.place(before, after, &mut self.world);
+        }
         for model in &mut self.vehicles[vehicle.0].models {
             model.reset();
         }
         self.vehicles[vehicle.0].telemetry.clear();
         self.vehicles[vehicle.0].splashes.clear();
+        self.stale_queries = true;
+        self.prepare(true);
+    }
+
+    /// Takes the dents out of a vehicle, wherever it is and however it moves. Nothing happens to
+    /// one without a shell.
+    pub fn repair(&mut self, vehicle: VehicleId) {
+        let Some(shell) = &mut self.shells[vehicle.0] else {
+            return;
+        };
+        let mut skin = None;
+        for collider in shell.colliders(&self.world) {
+            skin = self.surfaces.remove(&collider).or(skin);
+        }
+        shell.repair(self.hulls[vehicle.0], &mut self.world);
+        for collider in shell.colliders(&self.world) {
+            self.surfaces.extend(skin.map(|skin| (collider, skin)));
+        }
         self.stale_queries = true;
         self.prepare(true);
     }
@@ -372,13 +434,14 @@ impl Simulation {
 
         let time = self.time();
         let mut reactions = Vec::new();
-        for (vehicle, hull) in self.vehicles.iter_mut().zip(&self.hulls) {
+        for (index, vehicle) in self.vehicles.iter_mut().enumerate() {
             let ground = RapierGround {
                 world: &self.world,
                 environment: &*self.environment,
                 surfaces: &self.surfaces,
                 vehicles: &self.hulls,
-                ignoring: Some(*hull),
+                shells: &self.shells,
+                ignoring: Some(VehicleId(index)),
             };
             for model in &mut vehicle.models {
                 model.apply(&mut Step {
@@ -431,6 +494,12 @@ impl Simulation {
         std::mem::take(&mut self.vehicles[vehicle.0].splashes)
     }
 
+    /// How the bodywork of a vehicle is dented. `None` for one without a shell.
+    pub fn dents(&self, vehicle: VehicleId) -> Option<Dents<'_>> {
+        let shell = self.shells[vehicle.0].as_ref()?;
+        Some(shell.dents(self.hulls[vehicle.0], &self.world))
+    }
+
     /// What the models of a vehicle reported during the last step.
     pub fn telemetry(&self, vehicle: VehicleId) -> &Telemetry {
         &self.vehicles[vehicle.0].telemetry
@@ -448,8 +517,19 @@ impl Simulation {
             environment: &*self.environment,
             surfaces: &self.surfaces,
             vehicles: &self.hulls,
-            ignoring: ignoring.map(|v| self.hulls[v.0]),
+            shells: &self.shells,
+            ignoring,
         }
+    }
+
+    /// The rigid body and the soft body of a vehicle with a shell, for tests.
+    #[cfg(test)]
+    pub(crate) fn core_and_shell(&self, vehicle: VehicleId) -> (&RigidBody, &SoftBody) {
+        let shell = self.shells[vehicle.0].as_ref().expect("a shell");
+        (
+            &self.world.bodies[self.hulls[vehicle.0]],
+            shell.soft(&self.world),
+        )
     }
 
     /// Number of terrain chunks currently loaded.

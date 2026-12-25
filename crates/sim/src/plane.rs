@@ -5,8 +5,8 @@ use serde::Deserialize;
 
 use crate::{
     BuoyancyConfig, ConfigError, Drag, Floating, Foil, FoilControl, FoilSpec, GRAVITY, Gear,
-    GroundSteeringConfig, HullPart, LegConfig, Propeller, PropellerConfig, Section, TyreConfig,
-    VehicleSpec, WheelConfig,
+    GroundSteeringConfig, HullPart, LegConfig, Propeller, PropellerConfig, Section, ShellConfig,
+    TyreConfig, VehicleSpec, WheelConfig,
 };
 
 /// The aircraft shipped with the simulator, also used by the tests.
@@ -158,6 +158,9 @@ pub struct PlaneConfig {
     /// How the fuselage floats. Without it the aircraft sinks.
     #[serde(default)]
     pub buoyancy: Option<BuoyancyConfig>,
+    /// Bodywork that can be dented. Without it the hull is rigid.
+    #[serde(default)]
+    pub shell: Option<ShellConfig>,
 }
 
 impl PlaneConfig {
@@ -250,7 +253,16 @@ impl PlaneConfig {
         match rules.iter().find(|(holds, _)| !holds) {
             Some((_, what)) => Err(ConfigError::Invalid(what)),
             None => Ok(()),
-        }
+        }?;
+        self.shell.map_or(Ok(()), |shell| {
+            let body = &self.body;
+            shell.check(
+                body.half_extents,
+                body.mass,
+                body.centre_of_mass,
+                Some(body.inertia),
+            )
+        })
     }
 
     /// Every strip, mirrored ones included, in hull coordinates.

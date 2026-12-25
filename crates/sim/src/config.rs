@@ -7,7 +7,7 @@ use serde::Deserialize;
 
 use crate::{
     BuoyancyConfig, Car, Drag, EngineConfig, Floating, ForceModel, GRAVITY, GearboxConfig,
-    SuspensionConfig, TyreConfig, VehicleSpec, WheelConfig,
+    ShellConfig, SuspensionConfig, TyreConfig, VehicleSpec, WheelConfig,
 };
 
 /// The car shipped with the simulator, also used by the tests.
@@ -113,6 +113,9 @@ pub struct CarConfig {
     /// How the hull floats. Without it the vehicle sinks.
     #[serde(default)]
     pub buoyancy: Option<BuoyancyConfig>,
+    /// Bodywork that can be dented. Without it the hull is rigid.
+    #[serde(default)]
+    pub shell: Option<ShellConfig>,
 }
 
 /// Why a vehicle file was refused.
@@ -248,7 +251,11 @@ impl CarConfig {
         match rules.iter().find(|(holds, _)| !holds) {
             Some((_, what)) => Err(ConfigError::Invalid(what)),
             None => Ok(()),
-        }
+        }?;
+        self.shell.map_or(Ok(()), |shell| {
+            let body = &self.body;
+            shell.check(body.half_extents, body.mass, body.centre_of_mass, None)
+        })
     }
 
     /// Half the widest track and half the distance between the first and last axle, in metres.

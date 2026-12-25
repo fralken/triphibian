@@ -113,6 +113,18 @@ pub struct EngineTelemetry {
     pub throttle: f64,
 }
 
+/// How far the bodywork of a vehicle is from where it belongs.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Dents<'a> {
+    /// Nodes across, up and along. They are listed along first, then up, then across, each from
+    /// the lowest coordinate.
+    pub nodes: [usize; 3],
+    /// Where each node belongs, in hull coordinates.
+    pub rest: &'a [DVec3],
+    /// How far each has moved from there, in hull coordinates.
+    pub moved: Vec<DVec3>,
+}
+
 /// State of a buoyancy cell that is in the water.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WaterTelemetry {

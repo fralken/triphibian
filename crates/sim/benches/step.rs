@@ -1,5 +1,6 @@
 //! How long physics takes: a second of simulated time, which is 240 steps, for the car, the car
-//! afloat, the boat and the plane on the generated world, terrain colliders included.
+//! afloat, the boat and the plane on the generated world, terrain colliders included; and for the
+//! car with bodywork that dents, driving and lying on its roof.
 //!
 //! `cargo bench -p triphibian-sim`. The result is time per second of simulation: divide by 240 for
 //! one step. The budgets are in `docs/testing.md`.
@@ -9,7 +10,7 @@ use std::time::Duration;
 use criterion::{BatchSize, Criterion, Throughput, criterion_group, criterion_main};
 use triphibian_sim::{
     BoatConfig, CarConfig, Controls, DQuat, DVec3, EndlessWorld, Environment, PlaneConfig,
-    Simulation, VehicleId,
+    Simulation, VehicleId, VehicleSpec,
 };
 
 const SEED: u64 = 42;
@@ -63,6 +64,56 @@ fn steps(c: &mut Criterion) {
                     },
                 );
                 for _ in 0..SETTLE {
+                    sim.step();
+                }
+                sim
+            },
+            |mut sim| run(&mut sim),
+            BatchSize::PerIteration,
+        );
+    });
+
+    group.bench_function("car with a shell, full throttle", |b| {
+        b.iter_batched(
+            || {
+                let (mut sim, id) = start(|at, heading| {
+                    let car = CarConfig::standard();
+                    VehicleSpec {
+                        shell: car.shell,
+                        ..car.vehicle(at, heading)
+                    }
+                });
+                sim.set_controls(
+                    id,
+                    Controls {
+                        throttle: 1.0,
+                        ..Controls::default()
+                    },
+                );
+                for _ in 0..SETTLE {
+                    sim.step();
+                }
+                sim
+            },
+            |mut sim| run(&mut sim),
+            BatchSize::PerIteration,
+        );
+    });
+
+    group.bench_function("car with a shell, on its roof", |b| {
+        b.iter_batched(
+            || {
+                let (mut sim, _) = start(|at, heading| {
+                    let car = CarConfig::standard();
+                    VehicleSpec {
+                        shell: car.shell,
+                        position: at + DVec3::Y * (car.body.half_extents[1] + 0.05),
+                        rotation: heading * DQuat::from_rotation_z(std::f64::consts::PI),
+                        ..car.vehicle(at, heading)
+                    }
+                });
+                // Until it lies still.
+                for _ in 0..SECOND {
                     sim.step();
                 }
                 sim

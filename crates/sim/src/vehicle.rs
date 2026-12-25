@@ -2,7 +2,7 @@
 
 use glam::{DQuat, DVec3};
 
-use crate::{BoatConfig, CarConfig, ConfigError, PlaneConfig, VehicleSpec};
+use crate::{BoatConfig, CarConfig, ConfigError, PlaneConfig, ShellConfig, VehicleSpec};
 
 /// A vehicle described in a text file.
 #[derive(Clone, Debug)]
@@ -35,6 +35,16 @@ impl VehicleConfig {
             Self::Car(car) => car.body.mass,
             Self::Plane(plane) => plane.body.mass,
             Self::Boat(boat) => boat.body.mass,
+        }
+    }
+
+    /// The bodywork the file asks for. [`VehicleConfig::vehicle`] leaves it out: whoever wants a
+    /// vehicle that can be dented puts it in [`VehicleSpec::shell`].
+    pub fn shell(&self) -> Option<ShellConfig> {
+        match self {
+            Self::Car(car) => car.shell,
+            Self::Plane(plane) => plane.shell,
+            Self::Boat(boat) => boat.shell,
         }
     }
 

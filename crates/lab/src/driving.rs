@@ -1,8 +1,8 @@
 //! Car scenarios: a car, a script for its controls and what to record.
 
 use triphibian_sim::{
-    CarConfig, Controls, DQuat, DVec3, Obstacle, PlaneWorld, Simulation, Surface, SurfaceKind,
-    VehicleId,
+    CarConfig, Controls, DQuat, DVec3, Obstacle, PlaneWorld, ShellConfig, Simulation, Surface,
+    SurfaceKind, VehicleId,
 };
 
 use crate::scenario::{Sample, Scenario};
@@ -41,15 +41,40 @@ pub fn run(scenario: Scenario, car: &CarConfig, steps: usize) -> Vec<Sample> {
         Scenario::CarTurn => 15.0,
         Scenario::CarSkid => 22.0,
         Scenario::CarJump => 18.0,
+        Scenario::CrashWall => 15.0,
+        Scenario::CrashPole | Scenario::RoofSlide => 20.0,
         _ => 0.0,
     };
     if scenario == Scenario::CarJump {
         let foot = DVec3::new(15.0, 0.0, 0.0);
         sim.add_obstacle(Obstacle::ramp(foot, 0.17, 10.0, 6.0, surface));
     }
+    let target = match scenario {
+        Scenario::CrashWall => Some(DVec3::new(1.0, 3.0, 6.0)),
+        Scenario::CrashPole => Some(DVec3::new(0.15, 3.0, 0.15)),
+        _ => None,
+    };
+    if let Some(half_extents) = target {
+        sim.add_obstacle(Obstacle {
+            half_extents,
+            position: DVec3::X * (10.0 + half_extents.x),
+            rotation: DQuat::IDENTITY,
+            surface: Surface {
+                friction: 0.6,
+                kind: SurfaceKind::Metal,
+            },
+        });
+    }
     let heading = DQuat::from_rotation_y(-std::f64::consts::FRAC_PI_2);
     let mut spec = car.vehicle(DVec3::ZERO, heading);
     spec.velocity = DVec3::new(speed, 0.0, 0.0);
+    if scenario.is_crash() {
+        spec.shell = car.shell.or(Some(ShellConfig::default()));
+    }
+    if scenario == Scenario::RoofSlide {
+        spec.position = DVec3::Y * (car.body.half_extents[1] + 0.05);
+        spec.rotation = heading * DQuat::from_rotation_z(std::f64::consts::PI);
+    }
     let vehicle = sim.spawn(spec);
 
     let mut controls = Controls::default();
@@ -81,6 +106,7 @@ fn script(scenario: Scenario, time: f64, velocity: DVec3) -> Controls {
             }
         }
         Scenario::CarJump => controls.throttle = 0.4,
+        Scenario::CrashWall | Scenario::CrashPole | Scenario::RoofSlide => {}
         _ => unreachable!("not a car scenario"),
     }
     controls
