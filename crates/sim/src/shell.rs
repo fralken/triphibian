@@ -7,6 +7,7 @@ use glam::{DMat3, DVec3};
 use rapier3d_f64::prelude::*;
 use serde::Deserialize;
 
+use crate::error::require;
 use crate::{ConfigError, Dents};
 
 /// Radius of a node, in metres: how far from the lattice it touches things.
@@ -78,7 +79,7 @@ impl ShellConfig {
         let half = DVec3::from_array(half_extents);
         let inertia = inertia.map_or_else(|| box_inertia(half, mass), DVec3::from_array);
         let [across, up, along] = self.nodes;
-        let rules = [
+        require(&[
             (
                 (2..=9).contains(&across) && (2..=9).contains(&up) && (5..=9).contains(&along),
                 "the shell needs 2 to 9 nodes across and up, and 5 to 9 along",
@@ -99,10 +100,7 @@ impl ShellConfig {
                 (0.1..=0.8).contains(&self.crush),
                 "the crush of the shell is from 0.1 to 0.8",
             ),
-        ];
-        if let Some((_, what)) = rules.iter().find(|(holds, _)| !holds) {
-            return Err(ConfigError::Invalid(what));
-        }
+        ])?;
         match self.core(half, mass, DVec3::from_array(centre), inertia) {
             Some(_) => Ok(()),
             None => Err(ConfigError::Invalid(

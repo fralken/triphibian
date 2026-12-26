@@ -4,7 +4,10 @@ use glam::DVec3;
 use serde::Deserialize;
 
 use super::wheel::{Torques, Wheel};
-use crate::{Body, ForceModel, MountId, Step, SuspensionConfig, TyreConfig, WheelConfig};
+use crate::error::{finite, not_negative, positive, require};
+use crate::{
+    Body, ConfigError, ForceModel, MountId, Step, SuspensionConfig, TyreConfig, WheelConfig,
+};
 
 /// Torque that slows a wheel spinning in the air, in N m: bearings and air.
 const BEARINGS: f64 = 1.5;
@@ -25,6 +28,17 @@ pub struct LegConfig {
     pub suspension: SuspensionConfig,
 }
 
+impl LegConfig {
+    /// Refuses values that make no physical sense.
+    pub(crate) fn check(&self) -> Result<(), ConfigError> {
+        self.suspension.check()?;
+        require(&[(
+            finite(&self.position) && not_negative(&[self.brake_torque, self.handbrake_torque]),
+            "a leg of the gear needs a place, and no negative brakes",
+        )])
+    }
+}
+
 /// Steering of the nose wheel.
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -35,6 +49,16 @@ pub struct GroundSteeringConfig {
     pub rate: f64,
     /// Speed in m/s at which the travel is halved, so that a fast run is not twitchy.
     pub fade_speed: f64,
+}
+
+impl GroundSteeringConfig {
+    /// Refuses values that make no physical sense.
+    pub(crate) fn check(&self) -> Result<(), ConfigError> {
+        require(&[(
+            positive(&[self.rate, self.fade_speed]) && not_negative(&[self.max_angle]),
+            "the nose wheel needs a positive rate and fade speed, and no negative angle",
+        )])
+    }
 }
 
 /// The wheels under an aircraft.

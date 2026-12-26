@@ -21,10 +21,11 @@ pub use body::{Body, MountId, MountState};
 pub use controls::Controls;
 pub use error::ConfigError;
 pub use forces::{
-    BowConfig, BuoyancyConfig, Drag, Drivetrain, EngineConfig, EngineOutput, FloatPiece, Floating,
-    Foil, FoilControl, FoilSpec, ForceModel, Gear, GearboxConfig, GroundSteeringConfig, LegConfig,
-    Outboard, OutboardConfig, Propeller, PropellerConfig, Section, Step, SuspensionConfig,
-    TyreConfig, WheelConfig, grip_curve,
+    AxleConfig, BowConfig, BrakeConfig, BuoyancyConfig, Drag, Drivetrain, EngineConfig,
+    EngineOutput, FloatPiece, Floating, Foil, FoilControl, FoilSpec, ForceModel, Gear,
+    GearboxConfig, GroundSteeringConfig, LegConfig, Outboard, OutboardConfig, Propeller,
+    PropellerConfig, RunningGear, Section, SteeringConfig, Step, SurfaceConfig, SuspensionConfig,
+    TractionConfig, TyreConfig, WheelConfig, grip_curve,
 };
 pub use ground::{Ground, GroundHit};
 pub use shell::ShellConfig;
@@ -34,9 +35,8 @@ pub use telemetry::{
     WheelTelemetry,
 };
 pub use vehicles::{
-    AxleConfig, BoatConfig, BodyConfig, BrakeConfig, Car, CarConfig, FloatsConfig, HullShape,
-    PlaneBodyConfig, PlaneConfig, SteeringConfig, SurfaceConfig, TractionConfig, TravelConfig,
-    VehicleConfig,
+    BoatConfig, BodyConfig, CarConfig, FloatsConfig, HullShape, PlaneBodyConfig, PlaneConfig,
+    TravelConfig, VehicleConfig,
 };
 
 pub use glam::{DQuat, DVec3};

@@ -1,12 +1,13 @@
 //! One wheel: a suspension that finds the ground with a ray, a tyre and a spinning mass.
 //!
-//! It serves cars now and the landing gear of aircraft later.
+//! It serves cars and the landing gear of aircraft.
 
 use glam::{DQuat, DVec3};
 use serde::Deserialize;
 
 use super::tyre::{Deflection, Patch, TyreConfig};
-use crate::{Body, Contact, GroundHit, MountId, Step, WheelTelemetry};
+use crate::error::{not_negative, positive, require};
+use crate::{Body, ConfigError, Contact, GroundHit, MountId, Step, WheelTelemetry};
 
 /// Spring and damper of one wheel.
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -26,6 +27,27 @@ pub struct SuspensionConfig {
     pub bump_stop: f64,
 }
 
+impl SuspensionConfig {
+    /// Refuses values that make no physical sense.
+    pub(crate) fn check(&self) -> Result<(), ConfigError> {
+        require(&[
+            (
+                positive(&[self.rest_length, self.stiffness]),
+                "a suspension needs a positive length and stiffness",
+            ),
+            (
+                not_negative(&[
+                    self.travel,
+                    self.damping_bump,
+                    self.damping_rebound,
+                    self.bump_stop,
+                ]),
+                "the travel, damping and bump stop of a suspension cannot be negative",
+            ),
+        ])
+    }
+}
+
 /// Size and inertia of a wheel.
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -34,6 +56,16 @@ pub struct WheelConfig {
     pub radius: f64,
     /// Moment of inertia about the axle, in kg m².
     pub inertia: f64,
+}
+
+impl WheelConfig {
+    /// Refuses values that make no physical sense.
+    pub(crate) fn check(&self) -> Result<(), ConfigError> {
+        require(&[(
+            positive(&[self.radius, self.inertia]),
+            "wheels need a positive radius and inertia",
+        )])
+    }
 }
 
 /// What the suspension found under the wheel.

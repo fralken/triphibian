@@ -1,0 +1,115 @@
+//! Vehicle files with a wrong value are refused, and in the same way whatever the vehicle.
+
+use triphibian_sim::{ConfigError, VehicleConfig};
+
+fn file(name: &str) -> String {
+    let path = format!("../../assets/vehicles/{name}.toml");
+    std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{path}: {error}"))
+}
+
+/// The file with the first `key` in it set to `value`.
+fn with(name: &str, key: &str, value: &str) -> String {
+    let text = file(name);
+    let mut left = 1;
+    let lines: Vec<String> = text
+        .lines()
+        .map(|line| {
+            let is_it = line.split('=').next().is_some_and(|k| k.trim() == key);
+            if is_it && line.contains('=') && left > 0 {
+                left -= 1;
+                format!("{key} = {value}")
+            } else {
+                line.to_owned()
+            }
+        })
+        .collect();
+    assert_eq!(left, 0, "{name} has no {key}");
+    lines.join("\n")
+}
+
+fn refused(text: &str) -> &'static str {
+    match VehicleConfig::from_toml(text) {
+        Err(ConfigError::Invalid(what)) => what,
+        other => panic!("not refused for its values: {other:?}"),
+    }
+}
+
+#[test]
+fn every_shipped_vehicle_is_accepted() {
+    for name in [
+        "car",
+        "van",
+        "amphibian",
+        "plane",
+        "biplane",
+        "seaplane",
+        "boat",
+        "trawler",
+    ] {
+        if let Err(error) = VehicleConfig::from_toml(&file(name)) {
+            panic!("{name}: {error}");
+        }
+    }
+}
+
+#[test]
+fn the_same_mistake_is_refused_with_the_same_words_in_every_vehicle_that_can_make_it() {
+    let (all, wheeled) = (
+        ["car", "plane", "boat"].as_slice(),
+        ["car", "plane"].as_slice(),
+    );
+    for (vehicles, key, value) in [
+        (all, "mass", "0.0"),
+        (all, "centre_of_mass", "[0.0, nan, 0.0]"),
+        (all, "drag_area", "-1.0"),
+        (all, "share", "1.5"),
+        (&["boat"], "skin", "0.5"),
+        (wheeled, "radius", "0.0"),
+        (wheeled, "rest_length", "0.0"),
+        (wheeled, "damping_bump", "-1.0"),
+        (wheeled, "shape_long", "5.0"),
+        (wheeled, "shape_lat", "0.2"),
+        (wheeled, "rolling_resistance", "-0.1"),
+        (&["plane", "boat"], "chord", "0.0"),
+        (&["amphibian", "boat"], "static_thrust", "0.0"),
+        // Of one vehicle only.
+        (&["car"], "aid_slip", "-5.0"),
+        (&["car"], "limit", "-1.0"),
+        (&["car"], "anti_lock_slip", "-1.0"),
+        (&["car"], "anti_roll", "-1.0"),
+        (&["car"], "shift_up_rpm", "90000.0"),
+        (&["plane"], "inertia", "[0.0, 1.0, 1.0]"),
+        (&["plane"], "aileron", "nan"),
+        (&["plane"], "fade_speed", "0.0"),
+    ] {
+        let said: Vec<&str> = vehicles
+            .iter()
+            .map(|vehicle| refused(&with(vehicle, key, value)))
+            .collect();
+        println!("{key} = {value}: {}", said[0]);
+        assert!(said.iter().all(|what| *what == said[0]), "{key}: {said:?}");
+    }
+}
+
+#[test]
+fn a_bow_longer_than_the_hull_is_refused_in_every_vehicle() {
+    for vehicle in ["car", "plane", "boat"] {
+        let mut table: toml::Table = file(vehicle).parse().expect("valid TOML");
+        let bow = "length = 90.0\nwidth = 0.5".parse::<toml::Table>().unwrap();
+        table["buoyancy"]
+            .as_table_mut()
+            .expect("it floats")
+            .insert("bow".to_owned(), toml::Value::Table(bow));
+        let what = refused(&table.to_string());
+        assert!(what.contains("longer than the hull"), "{vehicle}: {what}");
+    }
+}
+
+#[test]
+fn steering_that_turns_the_wrong_way_is_refused() {
+    for vehicle in ["car", "plane"] {
+        for (key, value) in [("max_angle", "-30.0"), ("rate", "-5.0")] {
+            refused(&with(vehicle, key, value));
+        }
+    }
+}

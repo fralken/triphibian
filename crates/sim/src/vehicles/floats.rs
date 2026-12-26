@@ -8,6 +8,7 @@
 use glam::{DQuat, DVec3};
 use serde::Deserialize;
 
+use crate::error::{positive, require};
 use crate::{
     BowConfig, BuoyancyConfig, ConfigError, FloatPiece, HullPart, HullShape, WATER_DENSITY,
 };
@@ -71,9 +72,9 @@ impl FloatsConfig {
 
     /// Refuses values that make no physical sense for a vehicle of this mass.
     pub(crate) fn check(&self, mass: f64) -> Result<(), ConfigError> {
-        self.hulls()[0].check()?;
-        let positive = |values: &[f64]| values.iter().all(|v| v.is_finite() && *v > 0.0);
-        let rules = [
+        // The bow has a limit of its own, below: it ends in front of the step.
+        self.hulls()[0].check(f64::INFINITY)?;
+        require(&[
             (
                 positive(&[self.width, self.height, self.track]) && self.bottom.is_finite(),
                 "floats need a positive width, height and track",
@@ -107,11 +108,7 @@ impl FloatsConfig {
                 self.draught(mass) < self.height,
                 "a seaplane must float: it is too heavy for its floats",
             ),
-        ];
-        match rules.iter().find(|(holds, _)| !holds) {
-            Some((_, what)) => Err(ConfigError::Invalid(what)),
-            None => Ok(()),
-        }
+        ])
     }
 
     /// The four halves: front and back of the right float, then of the left.

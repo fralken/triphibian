@@ -13,7 +13,8 @@
 
 use serde::Deserialize;
 
-use crate::GRAVITY;
+use crate::error::{not_negative, positive, require};
+use crate::{ConfigError, GRAVITY};
 
 /// Damping ratio added at low speed, where the tyre spring would otherwise ring.
 const DAMPING: f64 = 0.7;
@@ -50,6 +51,31 @@ pub struct TyreConfig {
     pub reference_load: f64,
     /// Rolling resistance as a share of the load.
     pub rolling_resistance: f64,
+}
+
+impl TyreConfig {
+    /// Refuses values that make no physical sense.
+    pub(crate) fn check(&self) -> Result<(), ConfigError> {
+        let shape = |s: f64| s > 1.0 && s < 2.0;
+        require(&[
+            (
+                positive(&[
+                    self.grip,
+                    self.peak_slip_ratio,
+                    self.peak_slip_angle,
+                    self.relaxation_long,
+                    self.relaxation_lat,
+                    self.reference_load,
+                ]) && shape(self.shape_long)
+                    && shape(self.shape_lat),
+                "tyre values must be positive and the curve shapes between 1 and 2",
+            ),
+            (
+                not_negative(&[self.load_sensitivity, self.rolling_resistance]),
+                "the load sensitivity and rolling resistance of a tyre cannot be negative",
+            ),
+        ])
+    }
 }
 
 /// Magic formula, reduced to one parameter: grip as a share of the best, against slip as a

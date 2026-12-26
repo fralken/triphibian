@@ -2,16 +2,14 @@
 
 mod boat;
 mod car;
-mod car_config;
 mod floats;
+mod hull;
 mod plane;
 mod vehicle;
 
 pub use boat::BoatConfig;
-pub use car::Car;
-pub use car_config::{
-    AxleConfig, BodyConfig, BrakeConfig, CarConfig, SteeringConfig, TractionConfig,
-};
+pub use car::CarConfig;
 pub use floats::FloatsConfig;
-pub use plane::{PlaneBodyConfig, PlaneConfig, SurfaceConfig, TravelConfig};
+pub use hull::{BodyConfig, PlaneBodyConfig};
+pub use plane::{PlaneConfig, TravelConfig};
 pub use vehicle::{HullShape, VehicleConfig};

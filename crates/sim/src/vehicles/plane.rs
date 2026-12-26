@@ -4,33 +4,16 @@
 use glam::{DMat3, DQuat, DVec3};
 use serde::Deserialize;
 
+use crate::error::{not_negative, require};
 use crate::{
     BuoyancyConfig, ConfigError, Drag, FloatPiece, Floating, FloatsConfig, Foil, FoilControl,
-    FoilSpec, ForceModel, GRAVITY, Gear, GroundSteeringConfig, HullPart, LegConfig, Propeller,
-    PropellerConfig, Section, ShellConfig, TyreConfig, VehicleSpec, WheelConfig,
+    FoilSpec, ForceModel, GRAVITY, Gear, GroundSteeringConfig, HullPart, LegConfig,
+    PlaneBodyConfig, Propeller, PropellerConfig, ShellConfig, SurfaceConfig, TyreConfig,
+    VehicleSpec, WheelConfig,
 };
 
 /// The aircraft shipped with the simulator, also used by the tests.
 const STANDARD_PLANE: &str = include_str!("../../../../assets/vehicles/plane.toml");
-
-/// Fuselage of an aircraft.
-#[derive(Clone, Copy, Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PlaneBodyConfig {
-    /// Mass in kg, everything included.
-    pub mass: f64,
-    /// Half width, half height and half length of the fuselage, in metres.
-    pub half_extents: [f64; 3],
-    /// Centre of mass relative to the centre of the fuselage.
-    pub centre_of_mass: [f64; 3],
-    /// Moments of inertia about the x (pitch), y (yaw) and z (roll) axes, in kg m². Wings and
-    /// tail weigh far from the centre, so a box of the size of the fuselage would not do.
-    pub inertia: [f64; 3],
-    /// Drag coefficient times area of fuselage and legs, in m².
-    pub drag_area: f64,
-    /// Friction of the hull when it scrapes.
-    pub friction: f64,
-}
 
 /// Full travel of the control surfaces, in degrees.
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -44,95 +27,13 @@ pub struct TravelConfig {
     pub rudder: f64,
 }
 
-/// A strip of wing, tailplane or fin. See [`FoilSpec`].
-#[derive(Clone, Copy, Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SurfaceConfig {
-    /// Centre of the strip at a quarter of its chord, in hull coordinates.
-    pub position: [f64; 3],
-    /// Length along the surface, in metres.
-    pub span: f64,
-    /// Width from front to back, in metres.
-    pub chord: f64,
-    /// How much the outer end is raised, in degrees: 0 for a flat surface, 90 for a fin.
-    pub dihedral: f64,
-    /// How much the leading edge is raised, in degrees.
-    pub incidence: f64,
-    /// Angle of attack with no lift, in degrees.
-    pub zero_lift: f64,
-    /// Angle of attack of the stall, in degrees.
-    pub stall: f64,
-    /// Drag coefficient with no lift.
-    pub drag: f64,
-    /// Aspect ratio of the whole surface the strip belongs to.
-    pub aspect: f64,
-    /// Whether there is a second strip mirrored on the other side.
-    #[serde(default)]
-    pub mirrored: bool,
-    /// The input that moves part of the strip, if any.
-    #[serde(default)]
-    pub control: Option<FoilControl>,
-    /// Share of the deflection of that part which acts as angle of attack.
-    #[serde(default)]
-    pub effectiveness: f64,
-}
-
-impl SurfaceConfig {
-    /// Whether the size and the angles make physical sense.
-    pub(crate) fn is_sound(&self) -> bool {
-        let positive = [self.span, self.chord, self.aspect]
-            .iter()
-            .all(|v| v.is_finite() && *v > 0.0);
-        let finite = self
-            .position
-            .iter()
-            .chain([&self.dihedral, &self.incidence, &self.zero_lift])
-            .all(|v| v.is_finite());
-        let not_negative = [self.drag, self.effectiveness]
-            .iter()
-            .all(|v| v.is_finite() && *v >= 0.0);
-        positive && finite && not_negative && self.stall > self.zero_lift
-    }
-
-    /// The strips of `surfaces`, mirrored ones included, in hull coordinates. `travel` gives the
-    /// angle, in radians and with its sense, through which the part moved by a control turns for
-    /// a strip at a position.
-    pub(crate) fn strips(
-        surfaces: &[Self],
-        travel: impl Fn(FoilControl, DVec3) -> f64,
-    ) -> Vec<FoilSpec> {
-        let mut strips = Vec::new();
-        for surface in surfaces {
-            let sides: &[f64] = if surface.mirrored {
-                &[1.0, -1.0]
-            } else {
-                &[1.0]
-            };
-            for &mirror in sides {
-                let [x, y, z] = surface.position;
-                let position = DVec3::new(mirror * x, y, z);
-                let (sin, cos) = surface.dihedral.to_radians().sin_cos();
-                let normal = DVec3::new(-mirror * sin, cos, 0.0);
-                let control = surface
-                    .control
-                    .map(|control| (control, travel(control, position) * surface.effectiveness));
-                strips.push(FoilSpec {
-                    position,
-                    normal,
-                    span: surface.span,
-                    chord: surface.chord,
-                    incidence: surface.incidence.to_radians(),
-                    section: Section {
-                        zero_lift: surface.zero_lift.to_radians(),
-                        stall: surface.stall.to_radians(),
-                        drag: surface.drag,
-                        aspect: surface.aspect,
-                    },
-                    control,
-                });
-            }
-        }
-        strips
+impl TravelConfig {
+    /// Refuses values that make no physical sense.
+    fn check(&self) -> Result<(), ConfigError> {
+        require(&[(
+            not_negative(&[self.aileron, self.elevator, self.rudder]),
+            "the travel of the control surfaces cannot be negative",
+        )])
     }
 }
 
@@ -185,36 +86,28 @@ impl PlaneConfig {
     }
 
     fn check(&self) -> Result<(), ConfigError> {
-        if let Some(buoyancy) = &self.buoyancy {
-            buoyancy.check()?;
+        self.body.check()?;
+        self.engine.check()?;
+        self.travel.check()?;
+        self.surfaces.iter().try_for_each(SurfaceConfig::check)?;
+        self.gear.iter().try_for_each(LegConfig::check)?;
+        if let Some(steering) = &self.steering {
+            steering.check()?;
         }
-        let positive = |values: &[f64]| values.iter().all(|v| v.is_finite() && *v > 0.0);
-        let not_negative = |values: &[f64]| values.iter().all(|v| v.is_finite() && *v >= 0.0);
-        let finite = |values: &[f64]| values.iter().all(|v| v.is_finite());
+        if let Some(wheel) = &self.wheel {
+            wheel.check()?;
+        }
+        if let Some(tyre) = &self.tyre {
+            tyre.check()?;
+        }
         let centre = self.body.centre_of_mass[2];
         let legs = || self.gear.iter().map(|leg| leg.position[2]);
-        let rules = [
-            (
-                positive(&[self.body.mass])
-                    && positive(&self.body.half_extents)
-                    && positive(&self.body.inertia)
-                    && finite(&self.body.centre_of_mass)
-                    && not_negative(&[self.body.drag_area, self.body.friction]),
-                "the fuselage needs a positive mass, size and inertia",
-            ),
-            (
-                positive(&[
-                    self.engine.power,
-                    self.engine.static_thrust,
-                    self.engine.efficiency,
-                    self.engine.idle_rpm,
-                ]) && self.engine.efficiency <= 1.0
-                    && self.engine.max_rpm >= self.engine.idle_rpm
-                    && finite(&self.engine.position)
-                    && self.engine.idle_drag_area.is_finite()
-                    && self.engine.idle_drag_area >= 0.0,
-                "the engine needs positive power and thrust, 0 < efficiency <= 1 and no negative drag",
-            ),
+        let moved_by = |control| {
+            self.surfaces
+                .iter()
+                .filter(move |s| s.control == Some(control))
+        };
+        require(&[
             (
                 !self.gear.is_empty() || self.floats.is_some(),
                 "an aircraft needs landing gear or floats",
@@ -228,69 +121,27 @@ impl PlaneConfig {
                 "steering, wheel and tyre go with landing gear: all of them or none",
             ),
             (
-                self.wheel
-                    .is_none_or(|wheel| positive(&[wheel.radius, wheel.inertia]))
-                    && self.steering.is_none_or(|steering| {
-                        positive(&[steering.rate, steering.fade_speed])
-                            && not_negative(&[steering.max_angle])
-                    }),
-                "wheels and steering need positive values",
-            ),
-            (
-                self.gear.iter().all(|leg| {
-                    let s = leg.suspension;
-                    positive(&[s.rest_length, s.stiffness])
-                        && finite(&leg.position)
-                        && not_negative(&[
-                            s.travel,
-                            s.damping_bump,
-                            s.damping_rebound,
-                            s.bump_stop,
-                            leg.brake_torque,
-                            leg.handbrake_torque,
-                        ])
-                }) && (self.gear.is_empty()
-                    || (legs().any(|z| z < centre) && legs().any(|z| z >= centre))),
+                self.gear.is_empty() || (legs().any(|z| z < centre) && legs().any(|z| z >= centre)),
                 "the gear needs legs both ahead of and behind the centre of mass",
             ),
+            (!self.surfaces.is_empty(), "an aircraft needs surfaces"),
             (
-                !self.surfaces.is_empty()
-                    && self
-                        .surfaces
-                        .iter()
-                        .all(|s| s.is_sound() && s.control != Some(FoilControl::Helm)),
-                "surfaces need a positive size and a stall above their angle of no lift, and no helm",
+                moved_by(FoilControl::Helm).next().is_none(),
+                "an aircraft has no helm to move a surface",
             ),
             (
-                !self
-                    .surfaces
-                    .iter()
-                    .any(|s| s.mirrored && s.control == Some(FoilControl::Rudder)),
+                !moved_by(FoilControl::Rudder).any(|s| s.mirrored),
                 "a mirrored rudder would push both ways: write a surface for each side",
             ),
-            (
-                self.tyre.is_none_or(|tyre| {
-                    positive(&[
-                        tyre.grip,
-                        tyre.peak_slip_ratio,
-                        tyre.peak_slip_angle,
-                        tyre.relaxation_long,
-                        tyre.relaxation_lat,
-                        tyre.reference_load,
-                    ])
-                }),
-                "tyre values must be positive",
-            ),
-        ];
-        match rules.iter().find(|(holds, _)| !holds) {
-            Some((_, what)) => Err(ConfigError::Invalid(what)),
-            None => Ok(()),
-        }?;
+        ])?;
+        let body = &self.body;
+        if let Some(buoyancy) = &self.buoyancy {
+            buoyancy.check(body.half_extents[2])?;
+        }
         if let Some(floats) = &self.floats {
-            floats.check(self.body.mass)?;
+            floats.check(body.mass)?;
         }
         self.shell.map_or(Ok(()), |shell| {
-            let body = &self.body;
             shell.check(
                 body.half_extents,
                 body.mass,

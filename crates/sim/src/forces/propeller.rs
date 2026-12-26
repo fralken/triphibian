@@ -6,7 +6,8 @@ use glam::DVec3;
 use serde::Deserialize;
 use triphibian_environment::AIR_DENSITY;
 
-use crate::{Body, EngineTelemetry, ForceModel, Medium, MountId, Step};
+use crate::error::{finite, not_negative, positive, require};
+use crate::{Body, ConfigError, EngineTelemetry, ForceModel, Medium, MountId, Step};
 
 /// How fast the engine speed changes, in revolutions per minute per second.
 const SPOOL: f64 = 2500.0;
@@ -34,6 +35,22 @@ pub struct PropellerConfig {
 }
 
 impl PropellerConfig {
+    /// Refuses values that make no physical sense.
+    pub(crate) fn check(&self) -> Result<(), ConfigError> {
+        require(&[(
+            positive(&[
+                self.power,
+                self.static_thrust,
+                self.efficiency,
+                self.idle_rpm,
+            ]) && self.efficiency <= 1.0
+                && self.max_rpm >= self.idle_rpm
+                && finite(&self.position)
+                && not_negative(&[self.idle_drag_area]),
+            "the engine needs positive power and thrust, 0 < efficiency <= 1 and no negative drag",
+        )])
+    }
+
     /// Thrust in newtons at a throttle from 0 to 1 and `speed` m/s of air coming from ahead.
     ///
     /// Standing still it is the static thrust; fast, it tends to `efficiency · power / speed`.

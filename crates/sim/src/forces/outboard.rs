@@ -7,6 +7,7 @@ use glam::DVec3;
 use serde::Deserialize;
 
 use super::propeller::thrust_at;
+use crate::error::{finite, positive, require};
 use crate::{Body, ConfigError, EngineTelemetry, ForceModel, Medium, MountId, Step};
 
 /// Radius of the propeller disc, in metres: the thrust fades as the disc leaves the water.
@@ -41,23 +42,18 @@ pub struct OutboardConfig {
 impl OutboardConfig {
     /// Refuses values that make no physical sense.
     pub(crate) fn check(&self) -> Result<(), ConfigError> {
-        let positive = [
-            self.power,
-            self.static_thrust,
-            self.efficiency,
-            self.idle_rpm,
-        ];
-        let sound = positive.iter().all(|v| v.is_finite() && *v > 0.0)
-            && self.efficiency <= 1.0
-            && self.max_rpm >= self.idle_rpm
-            && self.position.iter().all(|v| v.is_finite())
-            && (0.0..=90.0).contains(&self.max_angle);
-        if sound {
-            return Ok(());
-        }
-        Err(ConfigError::Invalid(
+        require(&[(
+            positive(&[
+                self.power,
+                self.static_thrust,
+                self.efficiency,
+                self.idle_rpm,
+            ]) && self.efficiency <= 1.0
+                && self.max_rpm >= self.idle_rpm
+                && finite(&self.position)
+                && (0.0..=90.0).contains(&self.max_angle),
             "the outboard engine needs positive power and thrust, 0 < efficiency <= 1 and a helm of 0 to 90 degrees",
-        ))
+        )])
     }
 }
 

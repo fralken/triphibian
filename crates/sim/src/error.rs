@@ -21,3 +21,25 @@ impl fmt::Display for ConfigError {
 }
 
 impl std::error::Error for ConfigError {}
+
+/// Refuses a file at the first of these rules that does not hold, saying what is wrong.
+pub(crate) fn require(rules: &[(bool, &'static str)]) -> Result<(), ConfigError> {
+    match rules.iter().find(|(holds, _)| !holds) {
+        Some((_, what)) => Err(ConfigError::Invalid(what)),
+        None => Ok(()),
+    }
+}
+
+pub(crate) fn finite(values: &[f64]) -> bool {
+    values.iter().all(|v| v.is_finite())
+}
+
+/// Finite and above 0, all of them.
+pub(crate) fn positive(values: &[f64]) -> bool {
+    values.iter().all(|v| v.is_finite() && *v > 0.0)
+}
+
+/// Finite and not below 0, all of them.
+pub(crate) fn not_negative(values: &[f64]) -> bool {
+    values.iter().all(|v| v.is_finite() && *v >= 0.0)
+}

@@ -2,6 +2,9 @@
 
 use serde::Deserialize;
 
+use crate::ConfigError;
+use crate::error::{not_negative, positive, require};
+
 /// Engine speed per wheel angular speed: rad/s to revolutions per minute.
 const RPM: f64 = 60.0 / std::f64::consts::TAU;
 /// Time after a change before the gearbox changes again, in seconds.
@@ -34,6 +37,32 @@ pub struct EngineConfig {
     pub torque: Vec<[f64; 2]>,
 }
 
+impl EngineConfig {
+    /// Refuses values that make no physical sense.
+    pub(crate) fn check(&self) -> Result<(), ConfigError> {
+        require(&[
+            (
+                !self.torque.is_empty()
+                    && self.torque.iter().flatten().all(|v| v.is_finite())
+                    && self.torque.windows(2).all(|p| p[0][0] < p[1][0]),
+                "the torque curve needs points of increasing speed",
+            ),
+            (
+                0.0 < self.idle_rpm
+                    && self.idle_rpm <= self.launch_rpm
+                    && self.launch_rpm <= self.clutch_rpm
+                    && self.clutch_rpm <= self.max_rpm
+                    && self.max_rpm.is_finite(),
+                "engine speeds must satisfy 0 < idle <= launch <= clutch <= max",
+            ),
+            (
+                not_negative(&[self.inertia, self.braking_torque]),
+                "the inertia and the braking torque of the engine cannot be negative",
+            ),
+        ])
+    }
+}
+
 /// An automatic gearbox and final drive.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -52,6 +81,29 @@ pub struct GearboxConfig {
     pub shift_down_rpm: f64,
     /// Time without drive during a change, in seconds.
     pub shift_time: f64,
+}
+
+impl GearboxConfig {
+    /// Refuses values that make no physical sense behind an engine that turns up to `max_rpm`.
+    pub(crate) fn check(&self, max_rpm: f64) -> Result<(), ConfigError> {
+        require(&[
+            (
+                !self.ratios.is_empty()
+                    && positive(&self.ratios)
+                    && positive(&[self.reverse, self.final_drive]),
+                "gear ratios must be positive",
+            ),
+            (
+                self.efficiency > 0.0
+                    && self.efficiency <= 1.0
+                    && not_negative(&[self.shift_time])
+                    && 0.0 < self.shift_down_rpm
+                    && self.shift_down_rpm < self.shift_up_rpm
+                    && self.shift_up_rpm <= max_rpm,
+                "the gearbox needs 0 < efficiency <= 1 and 0 < shift down < shift up <= max rpm",
+            ),
+        ])
+    }
 }
 
 /// What the engine and gearbox give the driven wheels during one step, all together.

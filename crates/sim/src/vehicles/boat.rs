@@ -4,6 +4,7 @@
 use glam::{DQuat, DVec3};
 use serde::Deserialize;
 
+use crate::error::require;
 use crate::{
     BodyConfig, BuoyancyConfig, ConfigError, Drag, Floating, Foil, FoilControl, FoilSpec,
     ForceModel, Outboard, OutboardConfig, ShellConfig, SurfaceConfig, VehicleSpec, WATER_DENSITY,
@@ -44,41 +45,24 @@ impl BoatConfig {
     }
 
     fn check(&self) -> Result<(), ConfigError> {
-        self.buoyancy.check()?;
+        let body = &self.body;
+        body.check()?;
+        self.buoyancy.check(body.half_extents[2])?;
         self.outboard.check()?;
-        if let Some(bow) = &self.buoyancy.bow
-            && bow.length > 2.0 * self.body.half_extents[2]
-        {
-            return Err(ConfigError::Invalid("the bow is longer than the hull"));
-        }
-        let positive = |values: &[f64]| values.iter().all(|v| v.is_finite() && *v > 0.0);
-        let not_negative = |values: &[f64]| values.iter().all(|v| v.is_finite() && *v >= 0.0);
-        let finite = |values: &[f64]| values.iter().all(|v| v.is_finite());
-        let rules = [
+        self.surfaces.iter().try_for_each(SurfaceConfig::check)?;
+        require(&[
             (
-                positive(&[self.body.mass])
-                    && positive(&self.body.half_extents)
-                    && finite(&self.body.centre_of_mass)
-                    && not_negative(&[self.body.drag_area, self.body.friction]),
-                "the hull needs a positive mass and size",
-            ),
-            (
-                self.draft() < 2.0 * self.body.half_extents[1],
+                self.draft() < 2.0 * body.half_extents[1],
                 "a boat must float: it is too heavy for its hull",
             ),
             (
                 self.surfaces
                     .iter()
-                    .all(|s| s.is_sound() && matches!(s.control, None | Some(FoilControl::Helm))),
-                "surfaces need a positive size and a stall above their angle of no lift, and only the helm moves them",
+                    .all(|s| matches!(s.control, None | Some(FoilControl::Helm))),
+                "only the helm moves the surfaces of a boat",
             ),
-        ];
-        match rules.iter().find(|(holds, _)| !holds) {
-            Some((_, what)) => Err(ConfigError::Invalid(what)),
-            None => Ok(()),
-        }?;
+        ])?;
         self.shell.map_or(Ok(()), |shell| {
-            let body = &self.body;
             shell.check(body.half_extents, body.mass, body.centre_of_mass, None)
         })
     }

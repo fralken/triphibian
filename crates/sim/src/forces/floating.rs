@@ -16,6 +16,7 @@
 use glam::{DMat3, DQuat, DVec3};
 use serde::Deserialize;
 
+use crate::error::{positive, require};
 use crate::{Body, ConfigError, ForceModel, GRAVITY, MountId, Step, WATER_DENSITY, WaterTelemetry};
 
 /// Half the height a face is given at least, in metres, so that a flat bottom meets the water
@@ -75,36 +76,40 @@ impl BowConfig {
 }
 
 impl BuoyancyConfig {
-    /// Refuses values that make no physical sense.
-    pub fn check(&self) -> Result<(), ConfigError> {
+    /// Refuses values that make no physical sense for a hull of this half length.
+    pub(crate) fn check(&self, half_length: f64) -> Result<(), ConfigError> {
         let [across, up, along] = self.cells;
-        if !(self.share > 0.0 && self.share <= 1.0) {
-            return Err(ConfigError::Invalid(
+        require(&[
+            (
+                self.share > 0.0 && self.share <= 1.0,
                 "the buoyant share is above 0, up to 1",
-            ));
-        }
-        if !((2..=8).contains(&across) && (1..=8).contains(&up) && (2..=8).contains(&along)) {
-            return Err(ConfigError::Invalid(
+            ),
+            (
+                (2..=8).contains(&across) && (1..=8).contains(&up) && (2..=8).contains(&along),
                 "buoyancy needs 2 to 8 cells across and along, and 1 to 8 up",
-            ));
-        }
-        if !(0.0..=2.0).contains(&self.damping) {
-            return Err(ConfigError::Invalid("the buoyancy damping is from 0 to 2"));
-        }
-        if !(0.0..=80.0).contains(&self.deadrise) {
-            return Err(ConfigError::Invalid("the deadrise is from 0 to 80 degrees"));
-        }
-        if let Some(bow) = &self.bow
-            && !(bow.length.is_finite() && bow.length > 0.0 && bow.width > 0.0 && bow.width <= 1.0)
-        {
-            return Err(ConfigError::Invalid(
+            ),
+            (
+                (0.0..=2.0).contains(&self.damping),
+                "the buoyancy damping is from 0 to 2",
+            ),
+            (
+                (0.0..=80.0).contains(&self.deadrise),
+                "the deadrise is from 0 to 80 degrees",
+            ),
+            (
+                self.bow
+                    .is_none_or(|b| positive(&[b.length, b.width]) && b.width <= 1.0),
                 "a bow needs a positive length and a width above 0, up to 1",
-            ));
-        }
-        if !(0.0..=0.1).contains(&self.skin) {
-            return Err(ConfigError::Invalid("the skin friction is from 0 to 0.1"));
-        }
-        Ok(())
+            ),
+            (
+                self.bow.is_none_or(|bow| bow.length <= 2.0 * half_length),
+                "the bow is longer than the hull",
+            ),
+            (
+                (0.0..=0.1).contains(&self.skin),
+                "the skin friction is from 0 to 0.1",
+            ),
+        ])
     }
 }
 
@@ -561,7 +566,7 @@ mod tests {
 
     #[test]
     fn values_without_physical_sense_are_refused() {
-        assert!(CONFIG.check().is_ok());
+        assert!(CONFIG.check(2.0).is_ok());
         for bad in [
             BuoyancyConfig {
                 deadrise: 81.0,
@@ -578,8 +583,16 @@ mod tests {
                 skin: 0.2,
                 ..CONFIG
             },
+            // Longer than a hull of 4 m.
+            BuoyancyConfig {
+                bow: Some(BowConfig {
+                    length: 4.5,
+                    width: 0.5,
+                }),
+                ..CONFIG
+            },
         ] {
-            assert!(bad.check().is_err(), "{bad:?}");
+            assert!(bad.check(2.0).is_err(), "{bad:?}");
         }
     }
 }

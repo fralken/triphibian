@@ -23,14 +23,21 @@ sim/src/
   simulation, body, ground, terrain    the loop, and what force models see of the world
   shell, impact, telemetry             bodywork, and what a step reports
   controls, error
-  forces/      tyre, wheel, drivetrain, gear, foil, propeller, outboard, floating, drag
-  vehicles/    car, plane, boat, floats: what a file says, and which forces it is made of
+  forces/      tyre, wheel, drivetrain, running_gear, gear, foil, propeller, outboard, floating, drag
+  vehicles/    car, plane, boat        what the file of each says, and which forces it is made of
+               hull, floats, vehicle   the hull, a pair of floats, the choice between the three
 ```
 
 A vehicle is put together from forces that do not know it, so `vehicles` uses `forces` and never the
 other way round. A new vehicle is a file in `vehicles`, with one in `forces` only if it needs a law that is
 not there. A kind may also take a part of another, as a plane does with floats and a car with an outboard engine
 ([decision 0017](decisions/0017-parts-of-other-kinds.md)). All public names are at the root of the crate, whatever folder they come from.
+
+**A piece of a file stands next to what it describes.** `OutboardConfig` is in `forces/outboard.rs`, beside the law
+that reads it, since both a boat and a car may have one; only what describes a whole vehicle, its hull or its floats is in
+`vehicles`. Each piece has a `check` of its own that refuses values which make no sense, so that a mistake is refused in
+the same way in every vehicle. A vehicle checks only what concerns the whole, such as that a boat is light enough to
+float.
 
 ### Inside the game
 

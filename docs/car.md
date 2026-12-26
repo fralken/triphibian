@@ -4,7 +4,7 @@ How a car is built from the pieces of [physics basics](physics.md), and what was
 
 ## One step
 
-A car is a `ForceModel` (`Car`) on a box hull, plus a second one for air drag (`Drag`). Everything
+A car is a `ForceModel` (`RunningGear`) on a box hull, plus a second one for air drag (`Drag`). Everything
 it needs comes from a `CarConfig`, read from [`assets/vehicles/car.toml`](../assets/vehicles/car.toml).
 In each step of 1/240 s it:
 

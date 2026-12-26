@@ -1,202 +1,160 @@
-//! A car's running gear: axles with wheels, engine, brakes and steering.
+//! Cars described in text files: a hull, axles with wheels, an engine with its gearbox, and an
+//! outboard engine for one that swims.
 
-use glam::DVec3;
+use glam::{DQuat, DVec3};
+use serde::Deserialize;
 
-use crate::forces::{Torques, Wheel};
+use crate::error::require;
 use crate::{
-    AxleConfig, Body, BrakeConfig, CarConfig, Drivetrain, EngineTelemetry, ForceModel, GRAVITY,
-    MountId, SteeringConfig, Step, TractionConfig,
+    AxleConfig, BodyConfig, BrakeConfig, BuoyancyConfig, ConfigError, Drag, Drivetrain,
+    EngineConfig, Floating, ForceModel, GRAVITY, GearboxConfig, Outboard, OutboardConfig,
+    RunningGear, ShellConfig, SteeringConfig, TractionConfig, TyreConfig, VehicleSpec, WheelConfig,
 };
 
-struct Axle {
-    config: AxleConfig,
-    /// Left and right.
-    wheels: [Wheel; 2],
+/// The car shipped with the simulator, also used by the tests.
+const STANDARD_CAR: &str = include_str!("../../../../assets/vehicles/car.toml");
+
+/// A complete car.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CarConfig {
+    /// The hull.
+    pub body: BodyConfig,
+    /// The engine.
+    pub engine: EngineConfig,
+    /// The gearbox.
+    pub gearbox: GearboxConfig,
+    /// The steering.
+    pub steering: SteeringConfig,
+    /// The brakes.
+    pub brakes: BrakeConfig,
+    /// The traction control.
+    pub traction: TractionConfig,
+    /// Size of the wheels, all alike.
+    pub wheel: WheelConfig,
+    /// Tyres, all alike.
+    pub tyre: TyreConfig,
+    /// The axles, each with two wheels.
+    pub axles: Vec<AxleConfig>,
+    /// How the hull floats. Without it the vehicle sinks.
+    #[serde(default)]
+    pub buoyancy: Option<BuoyancyConfig>,
+    /// A propeller in the water, for a car that is also a boat. It shares the pedals and the
+    /// steering wheel with the road wheels, and pushes only where it is wet.
+    #[serde(default)]
+    pub outboard: Option<OutboardConfig>,
+    /// Bodywork that can be dented. Without it the hull is rigid.
+    #[serde(default)]
+    pub shell: Option<ShellConfig>,
 }
 
-/// Everything that makes a hull drive: a [`ForceModel`] built from a [`CarConfig`].
-pub struct Car {
-    axles: Vec<Axle>,
-    drivetrain: Drivetrain,
-    steering: SteeringConfig,
-    brakes: BrakeConfig,
-    traction: TractionConfig,
-    /// Distance between the first and last axle, in metres.
-    wheelbase: f64,
-    /// Position of the last axle behind the centre, in metres.
-    rear: f64,
-    /// Lateral acceleration the tyres can give on a good road, in m/s².
-    cornering: f64,
-    steer: f64,
-    centre: Option<MountId>,
-}
-
-impl Car {
-    /// Builds the running gear described by `config`.
-    pub fn new(config: &CarConfig) -> Self {
-        let axles = config
-            .axles
-            .iter()
-            .map(|axle| {
-                let wheel = |side: f64| {
-                    let top = DVec3::new(side * axle.half_track, axle.height, axle.position);
-                    Wheel::new(top, axle.suspension, config.wheel, config.tyre)
-                };
-                Axle {
-                    config: axle.clone(),
-                    wheels: [wheel(-1.0), wheel(1.0)],
-                }
-            })
-            .collect();
-        let positions = || config.axles.iter().map(|axle| axle.position);
-        let rear = positions().fold(f64::MIN, f64::max);
-        let wheelbase = rear - positions().fold(f64::MAX, f64::min);
-        Self {
-            axles,
-            traction: config.traction,
-            wheelbase,
-            rear,
-            cornering: config.tyre.grip * GRAVITY,
-            drivetrain: Drivetrain::new(config.engine.clone(), config.gearbox.clone()),
-            steering: config.steering,
-            brakes: config.brakes,
-            steer: 0.0,
-            centre: None,
-        }
+impl CarConfig {
+    /// Reads and checks a vehicle file.
+    pub fn from_toml(text: &str) -> Result<Self, ConfigError> {
+        let config: Self = toml::from_str(text).map_err(ConfigError::Parse)?;
+        config.check()?;
+        Ok(config)
     }
 
-    /// Turns the road wheels towards what the steering wheel asks, at a limited rate. `ahead` is
-    /// the speed of the car along its nose, `aside` the speed of its rear axle to the right: a
-    /// tail that moves sideways tells a slide from an ordinary turn.
-    fn turn_wheels(&mut self, steering: f64, ahead: f64, aside: f64, dt: f64) {
-        let s = &self.steering;
-        let mut lock = s.max_angle.to_radians();
-        if s.aid_slip > 0.0 && ahead.abs() > 1.0 {
-            // The angle of the tightest turn the tyres can hold at this speed, plus their slip.
-            let mut useful =
-                (self.wheelbase * self.cornering / ahead.powi(2)).atan() + s.aid_slip.to_radians();
-            // Steering towards where the car is going, to catch a slide, needs more.
-            if steering * aside > 0.0 {
-                useful += aside.abs().atan2(ahead.abs());
-            }
-            lock = lock.min(useful);
-        }
-        let change = s.rate.to_radians() * dt;
-        self.steer += (steering * lock - self.steer).clamp(-change, change);
+    /// The car shipped with the simulator.
+    pub fn standard() -> Self {
+        Self::from_toml(STANDARD_CAR).expect("the shipped car is valid")
     }
 
-    /// Share of the engine torque the traction control lets through.
-    fn traction(&self) -> f64 {
-        if self.traction.limit <= 0.0 {
-            return 1.0;
+    fn check(&self) -> Result<(), ConfigError> {
+        self.body.check()?;
+        self.engine.check()?;
+        self.gearbox.check(self.engine.max_rpm)?;
+        self.steering.check()?;
+        self.brakes.check()?;
+        self.traction.check()?;
+        self.wheel.check()?;
+        self.tyre.check()?;
+        self.axles.iter().try_for_each(AxleConfig::check)?;
+        let shares: f64 = self.axles.iter().map(|a| a.drive_share).sum();
+        require(&[
+            (self.axles.len() >= 2, "a car needs at least two axles"),
+            (
+                self.axles.windows(2).all(|a| a[0].position < a[1].position),
+                "axles must be listed from front to back",
+            ),
+            (
+                (shares - 1.0).abs() < 1e-9,
+                "the drive shares must add up to 1",
+            ),
+            (
+                self.outboard.is_none() || self.buoyancy.is_some(),
+                "a car with an outboard engine must float: it needs [buoyancy]",
+            ),
+        ])?;
+        let body = &self.body;
+        if let Some(buoyancy) = &self.buoyancy {
+            buoyancy.check(body.half_extents[2])?;
         }
-        let worst = self
-            .axles
-            .iter()
-            .filter(|axle| axle.config.drive_share > 0.0)
-            .flat_map(|axle| &axle.wheels)
-            .map(Wheel::saturation)
-            .fold(0.0, f64::max);
-        (1.0 - (worst - self.traction.limit) / 0.5).clamp(0.0, 1.0)
-    }
-}
-
-impl ForceModel for Car {
-    fn attach(&mut self, body: &mut dyn Body) {
-        self.centre = Some(body.attach(DVec3::ZERO));
-        for axle in &mut self.axles {
-            for wheel in &mut axle.wheels {
-                wheel.attach(body);
-            }
+        if let Some(outboard) = &self.outboard {
+            outboard.check()?;
         }
+        self.shell.map_or(Ok(()), |shell| {
+            shell.check(body.half_extents, body.mass, body.centre_of_mass, None)
+        })
     }
 
-    fn apply(&mut self, step: &mut Step<'_>) {
-        let centre = step.body.mount(self.centre.expect("attached at spawn"));
-        let speed = centre.velocity.dot(centre.rotation * DVec3::NEG_Z);
-        let controls = step.controls;
-        let radius = self.axles[0].wheels[0].radius();
+    /// Half the widest track and half the distance between the first and last axle, in metres.
+    pub fn footprint(&self) -> (f64, f64) {
+        let (first, last) = (&self.axles[0], &self.axles[self.axles.len() - 1]);
+        let half_track = self.axles.iter().map(|a| a.half_track).fold(0.0, f64::max);
+        (half_track, (last.position - first.position) / 2.0)
+    }
 
-        let tail = centre.position + centre.rotation * (DVec3::Z * self.rear);
-        let aside = step.body.velocity_at(tail).dot(centre.rotation * DVec3::X);
-        self.turn_wheels(controls.steering, speed, aside, step.dt);
-        self.drivetrain
-            .select(step.dt, speed, controls.reverse, radius);
-
-        // Speed of the driven wheels, each axle weighted by its share of the drive.
-        let driven: f64 = self
-            .axles
-            .iter()
-            .map(|axle| {
-                axle.config.drive_share * (axle.wheels[0].spin() + axle.wheels[1].spin()) / 2.0
-            })
-            .sum();
-        // Pulling the handbrake also disengages the clutch: the engine can be revved at a
-        // standstill and does not fight the brake.
-        let engine = if controls.handbrake > 0.5 {
-            self.drivetrain.declutched(controls.throttle)
-        } else {
-            self.drivetrain.drive(driven, controls.throttle)
+    /// Height of the centre of the hull above level ground when the car is at rest.
+    pub fn ride_height(&self) -> f64 {
+        // Share of the weight on each of the first and last axle.
+        let (first, last) = (&self.axles[0], &self.axles[self.axles.len() - 1]);
+        let centre = self.body.centre_of_mass[2];
+        let on_first = (last.position - centre) / (last.position - first.position);
+        let height = |axle: &AxleConfig, share: f64| {
+            let load = self.body.mass * GRAVITY * share / 2.0;
+            let compression = load / axle.suspension.stiffness;
+            self.wheel.radius + axle.suspension.rest_length - compression - axle.height
         };
-        let rpm = self.drivetrain.rev(step.dt, engine.rpm);
-        let traction = self.traction();
-
-        for axle in &mut self.axles {
-            let config = &axle.config;
-            let readings = [axle.wheels[0].sense(step), axle.wheels[1].sense(step)];
-            // The anti-roll bar moves load to the wheel that is squeezed more.
-            let roll = config.anti_roll * (readings[0].compression - readings[1].compression);
-            // An open differential gives both wheels the same torque; a limited-slip one also
-            // drags the faster wheel and helps the slower.
-            let slip = config.limited_slip * (axle.wheels[1].spin() - axle.wheels[0].spin());
-            let share = config.drive_share / 2.0;
-            let steer = if config.steered { self.steer } else { 0.0 };
-
-            for (i, wheel) in axle.wheels.iter_mut().enumerate() {
-                let side = if i == 0 { 1.0 } else { -1.0 };
-                let load = (wheel.spring_force(&readings[i]) + side * roll).max(0.0);
-
-                // Anti-lock braking lets go of a wheel that is about to lock.
-                let locking = self.brakes.anti_lock
-                    && speed.abs() > 2.0
-                    && wheel.slip_ratio() * speed.signum() < -self.brakes.anti_lock_slip;
-                let brake = if locking {
-                    0.0
-                } else {
-                    controls.brake * config.brake_torque
-                };
-                let torques = Torques {
-                    drive: traction * share * engine.drive
-                        + if config.drive_share > 0.0 {
-                            side * slip
-                        } else {
-                            0.0
-                        },
-                    resist: brake
-                        + controls.handbrake * config.handbrake_torque
-                        + share * engine.resist,
-                    inertia: share * engine.inertia,
-                };
-                wheel.roll(step, &readings[i], load, steer, torques);
-            }
-        }
-
-        step.telemetry.braking = controls.brake > 0.0;
-        step.telemetry.engines.push(EngineTelemetry {
-            speed: rpm * std::f64::consts::TAU / 60.0,
-            thrust: 0.0,
-            gear: self.drivetrain.gear(),
-            throttle: controls.throttle,
-        });
+        (height(first, on_first) + height(last, 1.0 - on_first)) / 2.0
     }
 
-    fn reset(&mut self) {
-        self.steer = 0.0;
-        self.drivetrain.reset();
-        for axle in &mut self.axles {
-            for wheel in &mut axle.wheels {
-                wheel.reset();
-            }
+    fn running_gear(&self) -> RunningGear {
+        RunningGear::new(
+            &self.axles,
+            self.wheel,
+            self.tyre,
+            Drivetrain::new(self.engine.clone(), self.gearbox.clone()),
+            self.steering,
+            self.brakes,
+            self.traction,
+        )
+    }
+
+    /// The car standing on `ground`, turned by `rotation`. It heads towards -z when unturned.
+    pub fn vehicle(&self, ground: DVec3, rotation: DQuat) -> VehicleSpec {
+        let body = &self.body;
+        let centre_of_mass = DVec3::from_array(body.centre_of_mass);
+        let half = DVec3::from_array(body.half_extents);
+        let mut models: Vec<Box<dyn ForceModel>> = vec![
+            Box::new(self.running_gear()),
+            Box::new(Drag::new(body.drag_area, centre_of_mass)),
+        ];
+        if let Some(buoyancy) = &self.buoyancy {
+            models.push(Box::new(Floating::new(half, buoyancy)));
+        }
+        if let Some(outboard) = self.outboard {
+            // After the car, whose engine is the first in the telemetry.
+            models.push(Box::new(Outboard::new(outboard)));
+        }
+        VehicleSpec {
+            centre_of_mass,
+            friction: body.friction,
+            position: ground + rotation * DVec3::Y * self.ride_height(),
+            rotation,
+            models,
+            ..VehicleSpec::cuboid(half, body.mass)
         }
     }
 }

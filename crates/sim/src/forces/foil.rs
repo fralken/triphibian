@@ -9,7 +9,8 @@ use std::f64::consts::PI;
 use glam::DVec3;
 use serde::Deserialize;
 
-use crate::{Body, Controls, Fluid, FoilTelemetry, ForceModel, Medium, MountId, Step};
+use crate::error::{finite, not_negative, positive, require};
+use crate::{Body, ConfigError, Controls, Fluid, FoilTelemetry, ForceModel, Medium, MountId, Step};
 
 /// Which pilot input moves part of a strip.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -117,6 +118,95 @@ impl FoilSpec {
     /// Area in m².
     pub fn area(&self) -> f64 {
         self.span * self.chord
+    }
+}
+
+/// A strip of wing, tailplane, fin, rudder or keel, as read from a vehicle file: a [`FoilSpec`], or
+/// two of them, in degrees.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SurfaceConfig {
+    /// Centre of the strip at a quarter of its chord, in hull coordinates.
+    pub position: [f64; 3],
+    /// Length along the surface, in metres.
+    pub span: f64,
+    /// Width from front to back, in metres.
+    pub chord: f64,
+    /// How much the outer end is raised, in degrees: 0 for a flat surface, 90 for a fin.
+    pub dihedral: f64,
+    /// How much the leading edge is raised, in degrees.
+    pub incidence: f64,
+    /// Angle of attack with no lift, in degrees.
+    pub zero_lift: f64,
+    /// Angle of attack of the stall, in degrees.
+    pub stall: f64,
+    /// Drag coefficient with no lift.
+    pub drag: f64,
+    /// Aspect ratio of the whole surface the strip belongs to.
+    pub aspect: f64,
+    /// Whether there is a second strip mirrored on the other side.
+    #[serde(default)]
+    pub mirrored: bool,
+    /// The input that moves part of the strip, if any.
+    #[serde(default)]
+    pub control: Option<FoilControl>,
+    /// Share of the deflection of that part which acts as angle of attack.
+    #[serde(default)]
+    pub effectiveness: f64,
+}
+
+impl SurfaceConfig {
+    /// Refuses values that make no physical sense.
+    pub(crate) fn check(&self) -> Result<(), ConfigError> {
+        require(&[(
+            positive(&[self.span, self.chord, self.aspect])
+                && finite(&self.position)
+                && finite(&[self.dihedral, self.incidence, self.zero_lift, self.stall])
+                && not_negative(&[self.drag, self.effectiveness])
+                && self.stall > self.zero_lift,
+            "surfaces need a positive size and a stall above their angle of no lift",
+        )])
+    }
+
+    /// The strips of `surfaces`, mirrored ones included, in hull coordinates. `travel` gives the
+    /// angle, in radians and with its sense, through which the part moved by a control turns for
+    /// a strip at a position.
+    pub(crate) fn strips(
+        surfaces: &[Self],
+        travel: impl Fn(FoilControl, DVec3) -> f64,
+    ) -> Vec<FoilSpec> {
+        let mut strips = Vec::new();
+        for surface in surfaces {
+            let sides: &[f64] = if surface.mirrored {
+                &[1.0, -1.0]
+            } else {
+                &[1.0]
+            };
+            for &mirror in sides {
+                let [x, y, z] = surface.position;
+                let position = DVec3::new(mirror * x, y, z);
+                let (sin, cos) = surface.dihedral.to_radians().sin_cos();
+                let normal = DVec3::new(-mirror * sin, cos, 0.0);
+                let control = surface
+                    .control
+                    .map(|control| (control, travel(control, position) * surface.effectiveness));
+                strips.push(FoilSpec {
+                    position,
+                    normal,
+                    span: surface.span,
+                    chord: surface.chord,
+                    incidence: surface.incidence.to_radians(),
+                    section: Section {
+                        zero_lift: surface.zero_lift.to_radians(),
+                        stall: surface.stall.to_radians(),
+                        drag: surface.drag,
+                        aspect: surface.aspect,
+                    },
+                    control,
+                });
+            }
+        }
+        strips
     }
 }
 
