@@ -68,7 +68,8 @@ few g. The tests in `crates/sim/tests/boat.rs` hold these limits: 14 to 19 m/s, 
 - **Camera.** It chases from further back than the car's and does not follow the slope of the
   hull, or the view would nod with every wave.
 - **Wake, spray and sound** of the water follow the hull ([water.md](water.md#what-the-game-draws-and-plays)).
-- **Instruments:** speed, throttle, gear (`F` or `R`), engine speed and the seed.
+- **Instruments:** speed, throttle, gear (`F` or `R`), engine speed, the height of the waves when there are any,
+  and the seed. All seas are equally steep, larger waves being longer too, so the eye alone cannot tell their height.
 - **Drawn** ([`boat.look.toml`](../assets/vehicles/boat.look.toml)): the hull follows the plan shape the physics floats
   and stays inside the collision box; a low cabin, from the end of the foredeck to the open cockpit aft, is shut off from the cockpit by a
   bulkhead and has its roof at the top of the box, so it adds nothing to what collides or floats; the floor of the cockpit is above the water line, since the

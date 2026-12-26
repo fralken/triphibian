@@ -136,6 +136,12 @@ impl Waves {
         self.highest
     }
 
+    /// The significant height the sea was made with, in metres: about that of its larger waves.
+    pub fn significant_height(&self) -> f64 {
+        let squares: f64 = self.waves.iter().map(|wave| wave.amplitude.powi(2)).sum();
+        4.0 * (squares / 2.0).sqrt()
+    }
+
     /// Height of the surface over (x, z) at `time`, in metres from the mean level.
     pub fn height(&self, x: f64, z: f64, time: f64) -> f64 {
         if self.highest == 0.0 {
@@ -221,6 +227,7 @@ mod tests {
     fn the_surface_is_as_rough_as_asked_and_never_higher_than_the_highest() {
         for height in [0.1, 0.5, 2.0, 4.0] {
             let waves = Waves::new(7, height, DVec3::X);
+            assert!((waves.significant_height() - height).abs() < 1e-9);
             let (mut sum, mut squares, mut count) = (0.0, 0.0, 0.0);
             for (x, z, t) in places() {
                 let level = waves.height(x, z, t);

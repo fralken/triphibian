@@ -6,7 +6,7 @@ use bevy::{
     prelude::*,
 };
 
-use triphibian_sim::{DQuat, DVec3, VehicleConfig};
+use triphibian_sim::{DQuat, DVec3, EndlessWorld, VehicleConfig};
 
 use crate::physics::Physics;
 use crate::scene::{Origin, Scene};
@@ -279,7 +279,7 @@ fn dashboard(
 ) {
     let paused = if time.is_paused() { "   PAUSED" } else { "" };
     let place = match &*scene {
-        Scene::Endless(world) => format!("   seed {}", world.seed()),
+        Scene::Endless(world) => format!("{}   seed {}", weather(&physics, world), world.seed()),
         Scene::Flat(_) => String::new(),
     };
     if physics.is_plane() {
@@ -288,19 +288,10 @@ fn dashboard(
         let engine = physics.engine();
         let rpm = engine.map_or(0.0, |e| e.speed * 60.0 / std::f64::consts::TAU);
         let throttle = engine.map_or(0.0, |e| e.throttle);
-        let wind = match &*scene {
-            Scene::Endless(world) if world.wind().length() > 0.1 => {
-                let w = world.wind();
-                // Compass bearing the wind comes from, with north towards -z.
-                let from = (-w.x).atan2(w.z).to_degrees().rem_euclid(360.0);
-                format!("wind {:.0} m/s from {from:.0} deg   ", w.length())
-            }
-            _ => String::new(),
-        };
         text.0 = format!(
             "{:3.0} km/h   {:4.0} m ({:.0} above the ground)   {:+.1} m/s\n\
              throttle {:3.0}%   {rpm:4.0} rpm   angle {:+.0} deg   {:.1} g\n\
-             {wind}{}{paused}",
+             heading {:3.0} deg{place}{paused}",
             flight.airspeed * 3.6,
             metres(state.position.y),
             metres(flight.above_ground),
@@ -308,7 +299,7 @@ fn dashboard(
             throttle * 100.0,
             flight.angle_of_attack.to_degrees(),
             flight.load_factor,
-            place.trim_start(),
+            bearing(state.rotation * DVec3::NEG_Z),
         );
         return;
     }
@@ -340,6 +331,29 @@ fn dashboard(
         Scene::Flat(_) => String::new(),
     };
     text.0 = format!("{speed:3.0} km/h   gear {gear}   {rpm:4.0} rpm{altitude}{place}{paused}");
+}
+
+/// The wind and the waves, when there are any and the vehicle feels them: the wind in an aircraft,
+/// the waves in whatever lives on the water or has ended up in it.
+fn weather(physics: &Physics, world: &EndlessWorld) -> String {
+    let mut text = String::new();
+    let wind = world.wind();
+    if physics.is_plane() && wind.length() > 0.1 {
+        let from = bearing(-wind);
+        text += &format!("   wind {:.0} m/s from {from:.0} deg", wind.length());
+    }
+    let waves = world.waves().significant_height();
+    if waves > 0.0 && (physics.config.afloat() || !physics.telemetry().water.is_empty()) {
+        text += &format!("   waves {waves:.1} m");
+    }
+    text
+}
+
+/// Compass bearing of a direction in whole degrees, from 0 to 359: north is towards -z, east
+/// towards +x.
+fn bearing(direction: DVec3) -> f64 {
+    let degrees = direction.x.atan2(-direction.z).to_degrees();
+    degrees.round().rem_euclid(360.0)
 }
 
 /// A height rounded for the instruments: a vehicle afloat sits a hair above or below zero, and
@@ -425,7 +439,41 @@ fn arrows(show: Res<ShowArrows>, physics: Res<Physics>, origin: Res<Origin>, mut
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
+    use triphibian_sim::{BoatConfig, CarConfig, PlaneConfig};
+
     use super::*;
+
+    #[test]
+    fn bearings_go_round_the_compass_from_the_north() {
+        let (north, east) = (DVec3::NEG_Z, DVec3::X);
+        assert_eq!(bearing(north), 0.0);
+        assert_eq!(bearing(east), 90.0);
+        assert_eq!(bearing(-north), 180.0);
+        assert_eq!(bearing(-east), 270.0);
+        // Climbing changes nothing, and a hair west of north is 0 and not 360.
+        assert_eq!(bearing(north + east + DVec3::Y), 45.0);
+        assert_eq!(bearing(north - 0.001 * east), 0.0);
+    }
+
+    #[test]
+    fn wind_and_waves_are_told_to_the_vehicles_that_feel_them() {
+        let told = |vehicle: VehicleConfig, wind: f64, waves: f64| {
+            let world = Arc::new(EndlessWorld::new(42).with_wind(wind).with_waves(waves));
+            let physics = Physics::new(vehicle, &Scene::Endless(world.clone()), None, None);
+            weather(&physics, &world)
+        };
+        let car = || VehicleConfig::Car(CarConfig::standard());
+        let plane = || VehicleConfig::Plane(PlaneConfig::standard());
+        let boat = || VehicleConfig::Boat(BoatConfig::standard());
+        assert_eq!(told(car(), 8.0, 1.0), "");
+        assert_eq!(told(plane(), 0.0, 1.0), "");
+        let wind = told(plane(), 8.0, 1.0);
+        assert!(wind.starts_with("   wind 8 m/s from ") && !wind.contains("waves"));
+        assert_eq!(told(boat(), 8.0, 0.5), "   waves 0.5 m");
+        assert_eq!(told(boat(), 8.0, 0.0), "");
+    }
 
     /// An app with the help and the legend, the arrows on, and no window.
     fn app() -> App {
