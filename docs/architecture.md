@@ -16,6 +16,29 @@ Vehicles and worlds are described in files: see [assets.md](assets.md). What cou
 | `triphibian-lab` | no | runs scenarios and writes CSV |
 | `triphibian-game` | yes | input, camera, terrain drawing, instruments |
 
+An arrow points from a crate to what it uses. Nothing points back: the simulator does not know that there is a game.
+
+```mermaid
+flowchart TB
+    game["<b>game</b><br/>what the player sees, hears and does"]
+    lab["<b>lab</b><br/>scenarios without graphics, to CSV"]
+    map["<b>map</b><br/>example: a world from above"]
+    sim["<b>sim</b><br/>vehicles, forces, the step"]
+    mini["<b>miniphysics</b><br/>a small physics core, for learning"]
+    environment["<b>environment</b><br/>terrain, sea, wind"]
+    bevy(["Bevy"])
+    rapier(["Rapier"])
+
+    game --> sim
+    game --> bevy
+    lab --> sim
+    lab --> mini
+    map --> environment
+    sim --> environment
+    sim --> rapier
+    mini -. "only its tests, to compare" .-> rapier
+```
+
 ### Inside the simulator
 
 ```text
@@ -39,6 +62,37 @@ that reads it, since both a boat and a car may have one; only what describes a w
 the same way in every vehicle. A vehicle checks only what concerns the whole, such as that a boat is light enough to
 float.
 
+### One step of the simulator
+
+The game and the lab both do the same three things: build a `Simulation` from an `Environment`, `spawn` a vehicle, then give
+it `Controls` and call `step()`, 240 times for each second. This is what a step does:
+
+```mermaid
+sequenceDiagram
+    participant S as Simulation
+    participant E as Environment
+    participant M as ForceModel<br/>(tyre, foil, hull...)
+    participant W as Ground and Body
+    participant R as Rapier
+
+    S->>E: height() near each vehicle
+    S->>R: terrain colliders that are missing
+    loop each force model of each vehicle
+        S->>M: apply(Step)
+        M->>E: fluid(), water_level()
+        M->>W: Ground::cast(), Body::mount()
+        W->>R: ray casts
+        M->>W: Body::apply_force()
+        M-->>S: telemetry
+    end
+    S->>R: the sum of the forces on each hull
+    S->>R: step: motion, contacts, dents
+    S->>R: what was hit, and how hard
+    Note over S: splashes and impacts are kept until taken
+```
+
+A force model never calls another one. What they do to each other goes through the motion of the hull, one step later.
+
 ### Inside the game
 
 ```text
@@ -51,9 +105,113 @@ game/src/
   effects/     what follows from the telemetry: marks, smoke, trails, wake, spray, sparks
 ```
 
-`world`, `view` and `effects` read the simulation and never write to it. The controls and the help go by the kind of vehicle.
+**How the pieces talk.** In Bevy the modules hardly call each other: each adds *systems*, functions that Bevy runs at every
+frame, and they share data through *resources*. In the diagram rectangles are modules, rounded boxes are resources, and
+**an arrow says where data goes**.
+
+```mermaid
+flowchart TB
+    toml[/"assets/*.toml"/] --> files["files/<br/>library"]
+    files --> main["main"]
+    main --> looks(["VehicleLook, WorldLook"])
+    main --> scene(["Scene<br/>the world"])
+    main --> physics(["<b>Physics</b><br/>Simulation, vehicle"])
+    scene -- "the same world" --> physics
+    player[/"keys, mouse, gamepad"/] --> input["input"]
+    input -- "Controls, R, T" --> physics
+    physics -- "position" --> origin(["Origin<br/>what is drawn at zero"])
+
+    subgraph readers ["Readers: none of them changes the simulation"]
+        direction LR
+        view["view/<br/>the vehicle"]
+        effects["effects/<br/>smoke, wake, sparks"]
+        world["world/<br/>ground, sea, sky"]
+        camera["camera"]
+        hud["hud"]
+        audio["audio"]
+        camera -- "where it looks from" --> world
+        view ~~~ hud
+        effects ~~~ audio
+    end
+
+    physics --> readers
+    scene --> readers
+    looks --> readers
+    origin --> readers
+```
+
+`Physics` (`physics.rs`) is the only door to the simulator: it holds the `Simulation`, steps it, and answers questions such as
+`flight()` or `by_outboard()`. Only `input` writes to it. What each reader takes:
+
+| Reader | From `Physics` | Also from |
+|---|---|---|
+| `view` | pose, wheels, engines, controls, dents | `VehicleLook` |
+| `effects` | wheels, foils, wet cells, splashes, impacts | both looks |
+| `camera` | pose, stall, jolt, height of the ground and the sea | `VehicleLook`, `Scene`, the mouse and the right stick |
+| `hud` | speed, engine, flight, forces for the arrows | `Scene`: seed, wind, waves |
+| `audio` | engine, wheels, speed in water, splashes, impacts, stall warning | `VehicleLook` |
+| `world` | time of the waves, pose of the hull that keeps the sea out | `Scene`, both looks, the camera |
+
+**One frame.** The simulator runs at its own rate, so a frame holds as many steps as fit in it: four at 60 frames a
+second, sometimes none. Everything drawn is therefore placed between the last two steps.
+
+```mermaid
+flowchart TB
+    subgraph before ["1. PreUpdate"]
+        direction LR
+        controls["input<br/>reads keys and gamepad"]
+        zero["scene<br/>moves the origin near the vehicle"]
+        controls ~~~ zero
+    end
+    subgraph fixed ["2. FixedUpdate, 0 or more times"]
+        step["physics<br/>Simulation::step()"]
+    end
+    subgraph update ["3. Update"]
+        direction LR
+        gather["physics<br/>gather_events:<br/>splashes, impacts, jolt"]
+        cam["camera<br/>follow, shake"]
+        ground["world<br/>terrain, sea, sky, clouds"]
+        events["audio, spray, sparks"]
+        free["view, hud, the other effects:<br/>in any order"]
+        gather --> cam --> ground
+        gather --> events
+    end
+    subgraph after ["4. PostUpdate"]
+        emit["effects<br/>new particles"]
+    end
+    before --> fixed --> update --> after
+```
+
+The controls and the help go by the kind of vehicle.
 The rest asks `VehicleConfig` what it has: `afloat()` (does it live on the water), `has_wheels()`, `outboard()`,
 `hulls()`. A vehicle that mixes parts then needs no case of its own.
+
+### Inside the lab
+
+The lab has no Bevy and no systems: here an arrow is a plain call.
+
+```mermaid
+flowchart LR
+    main["main<br/>options"] --> run["scenario::run"]
+    test["tests/reference<br/>every scenario"] --> run
+    run --> driving["driving"]
+    run --> flying["flying"]
+    run --> boating["boating"]
+    run --> boxes["run_rapier<br/>boxes: fall, slope, float"]
+    run -- "--engine mini" --> small["run_mini<br/>boxes: fall, slope, tumble"]
+    driving --> sim(["sim: Simulation"])
+    flying --> sim
+    boating --> sim
+    boxes --> sim
+    small --> mini(["miniphysics"])
+    main --> csv["csv::write"]
+    test --> csv
+    test -. "compares" .-> kept[/"reference/*.csv"/]
+```
+
+`driving`, `flying` and `boating` each set the scene, drive by a script, so many seconds of throttle and then the brake, and
+return one `Sample` for each step. The test keeps one in 60 and fails if any has moved
+([testing.md](testing.md)).
 
 ## Division of work
 
@@ -129,10 +287,6 @@ sum of their stiffness ([decision 0013](decisions/0013-forces-on-hull-faces.md))
 hit is a vehicle, its identifier, so that the opposite force can be applied to it. `Ground` is answered by
 Rapier ray casts, so wheels can drive on terrain, ramps, bridges and other vehicles alike. One ray
 per wheel to start with; several rays if sharp steps feel wrong.
-
-Crates depend on each other in one direction: `environment` <- `sim` <- `lab`, `game`.
-
-Each step, the simulation resets the user forces, runs the vehicle modules, then steps Rapier.
 
 A new medium or vehicle adds modules and data. It does not change existing force models.
 How hulls float is in [water.md](water.md).
