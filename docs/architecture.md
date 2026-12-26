@@ -141,7 +141,7 @@ pictures and sound:
 | Telemetry | Content | Used for |
 |---|---|---|
 | wheel | contact point and normal, surface, load, slip, spin | skid marks, tyre smoke, dust, squeal |
-| foil | tip positions, force, lift, angle of attack, stall | wing-tip trails, mist over the wing, buffeting, stall warning |
+| foil | tip positions, force, lift, angle of attack, stall | wing-tip trails, mist over the wing, shaking of the view, stall warning |
 | engine, propeller | speed, thrust; a car with a propeller has two, that of the wheels first | engine sound, propeller disc |
 | impacts | for each thing touched: point, normal, sum and strongest value of the push, sliding speed, surface, since last taken | sparks, dust, crunch, scrape |
 | dents | how far each node of the bodywork has moved, and a counter of the changes | bending the parts drawn on the hull |

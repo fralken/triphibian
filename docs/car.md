@@ -198,7 +198,8 @@ and the car is seen from behind and below, not from above. The height above the 
 perpendicular is the same on the flat and on a slope, and a test checks it.
 
 The viewer can look round the car with the mouse or the right stick and return with `C`; see
-[the aeroplane's camera](airplane.md#camera) for how that works, which is the same for both.
+[the aeroplane's camera](airplane.md#camera) for how that works, which is the same for both. So is the
+shaking of the view after a blow.
 
 ### How it is drawn
 

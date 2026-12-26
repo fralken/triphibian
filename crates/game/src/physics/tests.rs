@@ -302,7 +302,7 @@ fn pull_after_take_off(hold: f64) -> (bool, f64) {
         if pulled_at.is_some_and(|at| now - at < 10.0) {
             let flight = physics.flight();
             warned += if flight.warning { STEP } else { 0.0 };
-            stalled |= flight.stalled;
+            stalled |= flight.stall > 0.0;
         }
     }
     assert!(pulled_at.is_some(), "never reached the speed");
@@ -320,6 +320,104 @@ fn the_stall_warning_ignores_a_quick_pull_but_sounds_when_the_wing_is_held_at_it
     let (_, warned) = pull_after_take_off(3.0);
     println!("three seconds: warning for {warned:.2} s");
     assert!(warned > 1.0, "{warned}");
+}
+
+#[test]
+fn the_wing_counts_as_stalled_only_when_the_nose_begins_to_fall() {
+    // The stick is pulled right back and held at half throttle: the warning soon sounds, but the
+    // aircraft goes on pulling up for seconds before it lets go.
+    let scene = Scene::Endless(Arc::new(EndlessWorld::new(42)));
+    let plane = VehicleConfig::Plane(PlaneConfig::standard());
+    let mut physics = Physics::new(plane, &scene, None, Some(800.0));
+    let (mut warned_at, mut stalled_at, mut falling_at) = (None, None, None);
+    for i in 0..(8.0 / STEP) as usize {
+        let t = i as f64 * STEP;
+        let controls = Controls {
+            throttle: 0.5,
+            pitch: (t / 0.5).min(1.0),
+            ..Controls::default()
+        };
+        let id = physics.id;
+        physics.sim.set_controls(id, controls);
+        physics.step();
+        let (flight, state) = (physics.flight(), physics.state());
+        let nose_up = (state.rotation.inverse() * state.angular_velocity).x;
+        if flight.warning {
+            warned_at.get_or_insert(t);
+        }
+        if flight.stall > 0.0 {
+            stalled_at.get_or_insert(t);
+        }
+        if t > 1.0 && nose_up < 0.0 {
+            falling_at.get_or_insert(t);
+        }
+    }
+    let [warned, stalled, falling] =
+        [warned_at, stalled_at, falling_at].map(|at| at.expect("it happens"));
+    println!("warning after {warned:.1} s, stall {stalled:.1}, nose falling {falling:.1}");
+    assert!(stalled > warned + 2.0, "{warned} {stalled}");
+    assert!((stalled - falling).abs() < 0.5, "{stalled} {falling}");
+}
+
+/// The strongest jolt over some seconds, in g, with the pilot doing the same all along.
+fn strongest_jolt(physics: &mut Physics, controls: Controls, seconds: f64) -> f64 {
+    let id = physics.id;
+    physics.sim.set_controls(id, controls);
+    physics.motion.jolt = 0.0;
+    (0..(seconds / STEP) as usize).for_each(|_| physics.step());
+    physics.motion.jolt
+}
+
+#[test]
+fn walls_and_capsizes_jolt_a_vehicle_but_waves_and_turns_do_not() {
+    let sea = |vehicle, waves| {
+        let world = EndlessWorld::new(42).with_waves(waves);
+        let mut physics = Physics::new(vehicle, &Scene::Endless(Arc::new(world)), None, None);
+        strongest_jolt(&mut physics, Controls::default(), 3.0);
+        physics
+    };
+    let full = |pitch| Controls {
+        throttle: 1.0,
+        pitch,
+        ..Controls::default()
+    };
+    let boat = || VehicleConfig::Boat(BoatConfig::standard());
+    let mut calm = sea(boat(), 0.0);
+    let mut rough = sea(boat(), 1.0);
+    let (calm, rough) = (
+        strongest_jolt(&mut calm, full(0.0), 20.0),
+        strongest_jolt(&mut rough, full(0.0), 30.0),
+    );
+    let scene = Scene::Endless(Arc::new(EndlessWorld::new(42)));
+    let plane = VehicleConfig::Plane(PlaneConfig::standard());
+    let mut plane = Physics::new(plane, &scene, None, Some(800.0));
+    let pull = strongest_jolt(&mut plane, full(1.0), 4.0);
+    println!("boat: calm {calm:.1} g, waves of 1 m {rough:.1} g; plane pulling up {pull:.1} g");
+    assert!(calm < 1.0 && rough < 2.0 && pull < 1.5);
+
+    // The seaplane, with the stick let go while it hops from wave to wave, digs in and goes over.
+    let mut seaplane = sea(seaplane(), 0.3);
+    let hopping = strongest_jolt(&mut seaplane, full(1.0), 14.0);
+    let over = strongest_jolt(&mut seaplane, full(0.0), 8.0);
+    println!("seaplane: running {hopping:.1} g, going over {over:.1} g");
+    assert!(seaplane.state().rotation.mul_vec3(DVec3::Y).y < 0.0);
+    assert!(over > 2.5, "{over}");
+
+    let mut car = flat(
+        "kind = \"flat\"\nbase = \"asphalt\"\n\
+         [[obstacles]]\nname = \"wall\"\nkind = \"box\"\nsize = [10.0, 3.0, 2.0]\nat = [0.0, 0.0, -20.0]\n\
+         surface = \"metal\"\n",
+    );
+    strongest_jolt(&mut car, Controls::default(), 1.0);
+    let crash = strongest_jolt(&mut car, full(0.0), 5.0);
+    println!("car against a wall {crash:.1} g");
+    assert!(crash > 8.0, "{crash}");
+    // Being put back is not a blow.
+    car.restart();
+    car.set_upright();
+    let put_back = strongest_jolt(&mut car, Controls::default(), 1.0);
+    println!("put back on its wheels {put_back:.1} g");
+    assert!(put_back < 2.0, "{put_back}");
 }
 
 #[test]
@@ -347,7 +445,7 @@ fn slowing_down_in_level_flight_the_warning_comes_before_the_stall() {
         if flight.warning && warning_at.is_none() {
             warning_at = Some(flight.airspeed);
         }
-        if flight.stalled && stalled_at.is_none() {
+        if flight.stall > 0.0 && stalled_at.is_none() {
             stalled_at = Some(flight.airspeed);
         }
         if stalled_at.is_some() {
@@ -435,7 +533,7 @@ fn a_plane_can_start_in_the_air_and_returns_there_on_restart() {
     assert!((flight.above_ground - 300.0).abs() < 1.0 && flight.airspeed > 40.0);
     drive(&mut physics, 0.6, 3.0, |_| {});
     let flight = physics.flight();
-    assert!(flight.airborne && !flight.stalled && flight.load_factor > 0.5);
+    assert!(flight.airborne && flight.stall == 0.0 && flight.load_factor > 0.5);
     physics.restart();
     assert!((physics.flight().above_ground - 300.0).abs() < 1.0);
     assert!(physics.flight().airspeed > 40.0);

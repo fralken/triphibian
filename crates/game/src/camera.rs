@@ -9,7 +9,7 @@ use bevy::{pbr::DistanceFog, pbr::FogFalloff, prelude::*};
 use triphibian_sim::DVec3;
 
 use crate::files::vehicle_look::{CameraLook, VehicleLook};
-use crate::physics::Physics;
+use crate::physics::{Physics, gather_events};
 use crate::scene::{Origin, OriginMoved, Scene};
 use crate::world::terrain::REACH;
 
@@ -33,8 +33,16 @@ const CATCH_UP: f32 = 12.0;
 const ZOOM: (f32, f32) = (0.35, 5.0);
 /// Lowest and highest angle of the camera over the horizon of the vehicle, in radians.
 const ELEVATION: (f32, f32) = (-0.25, 1.45);
-/// Shaking of the view in a stall, in metres: when it is close and when the wing has let go.
-const BUFFET: [f32; 2] = [0.05, 0.2];
+/// Shaking of the view, as the angle it swings through in radians: with the wing fully stalled, and
+/// at the hardest blow.
+const BUFFET: f32 = 0.012;
+const BLOW: f32 = 0.025;
+/// The jolt from which a blow shakes the view and the one that shakes it most, in g. Waves
+/// under a boat and a pull on the stick stay below the first; a wall at 3 m/s gives about 6.
+const FELT: f64 = 2.0;
+const HARDEST: f64 = 20.0;
+/// How long the shaking of a blow takes to die, in seconds.
+const DYING: f32 = 0.25;
 
 /// The camera is in place for this frame: whatever is drawn around it runs after this.
 #[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -59,8 +67,10 @@ impl Plugin for CameraPlugin {
                 (
                     follow.run_if(|physics: Res<Physics>| !physics.is_plane()),
                     follow_plane.run_if(|physics: Res<Physics>| physics.is_plane()),
+                    shake.after(follow).after(follow_plane),
                 )
-                    .in_set(CameraPlaced),
+                    .in_set(CameraPlaced)
+                    .after(gather_events),
             );
     }
 }
@@ -288,15 +298,6 @@ fn follow_plane(
         orbit.zoom(),
     );
     camera.translation = position + offset;
-    // A wing close to the stall, or past it, shakes the view.
-    let flight = physics.flight();
-    if flight.warning {
-        let amount = BUFFET[usize::from(flight.stalled)];
-        let t = time.elapsed_secs();
-        let side = ahead.cross(up);
-        camera.translation +=
-            side * amount * (t * 61.0).sin() + up * amount * (t * 83.0 + 1.0).sin();
-    }
     above_ground(&mut camera, &physics, &origin);
     let target = aim(
         position + ahead * 2.0 + up * 0.3,
@@ -304,6 +305,37 @@ fn follow_plane(
         &orbit,
     );
     camera.look_at(target, up);
+}
+
+/// How hard a jolt of so many g shakes the view, from 0 to 1. The root keeps a light blow from
+/// going unseen next to a crash.
+fn blow(jolt: f64) -> f32 {
+    ((jolt - FELT) / (HARDEST - FELT)).clamp(0.0, 1.0).sqrt() as f32
+}
+
+/// Shakes the view while the wing is stalled, and for a moment after a blow, whatever the vehicle.
+/// Only the direction changes: the camera is placed anew from the vehicle in every frame, so
+/// nothing of this is left in the next.
+fn shake(
+    physics: Res<Physics>,
+    time: Res<Time>,
+    mut camera: Single<&mut Transform, With<Camera3d>>,
+    mut blown: Local<f32>,
+) {
+    *blown = (*blown * (-time.delta_secs() / DYING).exp()).max(blow(physics.jolt));
+    let stall = if physics.is_plane() {
+        physics.flight().stall as f32
+    } else {
+        0.0
+    };
+    let amount = (BUFFET * stall).max(BLOW * *blown);
+    let t = time.elapsed_secs();
+    camera.rotate_local(Quat::from_euler(
+        EulerRot::YXZ,
+        amount * (t * 61.0).sin(),
+        amount * (t * 83.0 + 1.0).sin(),
+        0.0,
+    ));
 }
 
 fn follow(
@@ -410,6 +442,14 @@ mod tests {
         setup(app.world_mut());
         app.update();
         app.world().resource::<Orbit>().wanted
+    }
+
+    #[test]
+    fn a_blow_shakes_the_view_only_when_it_is_felt_and_no_more_than_so_much() {
+        assert_eq!(blow(0.0), 0.0);
+        assert_eq!(blow(FELT), 0.0);
+        assert!(blow(4.0) > 0.2 && blow(4.0) < blow(8.0));
+        assert_eq!(blow(100.0), 1.0);
     }
 
     fn dragged(button: Option<MouseButton>) -> Vec3 {

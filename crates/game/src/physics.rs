@@ -21,6 +21,12 @@ const WARNING: f64 = 0.05;
 /// key pulls the stick all the way back in half a second, and the angle swings past the warning
 /// for a moment at every take-off, with the wing in no danger.
 const WARNING_DELAY: f64 = 0.3;
+/// This far past its stall angle the flow has left the wing altogether, in radians: the ten degrees
+/// over which a strip of wing turns into a flat plate.
+const LET_GO: f64 = 0.17;
+/// A jolt is what is left of the acceleration of the vehicle over the first of these times, in
+/// seconds, without its mean over the second: a tight turn is not a jolt, a wall is.
+const JOLT: (f64, f64) = (1.0 / 60.0, 0.2);
 /// How far below its stall angle the wing is taken to be when it is not flying, in radians.
 const FAR: f64 = 0.5;
 
@@ -55,6 +61,7 @@ pub fn gather_events(mut physics: ResMut<Physics>) {
     physics.gathered_for = f64::from(std::mem::take(&mut physics.steps)) * STEP;
     physics.splashes = physics.sim.take_splashes(physics.id);
     physics.impacts = physics.sim.take_impacts(physics.id);
+    physics.jolt = std::mem::take(&mut physics.motion.jolt);
 }
 
 fn step(mut physics: ResMut<Physics>) {
@@ -65,6 +72,36 @@ fn step(mut physics: ResMut<Physics>) {
 struct Pose {
     position: DVec3,
     rotation: DQuat,
+}
+
+/// How the velocity of the vehicle has been changing.
+#[derive(Clone, Copy, Debug, Default)]
+struct Motion {
+    velocity: DVec3,
+    /// Mean acceleration over the two times of [`JOLT`], in m/s².
+    sudden: DVec3,
+    usual: DVec3,
+    /// The strongest jolt since it was last taken, in g.
+    jolt: f64,
+}
+
+impl Motion {
+    /// Just put there with this velocity: that is not a jolt.
+    fn at(velocity: DVec3) -> Self {
+        Self {
+            velocity,
+            ..Self::default()
+        }
+    }
+
+    /// Takes in the velocity after one more step.
+    fn follow(&mut self, velocity: DVec3) {
+        let acceleration = (velocity - self.velocity) / STEP;
+        self.velocity = velocity;
+        self.sudden += (acceleration - self.sudden) * (1.0 - (-STEP / JOLT.0).exp());
+        self.usual += (acceleration - self.usual) * (1.0 - (-STEP / JOLT.1).exp());
+        self.jolt = self.jolt.max((self.sudden - self.usual).length() / GRAVITY);
+    }
 }
 
 /// What a pilot reads off the instruments.
@@ -82,8 +119,8 @@ pub struct Flight {
     pub airborne: bool,
     /// The wing is close to the stall, or past it.
     pub warning: bool,
-    /// Part of the wing has stalled.
-    pub stalled: bool,
+    /// How far the wing is past its stall: 0 while it holds, 1 when the flow has left it.
+    pub stall: f64,
 }
 
 /// The simulator and the vehicle the player drives or flies.
@@ -106,6 +143,10 @@ pub struct Physics {
     pub splashes: Vec<Splash>,
     pub impacts: Vec<Impact>,
     pub gathered_for: f64,
+    /// The strongest jolt the vehicle took in that time, in g, whatever gave it: a wall, the
+    /// ground, a wave.
+    pub jolt: f64,
+    motion: Motion,
     /// Steps taken since these were gathered.
     steps: u32,
 }
@@ -180,6 +221,8 @@ impl Physics {
             splashes: Vec::new(),
             impacts: Vec::new(),
             gathered_for: 0.0,
+            jolt: 0.0,
+            motion: Motion::default(),
             steps: 0,
         };
         physics.launch();
@@ -203,6 +246,7 @@ impl Physics {
         self.current = pose(&self.sim.state(self.id));
         self.previous = self.current;
         self.wing_margin = -FAR;
+        self.motion = Motion::at(self.state().velocity);
     }
 
     /// Whether the vehicle has wings: a lever for a throttle, a stall to warn of, vapour and
@@ -233,15 +277,11 @@ impl Physics {
         let airborne = self.in_the_air();
         // Slower than this, the angle of the flow means nothing.
         let flying = airspeed > 10.0;
-        let (mut stalled, mut lift) = (false, 0.0);
+        let mut lift = 0.0;
         for (strip, foil) in self.strips.iter().zip(&telemetry.foils) {
             // What stands upright, as a fin or a rudder in the water, holds nothing up.
             if strip.normal.y.abs() > 0.5 {
                 lift += foil.lift;
-            }
-            // Only the wing counts: the strips ahead of the middle.
-            if flying && airborne && strip.position.z < 1.0 {
-                stalled |= foil.stalled;
             }
         }
         Flight {
@@ -255,12 +295,12 @@ impl Physics {
             load_factor: lift / (self.config.mass() * GRAVITY),
             airborne,
             warning: self.wing_margin > -WARNING,
-            stalled,
+            stall: (self.wing_margin / LET_GO).clamp(0.0, 1.0),
         }
     }
 
     /// How far the most loaded strip of the wing is above its stall angle, in radians, or `FAR`
-    /// below it when the aircraft is not flying.
+    /// below it when the aircraft is not flying. The wing is the strips ahead of the middle.
     fn wing_margin_now(&self) -> f64 {
         let telemetry = self.telemetry();
         let flying = self.state().velocity.length() > 10.0 && self.in_the_air();
@@ -283,6 +323,7 @@ impl Physics {
             let ease = 1.0 - (-STEP / WARNING_DELAY).exp();
             self.wing_margin += (self.wing_margin_now() - self.wing_margin) * ease;
         }
+        self.motion.follow(self.state().velocity);
         self.current = pose(&self.sim.state(self.id));
         self.mind_the_ground();
     }
@@ -469,6 +510,7 @@ impl Physics {
         self.current = pose(&self.sim.state(self.id));
         self.previous = self.current;
         self.wing_margin = -FAR;
+        self.motion = Motion::at(self.state().velocity);
     }
 }
 

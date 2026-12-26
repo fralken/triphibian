@@ -66,7 +66,8 @@ few g. The tests in `crates/sim/tests/boat.rs` hold these limits: 14 to 19 m/s, 
 - `T` puts it upright. If it is not in open water, aground or in the shallows, it is taken to the
   nearest.
 - **Camera.** It chases from further back than the car's and does not follow the slope of the
-  hull, or the view would nod with every wave.
+  hull, or the view would nod with every wave. A hard blow shakes the view, as in
+  [every vehicle](airplane.md#camera); ordinary waves do not.
 - **Wake, spray and sound** of the water follow the hull ([water.md](water.md#what-the-game-draws-and-plays)).
 - **Instruments:** speed, throttle, gear (`F` or `R`), engine speed, the height of the waves when there are any,
   and the seed. All seas are equally steep, larger waves being longer too, so the eye alone cannot tell their height.

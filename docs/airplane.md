@@ -241,7 +241,27 @@ wings at 20 degrees to the disc; above 15 revolutions a second they blur into a 
 
 It follows the nose, farther behind and higher than for the car, slowly enough that a turn is seen
 from the outside. The horizon is kept level unless the aircraft goes over the top of a loop, where
-the camera goes with it. In a stall the view shakes, a little near the stall and strongly in it.
+the camera goes with it.
+
+The view **shakes** once the wing has stalled, more the further it is past its stall angle, up to 10° past. Near the
+stall it does not: there the wing still holds and the aircraft answers, and `STALL` and the beep are the warning. With
+the stick pulled right back at half throttle the warning comes after 1.2 s, and the stall, with the nose beginning to
+fall, after 5 s (tested).
+
+A **blow** shakes the view too, of any vehicle, for about a quarter of a second. It goes by the jolt of the hull: its
+acceleration over 1/60 s without the mean over 0.2 s, so that a steady 3 g turn counts for nothing. Whatever stops the
+hull counts, be it a wall, the ground or the sea:
+
+| | Jolt |
+|---|---|
+| pulling out of a dive with full stick | 1.2 g |
+| motorboat at full throttle, waves up to 2 m | up to 1.3 g |
+| landing at a sink rate of 1 to 3 m/s | 1.7 g |
+| **the view begins to shake** | **2 g** |
+| landing at 5 m/s | 2.6 g |
+| seaplane turning over | 3 to 4 g |
+| car against a wall at 3 and at 10 m/s | 6 and 16 g |
+| **the view shakes most** | **20 g** |
 
 The viewer can look round the vehicle, for the car as well. Dragging with the right mouse button,
 or with the left one, which suits a touchpad, or moving the right stick with the right bumper
@@ -263,7 +283,7 @@ not cut.
 | propeller: blades turning, then a disc | engine speed |
 | control surfaces moving | the pilot's inputs |
 | engine, wind and stall warning sounds | engine speed, airspeed, the stall warning |
-| shaking of the view | stall warning |
+| shaking of the view | the wing past its stall; a blow to the hull |
 
 Trails are two crossed ribbons for each tip, so that they can be seen from any side; they use the
 same module as skid marks, with fading added. The mist is made of camera-facing puffs (`bevy_hanabi`)
