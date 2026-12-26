@@ -20,6 +20,10 @@ pub struct HullShape {
 
 /// A vehicle described in a text file.
 #[derive(Clone, Debug)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "there is one for each vehicle, not thousands"
+)]
 pub enum VehicleConfig {
     /// On wheels.
     Car(CarConfig),

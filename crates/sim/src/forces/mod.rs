@@ -6,26 +6,32 @@
 //! None knows which vehicle it is mounted on: [`vehicles`](crate::vehicles) puts them together, and
 //! this module uses nothing from there.
 
+mod air_brake;
 mod drag;
 mod drivetrain;
 mod floating;
 mod foil;
 mod gear;
+mod jet;
 mod model;
 mod outboard;
 mod propeller;
 mod running_gear;
+mod stabiliser;
 mod tyre;
 mod wheel;
 
+pub use air_brake::{AirBrake, AirBrakeConfig};
 pub use drag::Drag;
 pub use drivetrain::{Drivetrain, EngineConfig, EngineOutput, GearboxConfig};
 pub use floating::{BowConfig, BuoyancyConfig, FloatPiece, Floating};
 pub use foil::{Foil, FoilControl, FoilSpec, Section, SurfaceConfig};
 pub use gear::{Gear, GroundSteeringConfig, LegConfig};
+pub use jet::{Jet, JetConfig};
 pub use model::{ForceModel, Step};
 pub use outboard::{Outboard, OutboardConfig};
 pub use propeller::{Propeller, PropellerConfig};
 pub use running_gear::{AxleConfig, BrakeConfig, RunningGear, SteeringConfig, TractionConfig};
+pub use stabiliser::{Stabiliser, StabiliserConfig};
 pub use tyre::{TyreConfig, grip_curve};
 pub use wheel::{SuspensionConfig, WheelConfig};

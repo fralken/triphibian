@@ -125,6 +125,7 @@ cargo run --release -p triphibian-game -- --demo --screenshot car.png --after 4 
 | `plane-takeoff` | a take-off at full throttle |
 | `plane-glide` | a glide from 300 m with the engine off |
 | `seaplane-takeoff` | the seaplane leaving a flat sea at full throttle |
+| `jet-takeoff` | the jet taking off at full throttle |
 | `float-calm` | a box dropped into a flat sea |
 | `float-waves` | a box on waves of half a metre |
 | `boat-run` | full throttle from rest |

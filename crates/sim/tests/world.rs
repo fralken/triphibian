@@ -152,8 +152,8 @@ fn wheels_stand_on_the_ground_the_world_describes() {
     assert!(widest < 0.03, "{widest}");
 }
 
-/// What a traverse of ten kilometres at 200 km/h costs, high above the ground so that only the
-/// loading of the terrain under the hull is measured.
+/// What a traverse of ten kilometres at 200 km/h costs, deep below the ground so that only the
+/// loading of the terrain around the hull is measured: high above it none would be loaded.
 struct Traverse {
     steps: u32,
     /// Slowest step, in milliseconds.
@@ -169,7 +169,7 @@ fn traverse() -> Traverse {
     let mut sim = Simulation::new(world);
     sim.set_gravity(DVec3::ZERO);
     let mut hull = VehicleSpec::cuboid(DVec3::new(0.85, 0.35, 1.9), 1200.0);
-    hull.position = DVec3::new(0.0, 800.0, 0.0);
+    hull.position = DVec3::new(0.0, -200.0, 0.0);
     hull.velocity = DVec3::new(44.0, 0.0, 33.0);
     let hull = sim.spawn(hull);
 

@@ -181,6 +181,8 @@ struct Vehicle {
     mounts: RigidMounts,
     models: Vec<Box<dyn ForceModel>>,
     controls: Controls,
+    /// The controls as the models left them in the last step.
+    moved: Controls,
     telemetry: Telemetry,
     /// Not yet taken; at most one for each cell of the hull.
     splashes: Vec<Splash>,
@@ -348,6 +350,7 @@ impl Simulation {
             mounts,
             models,
             controls: Controls::default(),
+            moved: Controls::default(),
             telemetry: Telemetry::default(),
             splashes: Vec::new(),
             impacts: Vec::new(),
@@ -374,6 +377,12 @@ impl Simulation {
     /// The controls a vehicle has at present.
     pub fn controls(&self, vehicle: VehicleId) -> Controls {
         self.vehicles[vehicle.0].controls
+    }
+
+    /// The controls as they acted in the last step, after the driver aids changed what was asked:
+    /// where the control surfaces really are.
+    pub fn moved(&self, vehicle: VehicleId) -> Controls {
+        self.vehicles[vehicle.0].moved
     }
 
     /// Gives a vehicle a velocity, in m/s, as when it starts in the air.
@@ -405,6 +414,7 @@ impl Simulation {
         for model in &mut self.vehicles[vehicle.0].models {
             model.reset();
         }
+        self.vehicles[vehicle.0].moved = self.vehicles[vehicle.0].controls;
         self.vehicles[vehicle.0].telemetry.clear();
         self.vehicles[vehicle.0].splashes.clear();
         self.vehicles[vehicle.0].impacts.clear();
@@ -441,17 +451,20 @@ impl Simulation {
                 shells: &self.shells,
                 ignoring: Some(VehicleId(index)),
             };
+            vehicle.moved = vehicle.controls;
             for model in &mut vehicle.models {
-                model.apply(&mut Step {
+                let mut step = Step {
                     dt: self.dt,
                     time,
-                    controls: vehicle.controls,
+                    controls: vehicle.moved,
                     environment: &*self.environment,
                     ground: &ground,
                     body: &mut vehicle.mounts,
                     telemetry: &mut vehicle.telemetry,
                     reactions: &mut reactions,
-                });
+                };
+                model.apply(&mut step);
+                vehicle.moved = step.controls;
             }
         }
 

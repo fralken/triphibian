@@ -1,0 +1,197 @@
+# A light jet trainer for two, with a low wing: as fast as an airliner, and off the same runways as the
+# plane. SI units; angles in degrees. Coordinates: x right, y up, z towards the tail.
+
+[body]
+mass = 3500.0
+# Fuselage only; the surfaces below add their own shape for collisions.
+half_extents = [0.6, 0.7, 5.0]
+centre_of_mass = [0.0, -0.1, 0.0]
+# Pitch, yaw, roll.
+inertia = [15000.0, 18000.0, 4200.0]
+drag_area = 0.22
+friction = 0.4
+
+# How the fuselage floats. See docs/water.md.
+[buoyancy]
+share = 0.3
+cells = [3, 2, 5]
+damping = 0.3
+
+# The bodywork, which is dented by what it hits: nodes across, up and along the hull, share of the
+# mass that is in them, stiffness of the springs between them in Hz, the share of its length by
+# which a spring gives before it stays bent, and by which it can be bent at most.
+[shell]
+nodes = [3, 2, 7]
+mass_share = 0.15
+stiffness = 110.0
+yield_strain = 0.03
+crush = 0.5
+
+# The engine takes air in and throws it out faster. See docs/airplane.md.
+[jet]
+static_thrust = 17000.0
+# m/s. The faster the aircraft, the less the engine adds to the air: at this speed, nothing.
+exhaust_speed = 600.0
+# Share of the thrust with the throttle closed: with more, it creeps forward on its wheels.
+idle_thrust = 0.03
+# About the seconds from idle to full power.
+spool = 3.0
+idle_rpm = 9000.0
+max_rpm = 17000.0
+position = [0.0, 0.0, 4.6]
+
+# The stick asks for a rate of turning, and this moves the surfaces to get it. Without it the
+# aircraft would break itself at full stick when fast.
+[stabiliser]
+# Least and most load that the stick asks for, in g.
+load = [-3.0, 7.0]
+# Degrees per second, at most.
+pitch_rate = 35.0
+# m/s: faster than this, the ailerons move less.
+roll_full_to = 110.0
+strength = 1.0
+
+# One plate on each side of the tail cone, hinged at its front edge. The hand brake opens them:
+# without them the aircraft would hardly come down.
+[air_brake]
+position = [0.55, 0.1, 2.6]
+# Height and length.
+size = [0.6, 1.1]
+angle = 55.0
+
+[travel]
+aileron = 18.0
+elevator = 20.0
+rudder = 25.0
+
+# Nose wheel, steered by the rudder pedals, less the faster it goes.
+[steering]
+max_angle = 30.0
+rate = 120.0
+fade_speed = 14.0
+
+[wheel]
+radius = 0.28
+inertia = 0.6
+
+[tyre]
+grip = 1.0
+peak_slip_ratio = 0.12
+peak_slip_angle = 8.0
+shape_long = 1.5
+shape_lat = 1.35
+relaxation_long = 0.15
+relaxation_lat = 0.3
+load_sensitivity = 0.08
+reference_load = 13000.0
+rolling_resistance = 0.015
+
+[[gear]]
+position = [0.0, -0.5, -3.6]
+steered = true
+brake_torque = 0.0
+handbrake_torque = 0.0
+
+[gear.suspension]
+rest_length = 0.75
+travel = 0.3
+stiffness = 50000.0
+damping_bump = 5500.0
+damping_rebound = 7000.0
+bump_stop = 500000.0
+
+[[gear]]
+position = [-1.4, -0.5, 0.6]
+steered = false
+brake_torque = 3200.0
+handbrake_torque = 3600.0
+
+[gear.suspension]
+rest_length = 0.75
+travel = 0.3
+stiffness = 130000.0
+damping_bump = 12000.0
+damping_rebound = 15000.0
+bump_stop = 500000.0
+
+[[gear]]
+position = [1.4, -0.5, 0.6]
+steered = false
+brake_torque = 3200.0
+handbrake_torque = 3600.0
+
+[gear.suspension]
+rest_length = 0.75
+travel = 0.3
+stiffness = 130000.0
+damping_bump = 12000.0
+damping_rebound = 15000.0
+bump_stop = 500000.0
+
+# The wing, narrower towards its tips: three strips on each side.
+[[surfaces]]
+position = [1.3, -0.35, -0.25]
+span = 1.5
+chord = 2.6
+dihedral = 3.0
+incidence = 1.0
+zero_lift = -1.5
+stall = 15.0
+drag = 0.007
+aspect = 4.6
+mirrored = true
+
+[[surfaces]]
+position = [2.8, -0.27, -0.2]
+span = 1.5
+chord = 2.1
+dihedral = 3.0
+incidence = 1.0
+zero_lift = -1.5
+stall = 15.0
+drag = 0.007
+aspect = 4.6
+mirrored = true
+
+[[surfaces]]
+position = [4.25, -0.2, -0.15]
+span = 1.4
+chord = 1.7
+dihedral = 3.0
+incidence = 1.0
+zero_lift = -1.5
+stall = 15.0
+drag = 0.007
+aspect = 4.6
+mirrored = true
+control = "aileron"
+effectiveness = 0.5
+
+# Tailplane.
+[[surfaces]]
+position = [1.05, 0.35, 4.4]
+span = 1.5
+chord = 1.0
+dihedral = 0.0
+incidence = 0.0
+zero_lift = 0.0
+stall = 14.0
+drag = 0.007
+aspect = 3.5
+mirrored = true
+control = "elevator"
+effectiveness = 0.65
+
+# Fin.
+[[surfaces]]
+position = [0.0, 1.35, 4.2]
+span = 1.6
+chord = 1.5
+dihedral = 90.0
+incidence = 0.0
+zero_lift = 0.0
+stall = 18.0
+drag = 0.007
+aspect = 1.6
+control = "rudder"
+effectiveness = 0.5

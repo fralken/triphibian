@@ -16,7 +16,7 @@ pub struct PlaneSample {
     pub angle_of_attack: f64,
     /// Sum of the lift of all strips, in newtons.
     pub lift: f64,
-    /// Push of the propeller, in newtons.
+    /// Push of the engine, in newtons.
     pub thrust: f64,
     pub controls: Controls,
 }
@@ -45,7 +45,9 @@ pub fn run(scenario: Scenario, plane: &PlaneConfig, steps: usize) -> Vec<Sample>
 
     let mut samples = vec![sample(&sim, vehicle, Controls::default())];
     for _ in 0..steps {
-        let airspeed = samples[samples.len() - 1].velocity.length();
+        let last = &samples[samples.len() - 1];
+        let airspeed = last.velocity.length();
+        let nose_up = (last.rotation * DVec3::NEG_Z).y.asin().to_degrees();
         let controls = match scenario {
             Scenario::PlaneTakeoff => Controls {
                 throttle: 1.0,
@@ -56,6 +58,16 @@ pub fn run(scenario: Scenario, plane: &PlaneConfig, steps: usize) -> Vec<Sample>
             Scenario::SeaplaneTakeoff => Controls {
                 throttle: 1.0,
                 pitch: if airspeed < 39.0 { 0.5 } else { 0.25 },
+                ..Controls::default()
+            },
+            // Its stick asks for a rate: pulled until the nose is up, then let go.
+            Scenario::JetTakeoff => Controls {
+                throttle: 1.0,
+                pitch: if airspeed > 50.0 && nose_up < 10.0 {
+                    0.5
+                } else {
+                    0.0
+                },
                 ..Controls::default()
             },
             Scenario::PlaneGlide => Controls::default(),

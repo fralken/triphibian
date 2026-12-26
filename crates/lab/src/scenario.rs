@@ -13,6 +13,7 @@ use triphibian_sim::{
 };
 
 const SEAPLANE: &str = include_str!("../../../assets/vehicles/seaplane.toml");
+const JET: &str = include_str!("../../../assets/vehicles/jet.toml");
 const HALF: DVec3 = DVec3::new(0.9, 0.35, 2.0);
 const MASS: f64 = 1000.0;
 const FRICTION: f64 = 0.5;
@@ -62,6 +63,8 @@ pub enum Scenario {
     PlaneGlide,
     /// A seaplane taking off from a flat sea at full throttle.
     SeaplaneTakeoff,
+    /// A jet taking off at full throttle.
+    JetTakeoff,
     /// A box dropped, heeled, into a flat sea. Water scenarios run in the simulator only.
     FloatCalm,
     /// A box floating on waves of half a metre.
@@ -164,6 +167,7 @@ impl Scenario {
             | Self::PlaneTakeoff
             | Self::PlaneGlide
             | Self::SeaplaneTakeoff
+            | Self::JetTakeoff
             | Self::BoatRun
             | Self::BoatTurn
             | Self::BoatWaves => level,
@@ -180,6 +184,7 @@ impl Scenario {
             Self::CarAccelerate | Self::CarTurn | Self::FloatCalm => 10.0,
             Self::PlaneTakeoff
             | Self::PlaneGlide
+            | Self::JetTakeoff
             | Self::FloatWaves
             | Self::BoatRun
             | Self::BoatTurn
@@ -203,7 +208,7 @@ impl Scenario {
     pub fn is_plane(self) -> bool {
         matches!(
             self,
-            Self::PlaneTakeoff | Self::PlaneGlide | Self::SeaplaneTakeoff
+            Self::PlaneTakeoff | Self::PlaneGlide | Self::SeaplaneTakeoff | Self::JetTakeoff
         )
     }
 
@@ -268,6 +273,9 @@ pub fn run(
                 Some(VehicleConfig::Plane(plane)) => plane.clone(),
                 _ if scenario == Scenario::SeaplaneTakeoff => {
                     PlaneConfig::from_toml(SEAPLANE).expect("the shipped seaplane is valid")
+                }
+                _ if scenario == Scenario::JetTakeoff => {
+                    PlaneConfig::from_toml(JET).expect("the shipped jet is valid")
                 }
                 _ => PlaneConfig::standard(),
             };

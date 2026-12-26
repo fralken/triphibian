@@ -44,6 +44,7 @@ fn every_shipped_vehicle_is_accepted() {
         "plane",
         "biplane",
         "seaplane",
+        "jet",
         "boat",
         "trawler",
     ] {
@@ -82,6 +83,11 @@ fn the_same_mistake_is_refused_with_the_same_words_in_every_vehicle_that_can_mak
         (&["plane"], "inertia", "[0.0, 1.0, 1.0]"),
         (&["plane"], "aileron", "nan"),
         (&["plane"], "fade_speed", "0.0"),
+        (&["jet"], "exhaust_speed", "0.0"),
+        (&["jet"], "idle_thrust", "1.0"),
+        (&["jet"], "load", "[2.0, 7.0]"),
+        (&["jet"], "roll_full_to", "0.0"),
+        (&["jet"], "angle", "120.0"),
     ] {
         let said: Vec<&str> = vehicles
             .iter()
@@ -103,6 +109,20 @@ fn a_bow_longer_than_the_hull_is_refused_in_every_vehicle() {
             .insert("bow".to_owned(), toml::Value::Table(bow));
         let what = refused(&table.to_string());
         assert!(what.contains("longer than the hull"), "{vehicle}: {what}");
+    }
+}
+
+#[test]
+fn an_aircraft_has_a_propeller_or_a_jet_and_not_both() {
+    let table = |name: &str| file(name).parse::<toml::Table>().expect("valid TOML");
+    let (jet, plane) = (table("jet"), table("plane"));
+    let mut neither = jet.clone();
+    neither.remove("jet");
+    let mut both = jet;
+    both.insert("engine".to_owned(), plane["engine"].clone());
+    for wrong in [neither, both] {
+        let what = refused(&wrong.to_string());
+        assert!(what.contains("one engine"), "{what}");
     }
 }
 

@@ -43,10 +43,10 @@ How a new vehicle or world looks and drives is judged by hand.
 ## Reference results
 
 The `lab` has a scenario for every situation the vehicles have been tuned on (free fall, slope,
-tumble, ramp, five of the car, take-off and glide of the plane, take-off of the seaplane, a box floating on a calm sea and on
+tumble, ramp, five of the car, take-off and glide of the plane, take-off of the seaplane and of the jet, a box floating on a calm sea and on
 waves, a run, a turn and a run over waves of the boat), and three crashes of the car with bodywork
 that dents: into a wall, into a pole and on its roof. In all the others the hull is rigid.
-`crates/lab/reference/` keeps one CSV for each scenario and engine that can run it, 23 in all,
+`crates/lab/reference/` keeps one CSV for each scenario and engine that can run it, 24 in all,
 recorded with the standard vehicles.
 
 `cargo test -p triphibian-lab --test reference` runs every scenario again and compares it with its

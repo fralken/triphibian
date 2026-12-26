@@ -1,15 +1,15 @@
-//! Aircraft described in text files: a hull, lifting surfaces, a propeller, and landing gear or
-//! floats.
+//! Aircraft described in text files: a hull, lifting surfaces, a propeller or a jet, and landing
+//! gear or floats.
 
 use glam::{DMat3, DQuat, DVec3};
 use serde::Deserialize;
 
 use crate::error::{not_negative, require};
 use crate::{
-    BuoyancyConfig, ConfigError, Drag, FloatPiece, Floating, FloatsConfig, Foil, FoilControl,
-    FoilSpec, ForceModel, GRAVITY, Gear, GroundSteeringConfig, HullPart, LegConfig,
-    PlaneBodyConfig, Propeller, PropellerConfig, ShellConfig, SurfaceConfig, TyreConfig,
-    VehicleSpec, WheelConfig,
+    AIR_DENSITY, AirBrake, AirBrakeConfig, BuoyancyConfig, ConfigError, Drag, FloatPiece, Floating,
+    FloatsConfig, Foil, FoilControl, FoilSpec, ForceModel, GRAVITY, Gear, GroundSteeringConfig,
+    HullPart, Jet, JetConfig, LegConfig, PlaneBodyConfig, Propeller, PropellerConfig, ShellConfig,
+    Stabiliser, StabiliserConfig, SurfaceConfig, TyreConfig, VehicleSpec, WheelConfig,
 };
 
 /// The aircraft shipped with the simulator, also used by the tests.
@@ -43,8 +43,18 @@ impl TravelConfig {
 pub struct PlaneConfig {
     /// The fuselage.
     pub body: PlaneBodyConfig,
-    /// The engine and propeller.
-    pub engine: PropellerConfig,
+    /// An engine and its propeller. An aircraft has this or a jet.
+    #[serde(default)]
+    pub engine: Option<PropellerConfig>,
+    /// A jet engine.
+    #[serde(default)]
+    pub jet: Option<JetConfig>,
+    /// An aid between the stick and the surfaces, for a fast aircraft.
+    #[serde(default)]
+    pub stabiliser: Option<StabiliserConfig>,
+    /// Plates that brake in the air, opened by the hand brake.
+    #[serde(default)]
+    pub air_brake: Option<AirBrakeConfig>,
     /// Travel of the control surfaces.
     pub travel: TravelConfig,
     /// The steered nose wheel. This and the next two go with the landing gear.
@@ -87,7 +97,18 @@ impl PlaneConfig {
 
     fn check(&self) -> Result<(), ConfigError> {
         self.body.check()?;
-        self.engine.check()?;
+        if let Some(engine) = &self.engine {
+            engine.check()?;
+        }
+        if let Some(jet) = &self.jet {
+            jet.check()?;
+        }
+        if let Some(stabiliser) = &self.stabiliser {
+            stabiliser.check()?;
+        }
+        if let Some(air_brake) = &self.air_brake {
+            air_brake.check()?;
+        }
         self.travel.check()?;
         self.surfaces.iter().try_for_each(SurfaceConfig::check)?;
         self.gear.iter().try_for_each(LegConfig::check)?;
@@ -108,6 +129,10 @@ impl PlaneConfig {
                 .filter(move |s| s.control == Some(control))
         };
         require(&[
+            (
+                self.engine.is_some() != self.jet.is_some(),
+                "an aircraft needs one engine: a propeller in [engine] or a [jet]",
+            ),
             (
                 !self.gear.is_empty() || self.floats.is_some(),
                 "an aircraft needs landing gear or floats",
@@ -167,14 +192,47 @@ impl PlaneConfig {
         })
     }
 
+    /// The strips of the wing: the level ones, without those of the tail.
+    fn wing(&self) -> impl Iterator<Item = FoilSpec> {
+        let behind = self.body.centre_of_mass[2] + 1.0;
+        self.strips()
+            .into_iter()
+            .filter(move |s| s.normal.y > 0.5 && s.position.z < behind)
+    }
+
+    /// Lowest speed, in m/s, at which the wing alone can carry the weight, from the shape of its
+    /// lift curve; 0 without a wing.
+    pub fn stall_speed(&self) -> f64 {
+        let wing: Vec<FoilSpec> = self.wing().collect();
+        // Lift for each unit of pressure, at the best of the angles of the hull.
+        let best = (0..300)
+            .map(|k| (f64::from(k) / 10.0).to_radians())
+            .map(|angle| {
+                wing.iter()
+                    .map(|s| s.area() * s.section.coefficients(angle + s.incidence, 0.0).0)
+                    .sum::<f64>()
+            })
+            .fold(0.0, f64::max);
+        if best > 0.0 {
+            (2.0 * self.body.mass * GRAVITY / (AIR_DENSITY * best)).sqrt()
+        } else {
+            0.0
+        }
+    }
+
     /// The engine, as the model that pushes the aircraft.
-    fn propulsion(&self) -> Box<dyn ForceModel> {
-        Box::new(Propeller::new(self.engine))
+    fn propulsion(&self) -> Option<Box<dyn ForceModel>> {
+        let propeller = self
+            .engine
+            .map(|config| Box::new(Propeller::new(config)) as Box<dyn ForceModel>);
+        propeller.or_else(|| Some(Box::new(Jet::new(self.jet?))))
     }
 
     /// Where the engine pushes, in hull coordinates.
     pub fn engine_position(&self) -> DVec3 {
-        DVec3::from_array(self.engine.position)
+        let propeller = self.engine.map(|engine| engine.position);
+        let position = propeller.or_else(|| self.jet.map(|jet| jet.position));
+        position.map_or(DVec3::ZERO, DVec3::from_array)
     }
 
     /// Half the widest track and half the distance between the front and back wheels, or the same
@@ -273,11 +331,20 @@ impl PlaneConfig {
         let body = &self.body;
         let centre_of_mass = DVec3::from_array(body.centre_of_mass);
         let mut models: Vec<Box<dyn ForceModel>> = Vec::new();
+        // First, because it changes the controls that the others read.
+        if let Some(stabiliser) = self.stabiliser {
+            let stall = self.wing().map(|s| s.section.stall);
+            let stall = stall.fold(f64::INFINITY, f64::min);
+            models.push(Box::new(Stabiliser::new(stabiliser, stall, centre_of_mass)));
+        }
         if let (Some(steering), Some(wheel), Some(tyre)) = (self.steering, self.wheel, self.tyre) {
             models.push(Box::new(Gear::new(&self.gear, steering, wheel, tyre)));
         }
-        models.push(self.propulsion());
+        models.extend(self.propulsion());
         models.push(Box::new(Drag::new(body.drag_area, centre_of_mass)));
+        if let Some(air_brake) = self.air_brake {
+            models.push(Box::new(AirBrake::new(air_brake)));
+        }
         for strip in self.strips() {
             models.push(Box::new(Foil::new(strip)));
         }

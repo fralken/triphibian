@@ -14,6 +14,10 @@ const LOAD_REACH: f64 = 24.0;
 const URGENT_REACH: f64 = 12.0;
 /// Loaded chunks are dropped beyond this, so that driving along an edge does not reload them.
 const KEEP_REACH: f64 = 40.0;
+/// Chunks are not built while every vehicle is this much higher than them, in metres. It leaves
+/// time to build them for one that dives, and room for what lies between the points at which the
+/// height of a chunk is taken.
+const CLEAR_ABOVE: f64 = 50.0;
 
 /// Index of a chunk along x and z.
 type Key = (i64, i64);
@@ -22,11 +26,15 @@ type Key = (i64, i64);
 pub(crate) struct Terrain {
     // Ordered, so that colliders are created in the same order in every run.
     chunks: BTreeMap<Key, ColliderHandle>,
+    /// The tops of the chunks around the vehicles that have been asked for.
+    tops: BTreeMap<Key, f64>,
 }
 
 impl Terrain {
     /// Loads the chunks within reach of any of the `centres` and drops those far from all of
     /// them. Returns whether anything changed.
+    ///
+    /// Chunks far below every vehicle are left out: nothing can touch them.
     ///
     /// Building a chunk takes some milliseconds, so unless `all` is asked for, only those close
     /// to a vehicle are built at once, and of the others one per call: they are still far enough
@@ -51,9 +59,18 @@ impl Terrain {
             }
             keep
         });
+        self.tops.retain(|key, _| kept.contains(key));
+        let lowest = centres.iter().map(|c| c.y).fold(f64::INFINITY, f64::min);
         let mut spare = 1;
         for key in wanted {
             if self.chunks.contains_key(&key) {
+                continue;
+            }
+            let top = *self
+                .tops
+                .entry(key)
+                .or_insert_with(|| top(environment, key));
+            if lowest > top + CLEAR_ABOVE {
                 continue;
             }
             if !all && !urgent.contains(&key) {
@@ -89,6 +106,15 @@ fn covering(centres: &[DVec3], reach: f64) -> BTreeSet<Key> {
     keys
 }
 
+/// The greatest height of a chunk at nine points: its corners, the middles of its sides and its
+/// centre.
+fn top(environment: &dyn Environment, (cx, cz): Key) -> f64 {
+    let at = |index: i64, half: usize| (index * SIDE as i64) as f64 + (half * SIDE / 2) as f64;
+    (0..9)
+        .map(|k| environment.height(at(cx, k % 3), at(cz, k / 3)))
+        .fold(f64::NEG_INFINITY, f64::max)
+}
+
 /// Builds the mesh of a chunk, sampling the environment at every grid point.
 fn chunk(environment: &dyn Environment, (cx, cz): Key) -> ColliderBuilder {
     let n = SIDE + 1;
@@ -109,4 +135,29 @@ fn chunk(environment: &dyn Environment, (cx, cz): Key) -> ColliderBuilder {
         .expect("a regular grid is a valid mesh")
         .translation(Vector::new(west, 0.0, north))
         .friction(friction)
+}
+
+#[cfg(test)]
+mod tests {
+    use triphibian_environment::{EndlessWorld, WorldConfig};
+
+    use super::*;
+
+    #[test]
+    fn nine_points_miss_little_of_the_height_of_a_chunk_even_in_the_alps() {
+        let alps = include_str!("../../../assets/worlds/alps.toml");
+        let alps = WorldConfig::from_toml(alps).expect("the shipped world is valid");
+        let world = EndlessWorld::from_config(42, &alps);
+        let mut missed = 0.0_f64;
+        for k in 0..200_i64 {
+            let key = (k * 37 % 211 - 105, k * 53 % 197 - 98);
+            let (west, north) = ((key.0 * 32) as f64, (key.1 * 32) as f64);
+            let highest = (0..33 * 33)
+                .map(|i| world.height(west + f64::from(i % 33), north + f64::from(i / 33)))
+                .fold(f64::NEG_INFINITY, f64::max);
+            missed = missed.max(highest - top(&world, key));
+        }
+        println!("the nine points miss {missed:.1} m at most");
+        assert!(missed < CLEAR_ABOVE / 4.0, "{missed}");
+    }
 }

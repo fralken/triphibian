@@ -21,11 +21,11 @@ pub use body::{Body, MountId, MountState};
 pub use controls::Controls;
 pub use error::ConfigError;
 pub use forces::{
-    AxleConfig, BowConfig, BrakeConfig, BuoyancyConfig, Drag, Drivetrain, EngineConfig,
-    EngineOutput, FloatPiece, Floating, Foil, FoilControl, FoilSpec, ForceModel, Gear,
-    GearboxConfig, GroundSteeringConfig, LegConfig, Outboard, OutboardConfig, Propeller,
-    PropellerConfig, RunningGear, Section, SteeringConfig, Step, SurfaceConfig, SuspensionConfig,
-    TractionConfig, TyreConfig, WheelConfig, grip_curve,
+    AirBrake, AirBrakeConfig, AxleConfig, BowConfig, BrakeConfig, BuoyancyConfig, Drag, Drivetrain,
+    EngineConfig, EngineOutput, FloatPiece, Floating, Foil, FoilControl, FoilSpec, ForceModel,
+    Gear, GearboxConfig, GroundSteeringConfig, Jet, JetConfig, LegConfig, Outboard, OutboardConfig,
+    Propeller, PropellerConfig, RunningGear, Section, Stabiliser, StabiliserConfig, SteeringConfig,
+    Step, SurfaceConfig, SuspensionConfig, TractionConfig, TyreConfig, WheelConfig, grip_curve,
 };
 pub use ground::{Ground, GroundHit};
 pub use shell::ShellConfig;

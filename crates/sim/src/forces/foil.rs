@@ -210,6 +210,16 @@ impl SurfaceConfig {
     }
 }
 
+/// Speed of sound in the air, in m/s: the same at every height.
+const SPEED_OF_SOUND: f64 = 340.0;
+
+/// What the air adds to the drag coefficient of a strip near the speed of sound: nothing up to
+/// three quarters of it, then more and more. It is a wall to run into, not a law for supersonic
+/// flight.
+fn drag_near_sound(speed: f64) -> f64 {
+    20.0 * (speed / SPEED_OF_SOUND - 0.75).max(0.0).powi(4)
+}
+
 /// The share of the velocity that would stop a mount, in a step, that one strip may take away.
 ///
 /// A strip in a dense fluid pushes back in proportion to the velocity of the water on it, and
@@ -355,7 +365,10 @@ impl ForceModel for Foil {
             let flap = self.spec.control.map_or(0.0, |(control, angle)| {
                 angle * control.input(&step.controls)
             });
-            let (lift, drag) = self.spec.section.coefficients(alpha, flap);
+            let (lift, mut drag) = self.spec.section.coefficients(alpha, flap);
+            if fluid.medium == Medium::Air {
+                drag += drag_near_sound(speed_squared.sqrt());
+            }
             let pressure = 0.5 * fluid.density * speed_squared * self.spec.area();
             // Lift is at right angles to the flow, drag along it.
             let local = self.across.cross(direction) * lift - direction * drag;
@@ -413,6 +426,15 @@ mod tests {
             let (a, b) = (f64::from(k) / 10.0, f64::from(k + 1) / 10.0);
             assert!((lift(b) - lift(a)).abs() < 0.05, "a step at {a} degrees");
         }
+    }
+
+    #[test]
+    fn the_speed_of_sound_adds_drag_only_when_near() {
+        for speed in [0.0, 45.0, 150.0, 254.9] {
+            assert_eq!(drag_near_sound(speed), 0.0, "at {speed} m/s");
+        }
+        assert!(drag_near_sound(290.0) < 0.003);
+        assert!(drag_near_sound(340.0) > 0.07);
     }
 
     #[test]

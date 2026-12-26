@@ -218,7 +218,10 @@ fn hands_off_near_cruise_it_flies_level() {
 
 #[test]
 fn a_closed_throttle_makes_the_propeller_brake_and_opening_it_takes_that_away() {
-    let area = PlaneConfig::standard().engine.idle_drag_area;
+    let area = PlaneConfig::standard()
+        .engine
+        .expect("a propeller")
+        .idle_drag_area;
     let thrust_at = |throttle: f64, speed: f64| {
         let (mut sim, plane) = in_flight(speed);
         let controls = Controls {
@@ -241,13 +244,10 @@ fn a_closed_throttle_makes_the_propeller_brake_and_opening_it_takes_that_away() 
     // Half open it still has a little left, and open it has none: only the push remains.
     let (half, _) = thrust_at(0.5, 45.0);
     let (full, _) = thrust_at(1.0, 45.0);
-    let config = PlaneConfig::standard();
+    let engine = PlaneConfig::standard().engine.expect("a propeller");
+    assert!((full - engine.thrust(1.0, speed)).abs() < 5.0, "{full}");
     assert!(
-        (full - config.engine.thrust(1.0, speed)).abs() < 5.0,
-        "{full}"
-    );
-    assert!(
-        (half - (config.engine.thrust(0.5, speed) + plate * 0.25)).abs() < 5.0,
+        (half - (engine.thrust(0.5, speed) + plate * 0.25)).abs() < 5.0,
         "{half}"
     );
     // The slower, the less it brakes; standing still, not at all.
@@ -279,29 +279,9 @@ fn with_the_engine_off_it_glides_steadily() {
     assert!(bank(&sim, plane).abs() < 10.0);
 }
 
-/// Lowest speed at which the wing alone can carry the weight, from the shape of its lift curve.
-fn wing_stall_speed(config: &PlaneConfig) -> f64 {
-    // The wing strips are the ones ahead of the middle.
-    let strips: Vec<FoilSpec> = config
-        .strips()
-        .into_iter()
-        .filter(|s| s.position.z < 1.0)
-        .collect();
-    let area: f64 = strips.iter().map(FoilSpec::area).sum();
-    let section = strips[0].section;
-    let best = (0..300)
-        .map(|k| {
-            section
-                .coefficients((f64::from(k) / 10.0).to_radians(), 0.0)
-                .0
-        })
-        .fold(0.0, f64::max);
-    (2.0 * config.body.mass * GRAVITY / (AIR_DENSITY * area * best)).sqrt()
-}
-
 #[test]
 fn it_stalls_near_the_speed_its_wing_allows() {
-    let expected = wing_stall_speed(&PlaneConfig::standard());
+    let expected = PlaneConfig::standard().stall_speed();
     let (mut sim, plane) = in_flight(40.0);
     let mut pilot = Autopilot::new(500.0);
     // Holding height with the engine idle, the plane slows until the wing gives up.

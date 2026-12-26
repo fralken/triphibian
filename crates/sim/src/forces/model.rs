@@ -23,7 +23,8 @@ pub struct Step<'a> {
     pub dt: f64,
     /// Simulated time at the start of the step, in seconds.
     pub time: f64,
-    /// Controls of the vehicle carrying the model, already within range.
+    /// Controls of the vehicle carrying the model, already within range. What a model changes here
+    /// is what the models after it see, in this step only: that is how a driver aid acts.
     pub controls: Controls,
     /// Height, surfaces, water and air.
     pub environment: &'a dyn Environment,
