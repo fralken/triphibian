@@ -24,12 +24,13 @@ sim/src/
   shell, impact, telemetry             bodywork, and what a step reports
   controls, error
   forces/      tyre, wheel, drivetrain, gear, foil, propeller, outboard, floating, drag
-  vehicles/    car, plane, boat: what a file says, and which forces it is made of
+  vehicles/    car, plane, boat, floats: what a file says, and which forces it is made of
 ```
 
 A vehicle is put together from forces that do not know it, so `vehicles` uses `forces` and never the
 other way round. A new vehicle is a file in `vehicles`, with one in `forces` only if it needs a law that is
-not there. All public names are at the root of the crate, whatever folder they come from.
+not there. A kind may also take a part of another, as a plane does with floats and a car with an outboard engine
+([decision 0017](decisions/0017-parts-of-other-kinds.md)). All public names are at the root of the crate, whatever folder they come from.
 
 ### Inside the game
 
@@ -43,7 +44,9 @@ game/src/
   effects/     what follows from the telemetry: marks, smoke, trails, wake, spray, sparks
 ```
 
-`world`, `view` and `effects` read the simulation and never write to it.
+`world`, `view` and `effects` read the simulation and never write to it. The controls and the help go by the kind of vehicle.
+The rest asks `VehicleConfig` what it has: `afloat()` (does it live on the water), `has_wheels()`, `outboard()`,
+`hulls()`. A vehicle that mixes parts then needs no case of its own.
 
 ## Division of work
 
@@ -139,7 +142,7 @@ pictures and sound:
 |---|---|---|
 | wheel | contact point and normal, surface, load, slip, spin | skid marks, tyre smoke, dust, squeal |
 | foil | tip positions, force, lift, angle of attack, stall | wing-tip trails, mist over the wing, buffeting, stall warning |
-| engine, propeller | speed, thrust | engine sound, propeller disc |
+| engine, propeller | speed, thrust; a car with a propeller has two, that of the wheels first | engine sound, propeller disc |
 | impacts | for each thing touched: point, normal, sum and strongest value of the push, sliding speed, surface, since last taken | sparks, dust, crunch, scrape |
 | dents | how far each node of the bodywork has moved, and a counter of the changes | bending the parts drawn on the hull |
 | hull in water | wet part of each cell, how much of it, force, push of the faces | wake, rush of water |

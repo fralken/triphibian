@@ -17,7 +17,7 @@ They are in [`assets/vehicles`](../assets/vehicles) and [`assets/worlds`](../ass
 
 | Vehicles | Worlds |
 |---|---|
-| `car`, `van`; `plane`, `biplane`; `boat`, `trawler` | generated: `endless`, `archipelago`, `desert`, `alps`; flat: `proving`, `slalom` |
+| `car`, `van`, `amphibian`; `plane`, `biplane`, `seaplane`; `boat`, `trawler` | generated: `endless`, `archipelago`, `desert`, `alps`; flat: `proving`, `slalom` |
 
 `--vehicle` and `--world` take a **name** or a **path**:
 
@@ -26,7 +26,7 @@ They are in [`assets/vehicles`](../assets/vehicles) and [`assets/worlds`](../ass
   `proving` are also part of the program, which therefore runs by itself too.
 - Anything with a folder or `.toml` in it is the path of a file.
 
-Without an `X.look.toml` the game uses the shipped look: that of the car, plane or boat for a vehicle,
+Without an `X.look.toml` the game uses the shipped look: that of the car, plane, seaplane or boat for a vehicle,
 that of `endless` for a world.
 
 **Mistakes are refused**, with the file, the place and the key: a key that does not exist, a paint that is not
@@ -43,13 +43,37 @@ forwards. Colours are `[red, green, blue]` from 0 to 1, in sRGB unless said othe
 
 ### The physics
 
-A file is a car, a plane or a boat; its keys say which. All of them are needed, so **start from a
+A file is a car, a plane or a boat, and its keys say which: with `[[axles]]` it is a car, else with an `[outboard]` a boat,
+else with `[[surfaces]]` a plane. Except for the parts below, all keys are needed, so **start from a
 copy** of the shipped file closest to what you want: [car.toml](../assets/vehicles/car.toml),
 [plane.toml](../assets/vehicles/plane.toml) or [boat.toml](../assets/vehicles/boat.toml). What the
 numbers do is in [car.md](car.md), [airplane.md](airplane.md), [boat.md](boat.md) and, for
 `[buoyancy]`, [water.md](water.md).
 
-One table is optional: `[shell]`, the [bodywork that dents](bodywork.md#the-values). Without it the hull is
+**Parts of another kind.** Two tables turn a vehicle into one that is also something else:
+
+| Table | In | What it does |
+|---|---|---|
+| `[floats]` | a plane | two floats with a step. With them the wheels (`[[gear]]`, `[steering]`, `[wheel]` and `[tyre]`, all four together) can be left out, and the plane then starts on the water |
+| `[outboard]` | a car with `[buoyancy]` | the propeller of a boat, on the same pedals and steering as the wheels |
+
+The keys of `[floats]`, all needed, in metres and degrees; the shape is explained in [water.md](water.md#floats-and-their-step):
+
+| Key | Meaning |
+|---|---|
+| `track` | from the middle of the plane to the middle of each float |
+| `bottom`, `step` | height of the bottom at the step, and where the step is along `z`: a little behind the centre of mass |
+| `front`, `back` | the two ends, along `z` |
+| `width`, `height` | of each float |
+| `step_height` | how much higher the bottom starts behind the step |
+| `front_angle`, `back_angle` | how much it rises forwards and backwards from the step, 0 to 15 |
+| `share`, `damping`, `deadrise`, `skin`, `bow` | as in `[buoyancy]` |
+| `cells` | as in `[buoyancy]`, for each half of a float |
+
+An upright rudder cannot be `mirrored`, as its mirror image would steer the other way: write it twice, as
+`seaplane.toml` does with those in the water.
+
+**Bodywork.** `[shell]`, the [bodywork that dents](bodywork.md#the-values), is optional too. Without it the hull is
 rigid. Each of its keys can be left out:
 
 | Key | Default | Allowed |
@@ -87,13 +111,16 @@ rigid. Each of its keys can be left out:
 
 ### The shipped variants
 
-There are two vehicles of each kind, and the second of each is nothing but files: the same code reads both.
+Beside the first vehicle of each kind there are others that are nothing but files: the same code reads them all.
 
 | Files | Beside | What the numbers change |
 |---|---|---|
 | [van](../assets/vehicles/van.toml), [look](../assets/vehicles/van.look.toml) | `car` | taller, half as heavy again, softer |
 | [biplane](../assets/vehicles/biplane.toml), [look](../assets/vehicles/biplane.look.toml) | `plane` | a second wing is two more `[[surfaces]]`; lighter and shorter, it takes off sooner and rolls more than twice as fast |
 | [trawler](../assets/vehicles/trawler.toml), [look](../assets/vehicles/trawler.look.toml) | `boat` | more than five times as heavy, with a hull box up to the roof of the wheelhouse; it pushes through the water at 17 km/h where the motorboat planes at 60 |
+
+| [amphibian](../assets/vehicles/amphibian.toml), [look](../assets/vehicles/amphibian.look.toml) | `car` | floats higher, with a V bottom and a bow, and has an `[outboard]`: [a car that swims](car.md#a-car-that-swims) |
+| [seaplane](../assets/vehicles/seaplane.toml), [look](../assets/vehicles/seaplane.look.toml) | `plane` | `[floats]` instead of wheels, a stronger engine, two rudders in the water: [on floats](airplane.md#on-floats) |
 
 They are good files to start from. In a biplane each wing works in air that the other has already turned. The
 simulation does not work that out, so the file says it, with a lower `aspect` for both.
@@ -106,13 +133,14 @@ simulation does not work that out, so the file says it, with a lower `aspect` fo
 | `[paints.NAME]` | `colour`; optional `roughness` (0.5), `metallic` (0), `glow` (linear light, may pass 1) and `lit`: `"always"`, `"braking"` or `"reversing"` |
 | `[[parts]]` | the pieces, below |
 | `[wheels]` | `width`, and the paints `tyre`, `cap`, `spokes`; needed with wheels |
-| `[struts]` | legs of a landing gear: `paint`, `size` (width and depth), `inset`, `rise`; planes only |
+| `[floats]` | `paint`; needed with floats |
+| `[struts]` | legs of a landing gear and of floats: `paint`, `size` (width and depth), `inset`, `rise`; planes only |
 | `[surfaces]` | wings and tail: `paint`, `moving`, `hinged`, `wing_thickness`, `tail_thickness`, optional `tip_lights` (left, right); not for cars |
 | `[camera]` | `behind` (7.5), `above` (2.8), `follow_slope` (true) |
 | `[sound]` | `pitch` of the engine (1, that of the car) |
 | `[wake]` | `width` as a share of the hull (0.7) |
 
-**What the physics knows is not repeated.** Wheels, legs, wings, tail, engine, propeller and the plan of a
+**What the physics knows is not repeated.** Wheels, floats, legs, wings, tail, engine, propeller and the plan of a
 bow are drawn where the physics file has them. So the two files cannot disagree, and moving an axle
 moves the wheels that are seen.
 
@@ -126,7 +154,7 @@ Every part has a `shape`, a `paint` and, if needed:
 |---|---|
 | `at` | where its middle is; for a frustum also the middle of its height. `[0, 0, 0]` if left out |
 | `mirrored` | `true` draws it again on the other side |
-| `mount` | what it moves with: `"hull"`; `"engine"`, whose place is the origin of the part and which turns with the helm of a boat; `"propeller"`, which spins |
+| `mount` | what it moves with: `"hull"`; `"engine"`, whose place is the origin of the part and which turns with the helm if it is an outboard; `"propeller"`, which spins. A car has the last two only with an `[outboard]` |
 
 | `shape` | Keys | What it is |
 |---|---|---|
@@ -135,8 +163,8 @@ Every part has a `shape`, a `paint` and, if needed:
 | `loft` | `sections` (each `[z, half width, half height, y]`, front to back), `roundness` (1 is an ellipse, less has corners), `sides` | a body through cross sections: a fuselage |
 | `cone` | `radius`, `length` | points forwards: a spinner |
 | `blades` | `count`, `radius`, `hub`, `chord`, `pitch`, `thickness`, `camber` | a propeller |
-| `slab` | `from`, `to` (along z), `low`, `high`, `across`: `"whole"`, `"sides"` or `"inside"`, and the thickness of the `wall` | a piece as wide as the hull of a boat is there: sides, deck, floor |
-| `keel` | `floor`, `rise` | the V bottom of a boat |
+| `slab` | `from`, `to` (along z), `low`, `high`, `across`: `"whole"`, `"sides"` or `"inside"`, and the thickness of the `wall` | a piece as wide as the hull is there: sides, deck, floor. For boats, and cars with an `[outboard]` |
+| `keel` | `floor`, `rise` | the V bottom, for the same |
 
 Keep the parts inside the hull box, and the roof at its top: the box is what collides
 ([why](car.md#how-it-is-drawn)).
@@ -203,7 +231,7 @@ clear = 9.0            # see the bed further down
 cargo run --release -p triphibian-game -- --world islands --vehicle boat
 ```
 
-A boat needs open water within 30 km of the start, or the game refuses to begin.
+A boat or a seaplane needs open water within 30 km of the start, or the game refuses to begin.
 
 ### The look of a world
 
@@ -296,4 +324,5 @@ post = [0.95, 0.42, 0.08]
 - How a generated world is computed, the size of its runways, the colours of the sky.
 - Files are read when the game starts: to see a change, start it again.
 
-Why it is done this way is in [decision 0015](decisions/0015-vehicles-and-worlds-from-files.md).
+Why it is done this way is in decisions [0015](decisions/0015-vehicles-and-worlds-from-files.md) and, for
+parts of another kind, [0017](decisions/0017-parts-of-other-kinds.md).

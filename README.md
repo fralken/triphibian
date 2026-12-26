@@ -9,7 +9,8 @@ documented and tested.
 A car can be driven, and a light aeroplane flown, across a world without edges, made from a seed:
 coasts, hills, mountains and airstrips, under a sky with a time of day, and with a wind if asked.
 Vehicles and worlds are text files: [make your own](docs/assets.md) without building anything.
-A motorboat can be taken out on a sea with waves, and a car or a plane that reaches the water floats.
+A motorboat can be taken out on a sea with waves, a seaplane takes off from it and an amphibious car drives into it
+and out again; any car or plane that reaches the water floats.
 What hits a wall is dented, and stays so until it goes back to the start.
 Skid marks, smoke, dust, sparks, wing-tip trails, mist over the wing, wake, spray and sound follow
 from the physics.
@@ -45,7 +46,7 @@ Without options: the car, on the home airstrip of the generated world of seed 42
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--vehicle <name or path>` | `car` | `car`, `van`, `plane`, `biplane`, `boat`, `trawler`, or a [file of your own](docs/assets.md#vehicles) |
+| `--vehicle <name or path>` | `car` | `car`, `van`, `amphibian`, `plane`, `biplane`, `seaplane`, `boat`, `trawler`, or a [file of your own](docs/assets.md#vehicles) |
 | `--world <name or path>` | `endless` | generated: `endless`, `archipelago`, `desert`, `alps`; flat, with obstacles: `proving`, `slalom`; or a [file of your own](docs/assets.md#worlds) |
 | `--seed <number>` | 42 | which generated world: the same number always gives the same one |
 | `--assets <folder>` | `assets` | where the names of vehicles and worlds are looked up |
@@ -55,7 +56,7 @@ Without options: the car, on the home airstrip of the generated world of seed 42
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--at <x,z>` or `<x,z,heading>` | the usual start | place in metres, x to the east and z to the south; heading in degrees to the left of north, so `90` is west and `-90` east. A boat starts in the nearest open water |
+| `--at <x,z>` or `<x,z,heading>` | the usual start | place in metres, x to the east and z to the south; heading in degrees to the left of north, so `90` is west and `-90` east. A boat or a seaplane starts in the nearest open water |
 | `--altitude <metres>` | on the ground | start this high above the ground or the sea. A plane starts flying at 45 m/s; anything else falls |
 
 **Weather and time**
@@ -89,6 +90,8 @@ Some to try:
 cargo run --release -p triphibian-game -- --vehicle plane --altitude 300 --wind 8         # flying in the wind
 cargo run --release -p triphibian-game -- --vehicle boat --world archipelago --waves 1    # rough sea among islands
 cargo run --release -p triphibian-game -- --world alps --seed 7 --time 18                 # mountains at sunset
+cargo run --release -p triphibian-game -- --vehicle seaplane --world archipelago           # off the water, among islands
+cargo run --release -p triphibian-game -- --vehicle amphibian --at 1262,2718,175          # on a beach, facing the sea
 cargo run --release -p triphibian-game -- --world slalom --arrows                         # poles, with forces
 cargo run --release -p triphibian-game -- --vehicle my/truck.toml --at 5000,-2000,90      # your own, elsewhere
 cargo run --release -p triphibian-game -- --demo --screenshot car.png --after 4           # a picture
@@ -168,6 +171,9 @@ cargo run --release -p triphibian-environment --example map -- 7 alps.ppm 40 ass
 Steering keys turn the wheel gradually: `--steer-time 0.8` makes them gentler, `0.2` quicker (the
 default is 0.5 seconds to full lock).
 
+`--vehicle amphibian` is a car that swims: drive it into the sea and out again with the same controls. In the water a
+propeller pushes and steers it, and the instruments show the engine of that. [How it works](docs/car.md#a-car-that-swims).
+
 ## Flying
 
 `--vehicle plane` flies the aeroplane. It starts on the runway: full throttle (hold W), keep it
@@ -188,6 +194,11 @@ Like steering keys, the stick keys move gradually. `--altitude 300` starts in th
 `--wind 8` blows a breeze of 8 m/s, from a direction that follows from the seed. Below about
 25 m/s (90 km/h) the wing stalls and the nose drops; a red `STALL` appears in the bottom right corner a little before. Pushing the
 nose down gets the flow back.
+
+`--vehicle seaplane` starts on the open sea. Hold W until the throttle is full, then hold the stick back (Down)
+**until it flies**, after some 20 seconds: let go between one wave and the next, and it turns over. To land, come down slowly
+with the nose a little up. On the water A and D steer it, and `T` puts it upright, or back on the
+water if it is aground. [More](docs/airplane.md#on-floats).
 
 ## Boating
 

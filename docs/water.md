@@ -1,8 +1,8 @@
 # Water: waves and floating
 
 The sea moves, hulls float on it, and the game draws the same waves the hulls feel. A vehicle that
-reaches the water stays there; `T` takes a car or a plane to the nearest dry land (see
-[world.md](world.md#places-to-go)).
+reaches the water stays there; `T` takes a car or a plane with wheels to the nearest dry land (see
+[world.md](world.md#places-to-go)), and a boat or a seaplane back to open water.
 
 ## Waves
 
@@ -57,7 +57,8 @@ What follows from the two terms, with no rule of its own:
 - **Stopping.** A car driven into the sea, or a plane that ditches, loses its speed to its front
   and bottom faces.
 
-The boat built on this is in [boat.md](boat.md).
+The boat built on this is in [boat.md](boat.md), the seaplane in [airplane.md](airplane.md#on-floats) and
+the amphibious car in [car.md](car.md#a-car-that-swims).
 
 A vehicle file has a table for it:
 
@@ -86,6 +87,40 @@ bow = { length = 2.0, width = 0.1 }  # the front 2 m narrow to 0.1 of the width 
 On a calm sea the car floats about 0.52 m deep out of 0.70 m, and the fuselage of the plane about
 0.55 m out of 1.10 m.
 
+## Floats and their step
+
+A seaplane has to change from floating to planing before it can fly, and a float with a straight bottom does
+not let it. At speed the whole length stays wet: the friction grows until it equals the thrust, and the push on
+the part behind the centre of mass lifts the tail and keeps the nose down. In trials it stuck at 5 to
+18 m/s, whatever the power.
+
+Real floats have a **step**, and so have these (`crates/sim/src/vehicles/floats.rs`):
+
+```text
+ front                                        back
+ +---------------------------------------------+
+  \                                         ___|
+   \                         |______-------'
+    '------------------------+
+                             step, a little behind the centre of mass
+```
+
+At rest the float is wet all along, and steady. At speed the plane slides on the part in front of the step alone:
+the part behind starts 10 cm higher and rises towards the back, so it is dry, and the nose is free to come up.
+
+Each float is two hulls of the kind above, front and back, each with its tilt. Fuselage and floats are one
+`Floating` model (`Floating::joined`), because the limit on stiff forces has to be shared by all the faces.
+
+**One thing is stated and not computed:** the water leaves the bottom at the step. The upright face behind it
+therefore feels no push, at any speed.
+
+| Change | Effect in the trials |
+|---|---|
+| no step | never lifts off |
+| the bottom behind the step does not rise | half as long again to lift off, and twice the distance |
+| rudders in the water 0.2 m lower | never leaves a calm sea: they stay wet and hold it back |
+| no rudders in the water | turns with a radius of 600 m instead of 17 |
+
 ## What the game draws and plays
 
 None of this acts on the physics. How the sea is drawn and what it costs is in
@@ -96,8 +131,8 @@ None of this acts on the physics. How the sea is drawn and what it costs is in
 | sea | the six waves of the physics lift a disc round the camera; short ripples only tilt the light; the sky is mirrored at low angles | `world/water.rs`, `world/water.wesl` |
 | clear shallows | the sea floor is tinted towards deep blue with depth; the sea has one opacity | `world/terrain.rs` |
 | foam on the shore | a ragged white band where the water meets the land, moving with the waves | `world/terrain.wesl` |
-| wake | a strip laid behind a hull faster than 1.5 m/s: a churned middle and two arms opening in a V, gone in 8 s | `effects/wake.rs` |
-| spray | streaks of water thrown from the bow of a hull under way, and a burst where the water slams it; none from a hull at rest | `effects/spray.rs` |
+| wake | a strip laid behind each hull, or each float, faster than 1.5 m/s: a churned middle and two arms opening in a V, gone in 8 s | `effects/wake.rs` |
+| spray | streaks of water thrown from the bow of a hull under way, or from where the bottom of a float meets the water, and a burst where the water slams it; none from a hull at rest | `effects/spray.rs` |
 | sound | a rush that grows with the speed of a wet hull, and a low thump when the water hits hard | `audio.rs` |
 
 Wheels under water raise no dust or smoke, leave no marks and make no sound.

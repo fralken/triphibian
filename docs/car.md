@@ -113,6 +113,33 @@ The car is tuned to be lively rather than true to any real one: tyres with `grip
 strong engine. The **balance** between the anti-roll bars matters more than either: the stiffer
 the front compared with the rear, the less eager the tail is to come round.
 
+## A car that swims
+
+Any car with a `[buoyancy]` table floats ([water.md](water.md)). [`amphibian.toml`](../assets/vehicles/amphibian.toml)
+also moves there: it is the standard car with a hull that floats higher, a V bottom, a bow that narrows, and the
+`[outboard]` of a [boat](boat.md) under the tail.
+
+**There is no switch between road and water.** Wheels and propeller take the same pedals and the same
+steering all the time, and each pushes when it has something to push on. Near the shore both do, which helps
+the car up the beach.
+
+What the game shows does change, by one rule (`Physics::by_outboard`): the car **is in the water and no wheel
+touches the ground**. Then the instruments, the sound and the reversing light follow the engine of the propeller,
+since that of the wheels runs free, and the camera stays level instead of nodding with every wave.
+
+The balance decides how it swims. With the centre of mass 0.1 m behind the middle it does 4 m/s; at 0.3 m the bow
+rises and it planes at 8.8; at 0.4 m it no longer turns.
+
+| Check | Result |
+|---|---|
+| top speed, calm sea | 8.8 m/s (32 km/h) |
+| the same, waves of 0.3 to 1 m | 4.3 to 8.4 m/s |
+| in, half a turn and out again, beaches of 5, 10 and 30 % | always; dry 2.4 to 4.1 s after the shore |
+| the same in waves of 0.3 and 1 m, on 12 % | 8 seas of 8 |
+| 0–100 km/h on the road | 4.8 s |
+
+`cargo test --release -p triphibian-sim --test amphibian -- --nocapture --test-threads=1`
+
 ## Measured behaviour of the standard car
 
 `cargo test -p triphibian-sim --test car -- --nocapture --test-threads=1`
@@ -157,7 +184,8 @@ brake engages reverse is in the game's input code.
 One line at the bottom left: speed in km/h along the nose of the car (it does not show a sign: in
 reverse the gear says `R`), the gear, engine speed in rpm, the height above the sea in metres, the
 seed of the world and `PAUSED` when time is stopped. In a flat world there is no height and
-no seed. In the water `T` takes the car to dry land, as the help says. The car floats, low,
+no seed. A car with a propeller shows throttle, `F` or `R` and the speed of that engine while it
+[swims](#a-car-that-swims). In the water `T` takes the car to dry land, as the help says. The car floats, low,
 and stops quickly; how, is in [water.md](water.md).
 
 ### Camera

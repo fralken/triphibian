@@ -9,7 +9,7 @@ the physics changes on purpose.
 | Kind | Where | What it protects |
 |---|---|---|
 | Unit tests | next to the code, in `mod tests` | one function or model at a time |
-| Scenario tests | `crates/sim/tests/` | a vehicle on a world: a car climbs a ramp, a plane stalls near the speed the formula gives, a boat does not capsize at full helm in waves, a harder crash leaves a deeper dent |
+| Scenario tests | `crates/sim/tests/` | a vehicle on a world: a car climbs a ramp, a plane stalls near the speed the formula gives, a boat does not capsize at full helm in waves, a seaplane takes off and lands among them, an amphibious car goes into the sea and comes back up the beach, a harder crash leaves a deeper dent |
 | Comparison with Rapier | `crates/miniphysics/tests/` | our small core against Rapier, on boxes |
 | Property tests | `crates/sim/src/forces/tyre.rs`, `crates/sim/tests/properties.rs`, `crates/environment/tests/properties.rs` | laws that hold for any input, tried on random ones |
 | Reference results | `crates/lab/tests/reference.rs` | the whole behaviour of every `lab` scenario, so that nothing moves by accident |
@@ -37,16 +37,16 @@ The shipped files are data, but they are tested like code: all of them must be r
 complaint, the file of the usual world must list every key with its default, and random worlds
 within the limits must have no walls and a dry, level start. For each kind of file a list of mistakes is
 tried, and the message must name the key. Tests also drive the van, fly the biplane and
-take the trawler out in big waves, and drive the slalom both weaving and straight on.
+take the trawler out in big waves, fly the seaplane and swim with the amphibious car, and drive the slalom both weaving and straight on.
 How a new vehicle or world looks and drives is judged by hand.
 
 ## Reference results
 
 The `lab` has a scenario for every situation the vehicles have been tuned on (free fall, slope,
-tumble, ramp, five of the car, take-off and glide of the plane, a box floating on a calm sea and on
+tumble, ramp, five of the car, take-off and glide of the plane, take-off of the seaplane, a box floating on a calm sea and on
 waves, a run, a turn and a run over waves of the boat), and three crashes of the car with bodywork
 that dents: into a wall, into a pole and on its roof. In all the others the hull is rigid.
-`crates/lab/reference/` keeps one CSV for each scenario and engine that can run it, 22 in all,
+`crates/lab/reference/` keeps one CSV for each scenario and engine that can run it, 23 in all,
 recorded with the standard vehicles.
 
 `cargo test -p triphibian-lab --test reference` runs every scenario again and compares it with its
@@ -100,6 +100,7 @@ difference under about a third is noise on this machine.
 | One physics step, plane, the same | 63 µs | 1 ms | `a_plane_step_is_cheap` |
 | One physics step, car afloat on waves | 114 µs | 1 ms | by hand |
 | One physics step, boat at full throttle on waves | 145 µs | 1 ms | by hand |
+| One physics step, seaplane, floats and fuselage in the water | 56 µs, 0.25 ms with bodywork | 0.2 ms, 0.5 ms with bodywork | by hand, not in `cargo bench` |
 | Slowest step while crossing new ground (10 km at 200 km/h) | 5 to 6 ms on a quiet machine | 25 ms | `ten_kilometres_of_terrain_load_without_stutters` |
 | Height of the world at one point | 1.9 µs | 4 µs | by hand |
 | One finest tile (129 by 129 points: heights, normals, materials) | 34 ms | 70 ms | by hand |

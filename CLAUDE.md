@@ -14,6 +14,8 @@ Educational, production-quality simulator of vehicles on land, air and water, in
   vehicle adds modules and data; it does not change existing force models.
 - The simulation never draws: effects and sound live in `crates/game` and read telemetry.
 - In `crates/sim`, `vehicles` uses `forces` and never the other way round. Where files go is in `docs/architecture.md`.
+- A kind of vehicle may have parts of another: ask `VehicleConfig` what it has (`afloat`, `has_wheels`, `outboard`,
+  `hulls`), not which kind it is (`docs/decisions/0017-parts-of-other-kinds.md`).
 - No `unsafe` code. Library crates warn on missing documentation.
 - Run `scripts/check.sh` before calling a change done.
 - Notes, documentation and decision records carry no calendar dates: the history in git has them.

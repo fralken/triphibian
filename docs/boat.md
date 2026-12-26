@@ -15,7 +15,8 @@ slow one, made of [files alone](assets.md#the-shipped-variants).
 
 Nothing in the physics says "boat": the hull is the same code that floats a car, and the leg is the
 same code as a wing, in a denser fluid. What makes it a boat is its shape, its weight and its
-engine. A vehicle file with an `outboard` table is read as a boat.
+engine. A vehicle file with an `outboard` table and no axles is read as a boat; a car may have
+one too, and [swims](car.md#a-car-that-swims).
 
 ## The engine
 

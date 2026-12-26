@@ -10,7 +10,8 @@ An aircraft is a hull plus a handful of force models, all described by a `PlaneC
 
 1. every **strip** of wing, tailplane and fin finds the air it meets and pushes the hull;
 2. the **propeller** pushes along the nose;
-3. the **gear**, three wheels on struts, is the car's wheel model on its own legs;
+3. the **gear**, three wheels on struts, is the car's wheel model on its own legs (a [seaplane](#on-floats) has
+   floats instead);
 4. **drag** of the fuselage, which the strips do not account for, pushes against the motion.
 
 Nothing flies the aircraft or keeps it level. It moves because of these forces and gravity, and the
@@ -100,6 +101,37 @@ The same `Wheel` as the car's, on three legs: its suspension, tyre and brakes wo
   aircraft.
 - A wheel in the air is slowed a little by its bearings, so that it stops spinning after take-off.
 
+## On floats
+
+[`seaplane.toml`](../assets/vehicles/seaplane.toml) is the standard aircraft without wheels, on two floats, with a
+stronger engine. An aircraft needs wheels or floats, and may have both, though no file with both has been
+tuned. One without wheels lives on the water: it starts there, and `T` takes it back there.
+
+- **Floats** are described by `[floats]`. They are hulls like that of the boat, cut at a **step** without which the
+  aircraft would never leave the water: see [water.md](water.md#floats-and-their-step). They are fixed to the
+  fuselage: the water gives way, so there is no spring. They are solid and hit things; the legs that hold them
+  are only drawn.
+- **Two small rudders in the water**, one behind each float, are lifting strips like the one on the fin and move with it.
+  Without them it would hardly turn when slow. They leave the water once the floats plane.
+
+**To take off** open the throttle, pull the stick back and **hold it there until the aircraft flies**. Among waves it hops
+from one to the next for some ten seconds first. With the stick let go between two hops, the tips of the
+floats dig in: it turned over in 36 trials of 36, and in none of the 36 with the stick held.
+
+| Check | Result |
+|---|---|
+| at rest | level, nose 4° up |
+| take-off, calm sea | off after 21 to 24 s and some 520 m, at 39 m/s |
+| take-off, waves of 0.3 and 0.6 m | off for good after 20 to 23 s, in 4 seas of each |
+| landing with a flare | up to 3 g on a calm sea, 10 to 13 g among waves of 0.3 to 1 m |
+| rudder hard over, slow | turns with a radius of 18 m |
+| engine off, waves of 2 m from the side | leans up to 9° |
+
+`cargo test --release -p triphibian-sim --test seaplane -- --nocapture --test-threads=1`
+
+**Limits.** In waves of 0.6 m and more, some of the versions tried turned over with the stick held still, or when landed without a
+flare. It also takes off in waves of 1 m, flown by hand in the game; no test covers that.
+
 ## The hull
 
 An aircraft is not a box, so two things are given in the vehicle file instead of worked out:
@@ -168,12 +200,14 @@ cargo run --release -p triphibian-game -- --vehicle plane                    # f
 cargo run --release -p triphibian-game -- --vehicle plane --altitude 300     # already flying
 cargo run --release -p triphibian-game -- --vehicle plane --wind 8           # with a breeze
 cargo run --release -p triphibian-game -- --vehicle biplane                  # another plane, made of files alone
+cargo run --release -p triphibian-game -- --vehicle seaplane                 # from the open sea
 cargo run --release -p triphibian-game -- --vehicle plane --demo --altitude 400   # a hard turn and a stall
 ```
 
 The vehicle is chosen when the game starts. Keys are listed on screen and in the
 [README](../README.md#flying). The instruments show airspeed, height above the sea and above the
-ground, climb rate, throttle, engine speed, angle of attack and the load on the wing in g. Two
+ground, climb rate, throttle, engine speed, angle of attack and the load on the wing in g, which counts wing and
+tailplane but not the upright surfaces. Two
 of them are easy to misread. The **airspeed** is against the air, so with `--wind` it is not the
 speed over the ground, which is not shown. The **climb rate** is the vertical part of the velocity
 over the ground. The angle of attack reads 0 below 10 m/s, where the direction of the flow means
