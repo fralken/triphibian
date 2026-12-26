@@ -2,8 +2,9 @@
 
 use bevy::prelude::*;
 use triphibian_sim::{
-    DQuat, DVec3, FoilSpec, GRAVITY, Ground, Impact, Obstacle, SEA_LEVEL, STEP, Simulation, Splash,
-    Start, Telemetry, VehicleConfig, VehicleId, VehicleSpec, VehicleState, dry_land, open_water,
+    DQuat, DVec3, EngineTelemetry, FoilSpec, GRAVITY, Ground, Impact, Obstacle, SEA_LEVEL, STEP,
+    Simulation, Splash, Start, Telemetry, VehicleConfig, VehicleId, VehicleSpec, VehicleState,
+    dry_land, open_water,
 };
 
 use crate::scene::{Origin, Scene};
@@ -360,6 +361,26 @@ impl Physics {
 
     pub fn telemetry(&self) -> &Telemetry {
         self.sim.telemetry(self.id)
+    }
+
+    /// Whether the outboard engine is the one at work: always in a boat, and in a car that has one
+    /// when it is in the water with no wheel on the ground.
+    pub fn by_outboard(&self) -> bool {
+        let telemetry = self.telemetry();
+        self.config.outboard().is_some()
+            && (!self.config.has_wheels()
+                || !telemetry.water.is_empty()
+                    && telemetry.wheels.iter().all(|w| w.contact.is_none()))
+    }
+
+    /// The engine to show and to hear. Afloat, that of the wheels runs free and says nothing.
+    pub fn engine(&self) -> Option<&EngineTelemetry> {
+        let engines = &self.telemetry().engines;
+        if self.by_outboard() {
+            engines.last()
+        } else {
+            engines.first()
+        }
     }
 
     /// Speed along the nose of the car, in m/s.

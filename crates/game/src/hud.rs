@@ -184,6 +184,9 @@ fn build(mut commands: Commands, mut gizmos: ResMut<GizmoConfigStore>, physics: 
     let mut lines = match physics.config {
         VehicleConfig::Car(_) => {
             let mut lines = wheels.to_vec();
+            if physics.config.outboard().is_some() {
+                lines.push(("white    thrust of the propeller", THRUST));
+            }
             lines.push(("blue     velocity of the car", VELOCITY));
             lines
         }
@@ -282,7 +285,7 @@ fn dashboard(
     if physics.is_plane() {
         let flight = physics.flight();
         let state = physics.state();
-        let engine = physics.telemetry().engines.first();
+        let engine = physics.engine();
         let rpm = engine.map_or(0.0, |e| e.speed * 60.0 / std::f64::consts::TAU);
         let throttle = engine.map_or(0.0, |e| e.throttle);
         let wind = match &*scene {
@@ -309,8 +312,8 @@ fn dashboard(
         );
         return;
     }
-    let engine = physics.telemetry().engines.first();
-    if let VehicleConfig::Boat(_) = physics.config {
+    let engine = physics.engine();
+    if physics.by_outboard() {
         let rpm = engine.map_or(0.0, |e| e.speed * 60.0 / std::f64::consts::TAU);
         let throttle = engine.map_or(0.0, |e| e.throttle);
         let way = if engine.is_some_and(|e| e.gear < 0) {
@@ -393,16 +396,16 @@ fn arrows(show: Res<ShowArrows>, physics: Res<Physics>, origin: Res<Origin>, mut
         gizmos.arrow(point, point + foil.force.as_vec3() / per_metre, colour);
     }
     // Where the propeller is and which way it pushes, in hull coordinates.
-    let propeller = match &physics.config {
-        VehicleConfig::Car(_) => None,
-        VehicleConfig::Plane(plane) => Some((plane.engine_position(), DQuat::IDENTITY)),
-        VehicleConfig::Boat(boat) => {
+    let propeller = match (&physics.config, physics.config.outboard()) {
+        (VehicleConfig::Plane(plane), _) => Some((plane.engine_position(), DQuat::IDENTITY)),
+        (_, Some(outboard)) => {
             let helm = physics.sim.controls(physics.id).steering;
-            let turn = DQuat::from_rotation_y(helm * boat.outboard.max_angle.to_radians());
-            Some((DVec3::from_array(boat.outboard.position), turn))
+            let turn = DQuat::from_rotation_y(helm * outboard.max_angle.to_radians());
+            Some((DVec3::from_array(outboard.position), turn))
         }
+        (_, None) => None,
     };
-    if let (Some((position, turn)), Some(engine)) = (propeller, telemetry.engines.first()) {
+    if let (Some((position, turn)), Some(engine)) = (propeller, telemetry.engines.last()) {
         let nose = state.rotation * turn * DVec3::NEG_Z;
         let hub = state.position + state.rotation * position;
         let from = origin.drawn(hub);

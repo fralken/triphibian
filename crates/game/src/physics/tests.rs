@@ -593,3 +593,33 @@ fn a_seaplane_is_in_the_air_only_once_it_has_left_the_water() {
         flight.load_factor
     );
 }
+
+fn amphibian() -> VehicleConfig {
+    let text = include_str!("../../../../assets/vehicles/amphibian.toml");
+    VehicleConfig::from_toml(text).expect("a sound file")
+}
+
+#[test]
+fn an_amphibious_car_stays_in_the_sea_until_t_takes_it_to_land() {
+    left_in_the_sea_and_brought_back(amphibian());
+}
+
+#[test]
+fn the_engine_shown_is_that_of_the_wheels_on_land_and_the_outboard_afloat() {
+    let world = Arc::new(EndlessWorld::new(42));
+    let scene = Scene::Endless(world.clone());
+    let mut physics = Physics::new(amphibian(), &scene, None, None);
+    drive(&mut physics, 0.5, 2.0, |_| {});
+    assert!(!physics.by_outboard());
+    let engine = physics.engine().expect("an engine");
+    assert!(engine.gear > 0 && engine.thrust == 0.0);
+
+    let mut physics = Physics::new(amphibian(), &scene, Some((sea(&world), 0.0, None)), None);
+    drive(&mut physics, 0.5, 3.0, |_| {});
+    assert!(physics.by_outboard());
+    assert!(physics.engine().expect("an engine").thrust > 100.0);
+    // A car without a propeller is the same car in the water.
+    let mut physics = Physics::new(car(), &scene, Some((sea(&world), 0.0, None)), None);
+    drive(&mut physics, 0.5, 3.0, |_| {});
+    assert!(!physics.by_outboard() && physics.engine().is_some_and(|e| e.gear > 0));
+}

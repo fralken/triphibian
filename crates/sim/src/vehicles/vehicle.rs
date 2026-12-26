@@ -3,8 +3,8 @@
 use glam::{DQuat, DVec3};
 
 use crate::{
-    BoatConfig, BowConfig, BuoyancyConfig, CarConfig, ConfigError, PlaneConfig, ShellConfig,
-    VehicleSpec,
+    BoatConfig, BowConfig, BuoyancyConfig, CarConfig, ConfigError, OutboardConfig, PlaneConfig,
+    ShellConfig, VehicleSpec,
 };
 
 /// The outline of a hull that meets the water, in the coordinates of the vehicle.
@@ -88,6 +88,15 @@ impl VehicleConfig {
             Self::Car(_) => false,
             Self::Plane(plane) => plane.gear.is_empty(),
             Self::Boat(_) => true,
+        }
+    }
+
+    /// The propeller in the water, if there is one. Its engine is the last in the telemetry.
+    pub fn outboard(&self) -> Option<&OutboardConfig> {
+        match self {
+            Self::Car(car) => car.outboard.as_ref(),
+            Self::Plane(_) => None,
+            Self::Boat(boat) => Some(&boat.outboard),
         }
     }
 

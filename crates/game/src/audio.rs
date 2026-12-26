@@ -473,7 +473,7 @@ fn listen(
         dials.airspeed.set(flight.airspeed as f32);
         dials.warning.set(f32::from(u8::from(flight.warning)));
     }
-    if let Some(engine) = telemetry.engines.first() {
+    if let Some(engine) = physics.engine() {
         dials
             .rpm
             .set(pitch * (engine.speed * 60.0 / std::f64::consts::TAU) as f32);

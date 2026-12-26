@@ -5,7 +5,8 @@ use serde::Deserialize;
 
 use crate::{
     BuoyancyConfig, Car, ConfigError, Drag, EngineConfig, Floating, ForceModel, GRAVITY,
-    GearboxConfig, ShellConfig, SuspensionConfig, TyreConfig, VehicleSpec, WheelConfig,
+    GearboxConfig, Outboard, OutboardConfig, ShellConfig, SuspensionConfig, TyreConfig,
+    VehicleSpec, WheelConfig,
 };
 
 /// The car shipped with the simulator, also used by the tests.
@@ -111,6 +112,10 @@ pub struct CarConfig {
     /// How the hull floats. Without it the vehicle sinks.
     #[serde(default)]
     pub buoyancy: Option<BuoyancyConfig>,
+    /// A propeller in the water, for a car that is also a boat. It shares the pedals and the
+    /// steering wheel with the road wheels, and pushes only where it is wet.
+    #[serde(default)]
+    pub outboard: Option<OutboardConfig>,
     /// Bodywork that can be dented. Without it the hull is rigid.
     #[serde(default)]
     pub shell: Option<ShellConfig>,
@@ -132,6 +137,19 @@ impl CarConfig {
     fn check(&self) -> Result<(), ConfigError> {
         if let Some(buoyancy) = &self.buoyancy {
             buoyancy.check()?;
+        }
+        if let Some(outboard) = &self.outboard {
+            outboard.check()?;
+            if self.buoyancy.is_none() {
+                return Err(ConfigError::Invalid(
+                    "a car with an outboard engine must float: it needs [buoyancy]",
+                ));
+            }
+        }
+        if let Some(bow) = self.buoyancy.and_then(|buoyancy| buoyancy.bow)
+            && bow.length > 2.0 * self.body.half_extents[2]
+        {
+            return Err(ConfigError::Invalid("the bow is longer than the hull"));
         }
         let positive = |values: &[f64]| values.iter().all(|v| v.is_finite() && *v > 0.0);
         let not_negative = |values: &[f64]| values.iter().all(|v| v.is_finite() && *v >= 0.0);
@@ -268,6 +286,10 @@ impl CarConfig {
         ];
         if let Some(buoyancy) = &self.buoyancy {
             models.push(Box::new(Floating::new(half, buoyancy)));
+        }
+        if let Some(outboard) = self.outboard {
+            // After the car, whose engine is the first in the telemetry.
+            models.push(Box::new(Outboard::new(outboard)));
         }
         VehicleSpec {
             centre_of_mass,

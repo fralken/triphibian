@@ -71,7 +71,7 @@ pub enum Mount {
     /// The centre of the hull box.
     #[default]
     Hull,
-    /// The engine. That of a boat turns with the helm, and its origin is over the propeller at the
+    /// The engine. An outboard turns with the helm, and its origin is over the propeller at the
     /// height of the centre of the hull.
     Engine,
     /// The hub of the propeller, which spins.
@@ -111,7 +111,7 @@ pub enum Shape {
         roundness: f32,
         sides: usize,
     },
-    /// A piece of the hull of a boat, as wide as the hull is there.
+    /// A piece of the hull of what has an outboard engine, as wide as the hull is there.
     Slab {
         from: f32,
         to: f32,
@@ -121,7 +121,7 @@ pub enum Shape {
         #[serde(default)]
         wall: f32,
     },
-    /// The bottom of a boat, from the keel up to `floor`. Its sides start `rise` above the keel.
+    /// The bottom of such a hull, from the keel up to `floor`. Its sides start `rise` above the keel.
     Keel {
         floor: f32,
         rise: f32,
@@ -499,10 +499,12 @@ impl Part {
         if !self.at.is_finite() {
             return refuse("at must be finite");
         }
-        if self.mount != Mount::Hull && matches!(vehicle, VehicleConfig::Car(_)) {
-            return refuse("mount: a car has only its hull to mount parts on");
+        // A boat, or a car that swims.
+        let boat = vehicle.outboard().is_some();
+        let wings = matches!(vehicle, VehicleConfig::Plane(_));
+        if self.mount != Mount::Hull && !boat && !wings {
+            return refuse("mount: without an outboard, a car has only its hull to mount parts on");
         }
-        let boat = matches!(vehicle, VehicleConfig::Boat(_));
         match &self.shape {
             Shape::Box { size } => {
                 if !positive(size) {
@@ -546,7 +548,9 @@ impl Part {
                 ..
             } => {
                 if !boat || self.mount != Mount::Hull {
-                    return refuse("a slab follows the hull of a boat: only one can have it");
+                    return refuse(
+                        "a slab follows the hull of a boat, or of a car with an outboard: only they have it",
+                    );
                 }
                 if !finite(&[*from, *to, *low, *high, *wall])
                     || from >= to
@@ -558,7 +562,9 @@ impl Part {
             }
             Shape::Keel { floor, rise } => {
                 if !boat || self.mount != Mount::Hull {
-                    return refuse("a keel is the bottom of a boat: only one can have it");
+                    return refuse(
+                        "a keel is the bottom of a boat, or of a car with an outboard: only they have it",
+                    );
                 }
                 if !finite(&[*floor]) || !(rise.is_finite() && *rise >= 0.0) {
                     return refuse("floor must be finite and rise not negative");
@@ -644,6 +650,22 @@ mod tests {
             let look = VehicleLook::standard(&vehicle).expect("a sound look");
             assert_eq!(look.scale, Vec3::ONE);
         }
+    }
+
+    #[test]
+    fn a_car_has_a_keel_slabs_and_a_propeller_only_with_an_outboard() {
+        let physics = include_str!("../../../../assets/vehicles/amphibian.toml");
+        let look = include_str!("../../../../assets/vehicles/amphibian.look.toml");
+        let swims = VehicleConfig::from_toml(physics).expect("a sound file");
+        assert!(VehicleLook::from_toml(look, &swims).is_ok());
+        let VehicleConfig::Car(mut dry) = swims else {
+            panic!("not a car");
+        };
+        dry.outboard = None;
+        let error = VehicleLook::from_toml(look, &VehicleConfig::Car(dry))
+            .expect_err("no outboard")
+            .to_string();
+        assert!(error.contains("keel"), "{error}");
     }
 
     #[test]

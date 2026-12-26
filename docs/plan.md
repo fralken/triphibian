@@ -38,7 +38,7 @@ modules and data; it does not change the force models that exist.**
 | M8 | Water and boat | done | [water.md](water.md), [boat.md](boat.md) |
 | M10 | Vehicles and worlds from files | done | [assets.md](assets.md) |
 | M6 | Bodywork that deforms | done | [bodywork.md](bodywork.md) |
-| **M9a** | **Seaplane and amphibious car** | **steps 1 to 4 done** | [below](#m9a-seaplane-then-amphibious-car) |
+| **M9a** | **Seaplane and amphibious car** | **steps 1 to 6 done** | [below](#m9a-seaplane-then-amphibious-car) |
 | M9 | More extensions | to be chosen | [below](#m9-extensions-to-choose-from) |
 
 M6 was put off until after M8: water needed only the three interfaces, and the reference results of M7 are
@@ -231,11 +231,11 @@ Commits after 2, 4, 6 and 7.
    Test: the drawn float stays within 2 cm of the collision boxes and its bottom is the bottom of the physics.
    **Stop and show the user**: at rest, planing, in flight, after landing; ask for a flight by hand.
 
-5. **The car in the water.** `CarConfig`: `outboard: Option<OutboardConfig>`, its checks, the model added in `vehicle()`. Write `amphibian.toml`.
+5. **The car in the water** (done). `CarConfig`: `outboard: Option<OutboardConfig>`, its checks, the model added in `vehicle()`. Write `amphibian.toml`.
    Tests in `crates/sim/tests/amphibian.rs`, with the `Beach` of the prototype: in, half turn, out, on slopes of 0.05, 0.1 and 0.3 and in waves of 0.3 and 1 m;
    over 7 m/s in calm water; on the road 0 to 100 km/h within 5.5 s; the outboard does not push on dry land.
 
-6. **The car in the game.** `Physics::engine()`, used by `hud.rs`, `audio.rs`, `view/lights.rs`, `view/propeller.rs`; afloat the instruments show `F` or `R` for the gear, as the boat's do.
+6. **The car in the game** (done). `Physics::engine()`, used by `hud.rs`, `audio.rs`, `view/lights.rs`, `view/propeller.rs`; afloat the instruments show `F` or `R` for the gear, as the boat's do.
    `files/vehicle_look.rs` and `view/parts.rs::plan`: a car with an outboard may mount parts on `"engine"` and `"propeller"`, and use `slab` and `keel` when it has a bow.
    `view/propeller.rs`: engine and propeller turn for any vehicle with an outboard. `world/water.rs::dry_hull` stays for boats: the car is closed.
    Write `amphibian.look.toml`: an open-water car with a pointed, high front, closed cabin, propeller under the tail.

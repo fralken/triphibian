@@ -1,4 +1,5 @@
-//! An outboard engine: a propeller under the stern that turns with the helm.
+//! An outboard engine: a propeller under the stern that turns with the helm. It pushes a boat, and a
+//! car that goes into the water.
 
 use std::f64::consts::TAU;
 
@@ -6,7 +7,7 @@ use glam::DVec3;
 use serde::Deserialize;
 
 use super::propeller::thrust_at;
-use crate::{Body, EngineTelemetry, ForceModel, Medium, MountId, Step};
+use crate::{Body, ConfigError, EngineTelemetry, ForceModel, Medium, MountId, Step};
 
 /// Radius of the propeller disc, in metres: the thrust fades as the disc leaves the water.
 const DISC: f64 = 0.18;
@@ -35,6 +36,29 @@ pub struct OutboardConfig {
     pub position: [f64; 3],
     /// Angle the engine turns through at full helm, to either side, in degrees.
     pub max_angle: f64,
+}
+
+impl OutboardConfig {
+    /// Refuses values that make no physical sense.
+    pub(crate) fn check(&self) -> Result<(), ConfigError> {
+        let positive = [
+            self.power,
+            self.static_thrust,
+            self.efficiency,
+            self.idle_rpm,
+        ];
+        let sound = positive.iter().all(|v| v.is_finite() && *v > 0.0)
+            && self.efficiency <= 1.0
+            && self.max_rpm >= self.idle_rpm
+            && self.position.iter().all(|v| v.is_finite())
+            && (0.0..=90.0).contains(&self.max_angle);
+        if sound {
+            return Ok(());
+        }
+        Err(ConfigError::Invalid(
+            "the outboard engine needs positive power and thrust, 0 < efficiency <= 1 and a helm of 0 to 90 degrees",
+        ))
+    }
 }
 
 /// An engine and propeller in the water.

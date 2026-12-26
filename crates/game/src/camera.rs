@@ -343,13 +343,17 @@ fn follow(
     // The camera takes the slope the car is on, so that on a hill it looks down on the car as it
     // does on the flat, and not up at it or along the road. Roll is not followed.
     let incline = (rotation * Vec3::NEG_Z).y.clamp(-1.0, 1.0).asin();
-    // A boat does not take it, or the view would nod with every wave.
+    // Afloat it does not, or the view would nod with every wave.
     let CameraLook {
         behind,
         above,
         follow_slope,
     } = look.camera;
-    let incline = if follow_slope { incline } else { 0.0 };
+    let incline = if follow_slope && !physics.by_outboard() {
+        incline
+    } else {
+        0.0
+    };
     let slope = slope
         + (incline.clamp(-STEEPEST, STEEPEST) - slope)
             * (1.0 - (-INCLINE * time.delta_secs()).exp());

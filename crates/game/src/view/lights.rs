@@ -16,7 +16,7 @@ pub(super) fn switch(
     mut shown: Local<Option<(bool, bool)>>,
 ) {
     let telemetry = physics.telemetry();
-    let reversing = telemetry.engines.first().is_some_and(|e| e.gear < 0);
+    let reversing = physics.engine().is_some_and(|e| e.gear < 0);
     let wanted = (telemetry.braking, reversing);
     // Writing to a material uploads it again, so only when a light changes.
     if *shown == Some(wanted) {

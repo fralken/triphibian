@@ -1,4 +1,4 @@
-//! What turns: the propeller, and the outboard engine of a boat with the helm.
+//! What turns: the propeller, and an outboard engine with the helm.
 
 use std::f32::consts::TAU;
 
@@ -27,13 +27,13 @@ pub(super) struct Disc(Handle<StandardMaterial>);
 
 /// Where the engine is in the hull, and the hub of the propeller seen from the engine.
 pub(super) fn places(vehicle: &VehicleConfig) -> (Vec3, Vec3) {
-    match vehicle {
-        VehicleConfig::Car(_) => (Vec3::ZERO, Vec3::ZERO),
-        VehicleConfig::Plane(plane) => (plane.engine_position().as_vec3(), Vec3::ZERO),
-        VehicleConfig::Boat(boat) => {
-            let [x, y, z] = boat.outboard.position.map(|v| v as f32);
+    match (vehicle, vehicle.outboard()) {
+        (VehicleConfig::Plane(plane), _) => (plane.engine_position().as_vec3(), Vec3::ZERO),
+        (_, Some(outboard)) => {
+            let [x, y, z] = outboard.position.map(|v| v as f32);
             (Vec3::new(x, 0.0, z), Vec3::new(0.0, y, 0.0))
         }
+        (_, None) => (Vec3::ZERO, Vec3::ZERO),
     }
 }
 
@@ -119,16 +119,21 @@ pub(super) fn spin_propeller(
     mut blades: Query<&mut Transform, With<Blades>>,
     mut angle: Local<f32>,
 ) {
-    let VehicleConfig::Boat(config) = &physics.config else {
+    let Some(outboard) = physics.config.outboard() else {
         return;
     };
-    let Some(engine) = physics.telemetry().engines.first() else {
+    let telemetry = physics.telemetry();
+    let Some(engine) = telemetry.engines.last() else {
         return;
     };
+    // On the road the propeller of a car is not geared to anything.
+    if physics.config.has_wheels() && telemetry.water.is_empty() {
+        return;
+    }
     let turns = drawn_turns(
         engine.speed * 60.0 / std::f64::consts::TAU,
-        config.outboard.idle_rpm,
-        config.outboard.max_rpm,
+        outboard.idle_rpm,
+        outboard.max_rpm,
         engine.gear < 0,
     );
     *angle = (*angle + turns * TAU * time.delta_secs()) % TAU;
@@ -144,13 +149,12 @@ fn engine_angle(steering: f64, max_angle: f64) -> f32 {
 }
 
 pub(super) fn turn_engine(physics: Res<Physics>, mut engine: Query<&mut Transform, With<Engine>>) {
-    let VehicleConfig::Boat(config) = &physics.config else {
+    let Some(outboard) = physics.config.outboard() else {
         return;
     };
     let steering = physics.sim.controls(physics.id).steering;
     for mut transform in &mut engine {
-        transform.rotation =
-            Quat::from_rotation_y(engine_angle(steering, config.outboard.max_angle));
+        transform.rotation = Quat::from_rotation_y(engine_angle(steering, outboard.max_angle));
     }
 }
 

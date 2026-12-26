@@ -47,7 +47,8 @@ fn plan(vehicle: &VehicleConfig) -> Plan {
         half: Vec3::from_array(vehicle.half_extents().map(|v| v as f32)),
         bow: match vehicle {
             VehicleConfig::Boat(boat) => boat.buoyancy.bow,
-            VehicleConfig::Car(_) | VehicleConfig::Plane(_) => None,
+            VehicleConfig::Car(car) => car.buoyancy.and_then(|buoyancy| buoyancy.bow),
+            VehicleConfig::Plane(_) => None,
         },
     }
 }
@@ -342,9 +343,9 @@ mod tests {
         }
     }
 
-    /// The same for the two that are not built in, whose roof is the wheelhouse or the load.
+    /// The same for those that are not built in.
     #[test]
-    fn the_van_and_the_trawler_fill_their_hull_boxes_too() {
+    fn the_van_the_trawler_and_the_amphibian_fill_their_hull_boxes_too() {
         let files = [
             (
                 include_str!("../../../../assets/vehicles/van.toml"),
@@ -353,6 +354,10 @@ mod tests {
             (
                 include_str!("../../../../assets/vehicles/trawler.toml"),
                 include_str!("../../../../assets/vehicles/trawler.look.toml"),
+            ),
+            (
+                include_str!("../../../../assets/vehicles/amphibian.toml"),
+                include_str!("../../../../assets/vehicles/amphibian.look.toml"),
             ),
         ];
         for (physics, look) in files {

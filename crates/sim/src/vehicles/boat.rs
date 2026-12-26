@@ -45,6 +45,7 @@ impl BoatConfig {
 
     fn check(&self) -> Result<(), ConfigError> {
         self.buoyancy.check()?;
+        self.outboard.check()?;
         if let Some(bow) = &self.buoyancy.bow
             && bow.length > 2.0 * self.body.half_extents[2]
         {
@@ -53,7 +54,6 @@ impl BoatConfig {
         let positive = |values: &[f64]| values.iter().all(|v| v.is_finite() && *v > 0.0);
         let not_negative = |values: &[f64]| values.iter().all(|v| v.is_finite() && *v >= 0.0);
         let finite = |values: &[f64]| values.iter().all(|v| v.is_finite());
-        let engine = &self.outboard;
         let rules = [
             (
                 positive(&[self.body.mass])
@@ -65,18 +65,6 @@ impl BoatConfig {
             (
                 self.draft() < 2.0 * self.body.half_extents[1],
                 "a boat must float: it is too heavy for its hull",
-            ),
-            (
-                positive(&[
-                    engine.power,
-                    engine.static_thrust,
-                    engine.efficiency,
-                    engine.idle_rpm,
-                ]) && engine.efficiency <= 1.0
-                    && engine.max_rpm >= engine.idle_rpm
-                    && finite(&engine.position)
-                    && (0.0..=90.0).contains(&engine.max_angle),
-                "the engine needs positive power and thrust, 0 < efficiency <= 1 and a helm of 0 to 90 degrees",
             ),
             (
                 self.surfaces

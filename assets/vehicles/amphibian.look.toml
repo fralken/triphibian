@@ -1,0 +1,174 @@
+# How the amphibious car of amphibian.toml is drawn: the bottom and the bow of a boat, the cabin of a
+# car, and a propeller under the tail. Metres, in the coordinates of the hull: the origin is the
+# centre of the hull box, x right, y up, -z forwards. The wheels, the plan of the bow and the place
+# of the propeller come from the physics.
+
+drawn_for = [0.85, 0.4, 1.9]
+
+[paints.hull]
+colour = [0.93, 0.9, 0.8]
+roughness = 0.35
+metallic = 0.1
+
+[paints.body]
+colour = [0.03, 0.42, 0.44]
+roughness = 0.3
+metallic = 0.3
+
+[paints.glass]
+colour = [0.12, 0.18, 0.24]
+roughness = 0.1
+metallic = 0.6
+
+[paints.dark]
+colour = [0.08, 0.08, 0.09]
+roughness = 0.6
+
+[paints.headlight]
+colour = [0.95, 0.93, 0.8]
+roughness = 0.2
+
+[paints.brake_light]
+colour = [0.25, 0.02, 0.02]
+roughness = 0.3
+glow = [8.0, 0.1, 0.05]
+lit = "braking"
+
+[paints.reverse_light]
+colour = [0.5, 0.5, 0.5]
+roughness = 0.3
+glow = [3.0, 3.0, 3.0]
+lit = "reversing"
+
+[paints.rubber]
+colour = [0.035, 0.035, 0.035]
+roughness = 0.9
+
+[paints.alloy]
+colour = [0.75, 0.76, 0.78]
+roughness = 0.35
+metallic = 0.8
+
+# The bottom, a V whose sides rise above the keel. It is closed all through, so that the sea is never
+# seen inside.
+[[parts]]
+shape = "keel"
+paint = "hull"
+floor = -0.02
+rise = 0.15
+
+# The upper body, which follows the plan of the hull, and the raised foredeck up to the windscreen.
+[[parts]]
+shape = "slab"
+paint = "body"
+across = "whole"
+from = -1.9
+to = 1.9
+low = -0.02
+high = 0.14
+
+[[parts]]
+shape = "slab"
+paint = "body"
+across = "whole"
+from = -1.9
+to = -0.5
+low = 0.14
+high = 0.2
+
+# Mudguards, over the front wheels where the bow leaves them outside the hull.
+[[parts]]
+shape = "box"
+paint = "body"
+size = [0.3, 0.12, 0.7]
+at = [0.7, 0.08, -1.27]
+mirrored = true
+
+# The glass is flush with the sides of the body at the bottom and with the roof at the top.
+[[parts]]
+shape = "frustum"
+paint = "glass"
+bottom = [1.7, 1.75]
+top = [1.5, 1.16]
+height = 0.21
+shift = 0.05
+at = [0.0, 0.245, 0.35]
+
+# The roof ends at the top of the hull box, on which a car on its back rests.
+[[parts]]
+shape = "frustum"
+paint = "hull"
+bottom = [1.5, 1.16]
+top = [1.4, 1.02]
+height = 0.05
+shift = 0.01
+at = [0.0, 0.375, 0.4]
+
+[[parts]]
+shape = "box"
+paint = "headlight"
+size = [0.2, 0.1, 0.03]
+at = [0.28, 0.08, -1.91]
+mirrored = true
+
+[[parts]]
+shape = "box"
+paint = "brake_light"
+size = [0.32, 0.09, 0.03]
+at = [0.6, 0.06, 1.91]
+mirrored = true
+
+[[parts]]
+shape = "box"
+paint = "reverse_light"
+size = [0.12, 0.08, 0.03]
+at = [0.3, 0.06, 1.91]
+mirrored = true
+
+# The leg and gear case of the propeller, which turn with the steering wheel about their origin, over
+# the propeller at the height of the centre of the hull.
+[[parts]]
+shape = "box"
+paint = "dark"
+mount = "engine"
+size = [0.08, 0.3, 0.14]
+at = [0.0, -0.17, 0.0]
+
+[[parts]]
+shape = "box"
+paint = "dark"
+mount = "engine"
+size = [0.11, 0.11, 0.26]
+at = [0.0, -0.3, 0.02]
+
+# Four arms.
+[[parts]]
+shape = "box"
+paint = "alloy"
+mount = "propeller"
+size = [0.34, 0.06, 0.03]
+at = [0.0, 0.0, 0.16]
+
+[[parts]]
+shape = "box"
+paint = "alloy"
+mount = "propeller"
+size = [0.06, 0.34, 0.03]
+at = [0.0, 0.0, 0.16]
+
+[wheels]
+width = 0.22
+tyre = "rubber"
+cap = "alloy"
+spokes = "dark"
+
+[camera]
+behind = 7.5
+above = 2.8
+
+[sound]
+pitch = 1.0
+
+# Width of the wake, as a share of that of the hull.
+[wake]
+width = 0.8
