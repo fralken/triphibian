@@ -721,3 +721,37 @@ fn the_engine_shown_is_that_of_the_wheels_on_land_and_the_outboard_afloat() {
     drive(&mut physics, 0.5, 3.0, |_| {});
     assert!(!physics.by_outboard() && physics.engine().is_some_and(|e| e.gear > 0));
 }
+
+#[test]
+fn an_aircraft_starts_in_the_air_well_above_its_stall() {
+    let read = |text: &str| VehicleConfig::from_toml(text).expect("a sound file");
+    for (file, wanted) in [
+        (
+            include_str!("../../../../assets/vehicles/plane.toml"),
+            45.0..=45.0,
+        ),
+        (
+            include_str!("../../../../assets/vehicles/biplane.toml"),
+            45.0..=45.0,
+        ),
+        (
+            include_str!("../../../../assets/vehicles/seaplane.toml"),
+            45.0..=45.0,
+        ),
+        (
+            include_str!("../../../../assets/vehicles/jet.toml"),
+            65.0..=75.0,
+        ),
+    ] {
+        let vehicle = read(file);
+        let world = Scene::Endless(Arc::new(EndlessWorld::new(42)));
+        let mut physics = Physics::new(vehicle, &world, None, Some(300.0));
+        let speed = physics.state().velocity.length();
+        println!("starts at {speed:.1} m/s");
+        assert!(wanted.contains(&speed), "{speed}");
+        // It flies on, without a stall, while the engine answers.
+        drive(&mut physics, 0.5, 5.0, |physics| {
+            assert!(physics.flight().stall == 0.0);
+        });
+    }
+}

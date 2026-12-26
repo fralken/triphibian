@@ -237,6 +237,13 @@ fn read_flight(
     let controls = Controls {
         throttle: lever,
         brake,
+        // One key for both brakes: that of the air matters in flight, those of the wheels on the
+        // ground.
+        handbrake: if physics.air_brake().is_some() {
+            brake
+        } else {
+            0.0
+        },
         // On the ground the rudder pedals also steer the nose wheel.
         steering: yaw.clamp(-1.0, 1.0),
         pitch: pitch.clamp(-1.0, 1.0),
@@ -490,5 +497,30 @@ mod tests {
             .press(KeyCode::KeyT);
         app.update();
         assert_eq!(app.world().resource::<Stick>().throttle, Some(0.0));
+    }
+
+    #[test]
+    fn space_opens_the_air_brake_of_an_aircraft_that_has_one() {
+        let pressed = |file: &str| {
+            let vehicle = VehicleConfig::from_toml(file).expect("a sound file");
+            let world = Scene::Endless(Arc::new(EndlessWorld::new(42)));
+            let mut app = App::new();
+            app.insert_resource(Physics::new(vehicle, &world, None, Some(300.0)))
+                .init_resource::<Stick>()
+                .init_resource::<Time>()
+                .init_resource::<ButtonInput<KeyCode>>()
+                .add_systems(Update, read_flight);
+            app.world_mut()
+                .resource_mut::<ButtonInput<KeyCode>>()
+                .press(KeyCode::Space);
+            app.update();
+            let physics = app.world().resource::<Physics>();
+            let controls = physics.sim.controls(physics.id);
+            (controls.brake, controls.handbrake)
+        };
+        let jet = include_str!("../../../assets/vehicles/jet.toml");
+        let plane = include_str!("../../../assets/vehicles/plane.toml");
+        assert_eq!(pressed(jet), (1.0, 1.0));
+        assert_eq!(pressed(plane), (1.0, 0.0));
     }
 }

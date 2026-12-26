@@ -1,15 +1,15 @@
-# How the jet of jet.toml is drawn: only an outline of it for now. Metres, in the coordinates of the
-# hull: the origin is the centre of the hull box, x right, y up, -z forwards. Wheels, wings and tail
-# come from the physics.
+# How the jet of jet.toml is drawn. Metres, in the coordinates of the hull: the origin is the centre of
+# the hull box, x right, y up, -z forwards. Wheels, wings, tail and air brake come from the physics.
 
 drawn_for = [0.6, 0.7, 5.0]
 
-[paints.white]
-colour = [0.9, 0.9, 0.86]
-roughness = 0.45
+[paints.body]
+colour = [0.84, 0.86, 0.88]
+roughness = 0.35
+metallic = 0.2
 
-[paints.red]
-colour = [0.75, 0.08, 0.06]
+[paints.accent]
+colour = [0.85, 0.3, 0.05]
 roughness = 0.4
 
 [paints.glass]
@@ -21,6 +21,16 @@ metallic = 0.6
 colour = [0.2, 0.21, 0.23]
 roughness = 0.5
 metallic = 0.4
+
+[paints.dark]
+colour = [0.05, 0.05, 0.06]
+roughness = 0.7
+
+# The heat inside the nozzle.
+[paints.hot]
+colour = [0.25, 0.07, 0.03]
+roughness = 0.8
+glow = [0.35, 0.07, 0.015]
 
 [paints.left_light]
 colour = [0.6, 0.0, 0.0]
@@ -39,43 +49,138 @@ colour = [0.75, 0.76, 0.78]
 roughness = 0.35
 metallic = 0.8
 
-[paints.dark]
-colour = [0.08, 0.08, 0.09]
-roughness = 0.6
-
 # The fuselage, through cross sections: [z, half width, half height, y of the middle].
+# A roundness of 1 is an ellipse; smaller values have corners.
 [[parts]]
 shape = "loft"
-paint = "white"
+paint = "body"
 roundness = 0.8
-sides = 20
+sides = 24
 sections = [
-    [-5.0, 0.05, 0.05, -0.2],
-    [-4.2, 0.28, 0.27, -0.17],
-    [-3.0, 0.45, 0.42, -0.13],
-    [-1.0, 0.6, 0.52, -0.1],
-    [1.5, 0.6, 0.55, -0.05],
-    [3.6, 0.45, 0.47, 0.05],
-    [5.0, 0.3, 0.32, 0.1],
+    [-4.98, 0.03, 0.03, -0.24],
+    [-4.7, 0.13, 0.12, -0.23],
+    [-4.2, 0.25, 0.24, -0.2],
+    [-3.3, 0.38, 0.39, -0.17],
+    [-2.0, 0.46, 0.5, -0.16],
+    [-0.4, 0.48, 0.53, -0.15],
+    [1.5, 0.5, 0.54, -0.1],
+    [2.5, 0.53, 0.51, -0.05],
+    [3.7, 0.5, 0.47, 0.0],
+    [4.6, 0.37, 0.38, 0.0],
+]
+
+# The point of the nose, a centimetre and a half outside the fuselage all along.
+[[parts]]
+shape = "loft"
+paint = "accent"
+roundness = 0.8
+sides = 24
+sections = [
+    [-5.0, 0.04, 0.04, -0.24],
+    [-4.7, 0.145, 0.135, -0.23],
+    [-4.2, 0.265, 0.255, -0.2],
 ]
 
 # The canopy, over two seats.
 [[parts]]
 shape = "loft"
 paint = "glass"
-roundness = 0.8
-sides = 20
+roundness = 0.85
+sides = 24
 sections = [
-    [-3.1, 0.2, 0.03, 0.25],
-    [-2.3, 0.38, 0.25, 0.35],
-    [-0.6, 0.4, 0.3, 0.4],
-    [1.2, 0.2, 0.05, 0.42],
+    [-3.4, 0.14, 0.03, 0.19],
+    [-2.7, 0.31, 0.24, 0.27],
+    [-1.5, 0.36, 0.36, 0.34],
+    [-0.1, 0.32, 0.3, 0.36],
+    [1.3, 0.13, 0.08, 0.42],
+]
+
+# Its frame between the seats.
+[[parts]]
+shape = "loft"
+paint = "body"
+roundness = 0.85
+sides = 24
+sections = [
+    [-0.95, 0.356, 0.348, 0.347],
+    [-0.85, 0.353, 0.344, 0.348],
+]
+
+# A ridge from the canopy to the fin.
+[[parts]]
+shape = "loft"
+paint = "body"
+roundness = 1.0
+sides = 12
+sections = [
+    [0.7, 0.1, 0.1, 0.42],
+    [2.4, 0.1, 0.16, 0.44],
+    [3.9, 0.08, 0.18, 0.44],
+    [4.95, 0.05, 0.16, 0.44],
+]
+
+# An air intake on each side, and its mouth.
+[[parts]]
+shape = "loft"
+paint = "body"
+roundness = 0.6
+sides = 24
+at = [0.46, -0.05, 0.0]
+mirrored = true
+sections = [
+    [-1.7, 0.125, 0.25, 0.0],
+    [-0.4, 0.14, 0.28, 0.0],
+    [1.0, 0.1, 0.26, 0.0],
+    [2.4, 0.03, 0.18, 0.02],
+]
+
+[[parts]]
+shape = "loft"
+paint = "dark"
+roundness = 0.6
+sides = 24
+at = [0.46, -0.05, 0.0]
+mirrored = true
+sections = [
+    [-1.715, 0.105, 0.22, 0.0],
+    [-1.69, 0.105, 0.22, 0.0],
+]
+
+# The nozzle, where the physics has the thrust, its dark inside and the heat at the bottom of it.
+[[parts]]
+shape = "loft"
+paint = "grey"
+roundness = 1.0
+sides = 24
+sections = [
+    [4.5, 0.34, 0.34, 0.0],
+    [5.0, 0.27, 0.27, 0.0],
+]
+
+[[parts]]
+shape = "loft"
+paint = "dark"
+roundness = 1.0
+sides = 24
+sections = [
+    [4.98, 0.23, 0.23, 0.0],
+    [5.005, 0.23, 0.23, 0.0],
+]
+
+[[parts]]
+shape = "loft"
+paint = "hot"
+roundness = 1.0
+sides = 24
+sections = [
+    [4.98, 0.12, 0.12, 0.0],
+    [5.01, 0.12, 0.12, 0.0],
 ]
 
 # Wings, tailplane and fin, drawn from the strips of the physics.
 [surfaces]
-paint = "white"
-moving = "red"
+paint = "body"
+moving = "accent"
 # Share of the chord of a control surface that moves.
 hinged = 0.3
 # Thickness of cambered and of symmetric profiles, as a share of the chord.
@@ -83,15 +188,20 @@ wing_thickness = 0.1
 tail_thickness = 0.09
 tip_lights = ["left_light", "right_light"]
 
-# Legs of the landing gear, from inside the fuselage to the wheels.
+# The two plates that open on the tail cone, drawn from the physics.
+[air_brake]
+paint = "accent"
+
+# Legs of the landing gear.
 [struts]
 paint = "grey"
 size = [0.07, 0.1]
-inset = 0.4
-rise = 0.2
+# The legs of the main wheels go up into the wing.
+inset = 1.35
+rise = 0.15
 
 [wheels]
-width = 0.16
+width = 0.2
 tyre = "rubber"
 cap = "alloy"
 spokes = "dark"
@@ -101,7 +211,7 @@ behind = 14.0
 above = 3.5
 
 [sound]
-pitch = 2.2
+pitch = 1.0
 
 [wake]
 width = 0.6

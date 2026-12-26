@@ -271,23 +271,59 @@ impl Profile {
     }
 }
 
+/// A wing from above: how long it is, and at each end of the span (-x, +x) its chord
+/// and how far back the quarter chord line is, from the middle of the wing.
+#[derive(Clone, Copy, Debug)]
+pub struct Planform {
+    pub span: f32,
+    pub chord: [f32; 2],
+    pub back: [f32; 2],
+}
+
+impl Planform {
+    /// A rectangle.
+    pub fn straight(span: f32, chord: f32) -> Self {
+        Self {
+            span,
+            chord: [chord; 2],
+            back: [0.0; 2],
+        }
+    }
+
+    /// The point of the mean line at a share of the chord, at one end of the span. The origin is the
+    /// quarter chord line at the middle of the wing.
+    fn end(&self, end: usize, share: f32, profile: Profile) -> Vec3 {
+        let chord = self.chord[end];
+        Vec3::new(
+            (end as f32 - 0.5) * self.span,
+            profile.mean_line(share) * chord,
+            self.back[end] + (share - 0.25) * chord,
+        )
+    }
+
+    /// The line on which the part behind a share of the chord turns: its middle, and its direction
+    /// towards +x.
+    pub fn hinge(&self, share: f32, profile: Profile) -> (Vec3, Vec3) {
+        let (a, b) = (self.end(0, share, profile), self.end(1, share, profile));
+        ((a + b) / 2.0, (b - a).normalize())
+    }
+}
+
 /// Part of a wing of this profile, from `from` to `to` (shares of the chord, 0 at the leading
-/// edge), as it is cut for a hinged surface. Across the span it is centred on zero; the chord
-/// runs along z from 0 at `from`, and the profile is drawn from the mean line at `from`, which
-/// is where the hinge of a moving piece is. `ends` says whether each end of the span (-x, +x)
+/// edge), as it is cut for a hinged surface. The origin is the middle of the mean line at `from`,
+/// where the hinge of a moving piece is, and the chord runs along z. `ends` says whether each end of the span (-x, +x)
 /// is closed: not where it meets the next strip of the same wing.
-pub fn wing(span: f32, chord: f32, profile: Profile, from: f32, to: f32, ends: [bool; 2]) -> Mesh {
+pub fn wing(planform: Planform, profile: Profile, from: f32, to: f32, ends: [bool; 2]) -> Mesh {
     let mut shares = vec![from];
     shares.extend(STATIONS.iter().copied().filter(|s| *s > from && *s < to));
     shares.push(to);
-    let side = span / 2.0;
-    let origin = profile.mean_line(from);
+    let side = planform.span / 2.0;
+    let (origin, _) = planform.hinge(from, profile);
     let at = |share: f32, x: f32, up: f32| {
-        Vec3::new(
-            x,
-            (profile.side(share, up) - origin) * chord,
-            (share - from) * chord,
-        )
+        let end = usize::from(x > 0.0);
+        let mut point = planform.end(end, share, profile);
+        point.y = profile.side(share, up) * planform.chord[end];
+        point - origin
     };
     let mut corners = Vec::new();
     for pair in shares.windows(2) {
@@ -408,7 +444,13 @@ mod tests {
             thickness: 0.1,
             camber: 0.0,
         };
-        let mesh = wing(span, chord, profile, 0.0, 0.7, [true, true]);
+        let mesh = wing(
+            Planform::straight(span, chord),
+            profile,
+            0.0,
+            0.7,
+            [true, true],
+        );
         let corners = positions(&mesh);
         assert!(!corners.is_empty() && corners.len().is_multiple_of(3));
         let z_max = corners.iter().map(|c| c.z).fold(f32::MIN, f32::max);
@@ -432,8 +474,20 @@ mod tests {
     fn a_hinged_piece_starts_where_the_fixed_one_stops_and_ends_in_an_edge() {
         let chord = 1.4;
         let profile = Profile::for_zero_lift((-2.0f32).to_radians(), 0.12);
-        let fixed = wing(2.0, chord, profile, 0.0, 0.7, [true, true]);
-        let moving = wing(2.0, chord, profile, 0.7, 1.0, [true, true]);
+        let fixed = wing(
+            Planform::straight(2.0, chord),
+            profile,
+            0.0,
+            0.7,
+            [true, true],
+        );
+        let moving = wing(
+            Planform::straight(2.0, chord),
+            profile,
+            0.7,
+            1.0,
+            [true, true],
+        );
         let hinge = profile.mean_line(0.7) * chord;
         let heights = |mesh: &Mesh, z: f32, offset: f32| {
             let ys: Vec<f32> = positions(mesh)
@@ -463,8 +517,22 @@ mod tests {
             thickness: 0.1,
             camber: 0.0,
         };
-        let closed = positions(&wing(1.0, 1.0, profile, 0.0, 1.0, [true, true])).len();
-        let open = positions(&wing(1.0, 1.0, profile, 0.0, 1.0, [false, true])).len();
+        let closed = positions(&wing(
+            Planform::straight(1.0, 1.0),
+            profile,
+            0.0,
+            1.0,
+            [true, true],
+        ))
+        .len();
+        let open = positions(&wing(
+            Planform::straight(1.0, 1.0),
+            profile,
+            0.0,
+            1.0,
+            [false, true],
+        ))
+        .len();
         assert!(open < closed);
     }
 

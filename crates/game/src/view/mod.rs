@@ -33,6 +33,7 @@ impl Plugin for ViewPlugin {
                     dents::bend,
                     lights::switch,
                     surfaces::move_flaps,
+                    surfaces::move_air_brake,
                     gear::move_struts,
                     propeller::blur_propeller,
                     propeller::spin_propeller,

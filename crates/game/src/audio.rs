@@ -34,8 +34,16 @@ const EXHAUST_GAIN: f32 = 32.0;
 /// Pitch of the stall warning, in Hz, and how many times a second it sounds.
 const WARNING_PITCH: f32 = 780.0;
 const WARNING_RATE: f32 = 5.0;
-/// Airspeed, in m/s, at which the wind is loudest.
-const GALE: f32 = 70.0;
+/// Blades of two rows of the compressor of a jet: each row whistles as its blades go by.
+const BLADES: [f32; 2] = [12.0, 10.0];
+/// Up to which pitch the exhaust of a jet roars, in Hz, with no thrust and at full thrust.
+const ROAR: [f32; 2] = [200.0, 700.0];
+/// Airspeed, in m/s, at which the wind is loudest, and how loud it then is. A jet is made for more
+/// speed and shuts more of the wind out.
+const GALE: [f32; 2] = [70.0, 2.0];
+const JET_GALE: [f32; 2] = [210.0, 1.0];
+/// Samples louder than this are pressed together, so that many sounds at once do not clip.
+const KNEE: f32 = 0.7;
 /// Speed through the water, in m/s, at which its rush is loudest.
 const TORRENT: f32 = 15.0;
 /// The strongest push of the water on a part of the hull, as a share of the weight of the vehicle,
@@ -88,6 +96,9 @@ struct Dials {
     squeal: Shared,
     gravel: Shared,
     gear: Shared,
+    /// Whether the engine is a jet, and its thrust as a share of the greatest.
+    jet: AtomicBool,
+    thrust: Shared,
     /// Speed of the air past the aircraft, in m/s.
     airspeed: Shared,
     /// 1 while the stall warning sounds.
@@ -158,6 +169,9 @@ struct Synth {
     bang: f32,
     exhaust: [Resonator; 3],
     noise: u32,
+    /// The whistles of a jet, as shares of a turn, and its roar through two filters.
+    whine: [f32; 2],
+    roar: [f32; 2],
     rumble: f32,
     /// Gear last heard, and what is left of the drop in the note after a change.
     gear: f32,
@@ -188,8 +202,8 @@ struct Synth {
     sheet: [Resonator; 4],
     grind: [Resonator; 2],
     judder: f32,
-    /// Smoothed rpm, throttle, squeal, gravel, volume, airspeed, warning, water and scrape.
-    now: [f32; 9],
+    /// Smoothed rpm, throttle, squeal, gravel, volume, airspeed, warning, water, scrape and thrust.
+    now: [f32; 10],
 }
 
 impl Synth {
@@ -200,6 +214,8 @@ impl Synth {
             bang: 0.0,
             exhaust: [Resonator::default(); 3],
             noise: 0x1234_5678,
+            whine: [0.0; 2],
+            roar: [0.0; 2],
             rumble: 0.0,
             gear: 1.0,
             shift: 0.0,
@@ -222,7 +238,7 @@ impl Synth {
             sheet: [Resonator::default(); 4],
             grind: [Resonator::default(); 2],
             judder: 0.0,
-            now: [900.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+            now: [900.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
         }
     }
 
@@ -261,6 +277,24 @@ impl Synth {
         (low * (0.1 + 0.08 * throttle) + exhaust * (0.13 + 0.09 * throttle)) * (0.8 + 0.2 * revs)
     }
 
+    /// A jet engine: the whistle of the compressor, whose pitch follows the revs, and the roar of the
+    /// air it throws out, which grows and brightens with the thrust.
+    fn jet(&mut self, rpm: f32, thrust: f32, hiss: f32) -> f32 {
+        let mut whine = 0.0;
+        for (phase, blades) in self.whine.iter_mut().zip(BLADES) {
+            *phase = (*phase + rpm / 60.0 * blades / RATE as f32) % 1.0;
+            whine += (std::f32::consts::TAU * *phase).sin();
+        }
+        let turn = std::f32::consts::TAU / RATE as f32;
+        let share = 1.0 - (-turn * (ROAR[0] + (ROAR[1] - ROAR[0]) * thrust)).exp();
+        let mut roar = hiss;
+        for stage in &mut self.roar {
+            *stage += (roar - *stage) * share;
+            roar = *stage;
+        }
+        whine * (0.012 + 0.012 * thrust) + (roar * (0.7 + 3.3 * thrust)).tanh() * 0.5
+    }
+
     /// A tyre scrubbing over the road and, the harder it slides, screeching: the tread sticks
     /// and slips, ringing at several unsteady pitches rather than one.
     fn squeal(&mut self, amount: f32) -> f32 {
@@ -284,10 +318,10 @@ impl Synth {
 
 impl Synth {
     /// The air going past: a rush that grows with the square of the speed.
-    fn wind(&mut self, airspeed: f32, hiss: f32) -> f32 {
+    fn wind(&mut self, airspeed: f32, [gale, loudness]: [f32; 2], hiss: f32) -> f32 {
         self.rush += (hiss - self.rush) * 0.12;
-        let speed = (airspeed / GALE).min(1.0);
-        self.rush * speed * speed * 2.0
+        let speed = (airspeed / gale).min(1.0);
+        self.rush * speed * speed * loudness
     }
 
     /// The warning of a stall: short beeps, loud enough to be heard over the engine.
@@ -360,6 +394,16 @@ impl Synth {
     }
 }
 
+/// Leaves quiet samples as they are and bends loud ones so that they stay below 1.
+fn soften(sample: f32) -> f32 {
+    let over = sample.abs() - KNEE;
+    if over <= 0.0 {
+        return sample;
+    }
+    let room = 1.0 - KNEE;
+    (KNEE + room * (over / room).tanh()).copysign(sample)
+}
+
 impl Iterator for Synth {
     type Item = f32;
 
@@ -380,7 +424,9 @@ impl Iterator for Synth {
             d.warning.get(),
             d.water.get(),
             d.scrape.get(),
+            d.thrust.get(),
         ];
+        let is_jet = d.jet.load(Ordering::Relaxed);
         let gear = d.gear.get();
         if gear != self.gear {
             self.gear = gear;
@@ -401,17 +447,22 @@ impl Iterator for Synth {
             warning,
             water,
             scrape,
+            thrust,
         ] = self.now;
         let hiss = self.hiss();
         // The drive is cut for a moment during a change of gear.
-        let engine = self.engine(rpm, throttle, hiss) * (1.0 - 0.6 * (2.0 * self.shift).min(1.0));
+        let engine = if is_jet {
+            self.jet(rpm, thrust, hiss)
+        } else {
+            self.engine(rpm, throttle, hiss) * (1.0 - 0.6 * (2.0 * self.shift).min(1.0))
+        };
         let squeal = self.squeal(squeal);
 
         // Low noise for stones under the tyres.
         self.rumble += (hiss - self.rumble) * 0.04;
         let gravel = gravel * self.rumble * 1.2;
 
-        let wind = self.wind(airspeed, hiss);
+        let wind = self.wind(airspeed, if is_jet { JET_GALE } else { GALE }, hiss);
         let warning = self.warning(warning);
         let water = self.water(water);
         // Not smoothed as the others: a blow is sudden.
@@ -420,7 +471,7 @@ impl Iterator for Synth {
         let scrape = self.scrape(scrape);
 
         let all = engine + squeal + gravel + wind + warning + water + thump + crunch + scrape;
-        Some((all * volume).clamp(-1.0, 1.0))
+        Some(soften(all * volume))
     }
 }
 
@@ -479,6 +530,11 @@ fn listen(
             .set(pitch * (engine.speed * 60.0 / std::f64::consts::TAU) as f32);
         dials.throttle.set(engine.throttle as f32);
         dials.gear.set(f32::from(engine.gear));
+        dials.jet.store(physics.jet().is_some(), Ordering::Relaxed);
+        let most = physics.jet().map_or(1.0, |jet| jet.static_thrust);
+        dials
+            .thrust
+            .set((engine.thrust / most).clamp(0.0, 1.0) as f32);
     }
     let velocity = physics.state().velocity;
     let wet = !telemetry.water.is_empty();
@@ -864,6 +920,96 @@ mod tests {
                 dials.scrape.set(clash.scrape);
                 samples.extend(synth.by_ref().take(RATE as usize / 60));
             }
+        }
+        write_wav(&samples);
+    }
+
+    /// A jet alone, turning at `rpm`, after half a second to settle.
+    fn jet_alone(rpm: f32, thrust: f32) -> Synth {
+        let dials = Arc::new(Dials::default());
+        dials.jet.store(true, Ordering::Relaxed);
+        dials.rpm.set(rpm);
+        dials.thrust.set(thrust);
+        let mut synth = Synth::new(dials);
+        synth.by_ref().take(RATE as usize / 2).for_each(drop);
+        synth
+    }
+
+    #[test]
+    fn a_jet_whistles_with_the_revs_and_roars_with_the_thrust() {
+        for rpm in [9000.0, 17_000.0] {
+            let samples: Vec<f32> = jet_alone(rpm, 0.0).take(RATE as usize).collect();
+            for blades in BLADES {
+                let pitch = rpm / 60.0 * blades;
+                let (note, beside) = (power(&samples, pitch), power(&samples, 1.07 * pitch));
+                assert!(note > 100.0 * beside, "no whistle at {pitch} Hz");
+            }
+        }
+        let of = |rpm, thrust| loudness(&mut jet_alone(rpm, thrust)).0;
+        let (idle, half, full) = (of(9000.0, 0.03), of(14_700.0, 0.5), of(17_000.0, 1.0));
+        let piston = small_speaker(6500.0, 1.0);
+        println!("jet: {idle:.3} idle, {half:.3} half, {full:.3} full; a car flat out {piston:.3}");
+        assert!(idle > 0.01 && half > 2.0 * idle && full > 1.3 * half);
+        assert!(full < 2.0 * piston, "{full} {piston}");
+    }
+
+    #[test]
+    fn a_jet_at_full_speed_with_the_warning_on_does_not_clip() {
+        let mut synth = jet_alone(17_000.0, 1.0);
+        synth.dials.airspeed.set(210.0);
+        synth.dials.warning.set(1.0);
+        synth.by_ref().take(RATE as usize / 2).for_each(drop);
+        let (_, peak) = loudness(&mut synth);
+        println!("loudest sample {peak:.2}");
+        assert!(peak < 0.99, "it clips: {peak}");
+    }
+
+    /// Writes what a jet sounds like, to be listened to: idle, take-off, climb, throttle closed.
+    #[test]
+    #[ignore = "writes a file"]
+    fn sample_of_a_jet() {
+        let file = include_str!("../../../assets/vehicles/jet.toml");
+        let plane = triphibian_sim::PlaneConfig::from_toml(file).expect("a sound file");
+        let most = plane.jet.expect("a jet").static_thrust;
+        let asphalt = Surface {
+            friction: 1.0,
+            kind: SurfaceKind::Asphalt,
+        };
+        let mut sim = Simulation::new(PlaneWorld::flat(asphalt));
+        let id = sim.spawn(plane.vehicle(DVec3::ZERO, DQuat::IDENTITY));
+        let dials = Arc::new(Dials::default());
+        dials.jet.store(true, Ordering::Relaxed);
+        dials.rpm.set(9000.0);
+        let mut synth = Synth::new(dials.clone());
+        synth.by_ref().take(RATE as usize).for_each(drop);
+        let mut samples = Vec::new();
+        for frame in 0..32 * 60 {
+            let state = sim.state(id);
+            let nose = (state.rotation * DVec3::NEG_Z).y;
+            sim.set_controls(
+                id,
+                triphibian_sim::Controls {
+                    throttle: if (3 * 60..25 * 60).contains(&frame) {
+                        1.0
+                    } else {
+                        0.0
+                    },
+                    pitch: if state.velocity.length() > 50.0 && nose < 0.2 {
+                        0.5
+                    } else {
+                        0.0
+                    },
+                    ..Default::default()
+                },
+            );
+            for _ in 0..4 {
+                sim.step();
+            }
+            let engine = sim.telemetry(id).engines[0];
+            dials.rpm.set((engine.speed * 30.0 / PI) as f32);
+            dials.thrust.set((engine.thrust / most) as f32);
+            dials.airspeed.set(state.velocity.length() as f32);
+            samples.extend(synth.by_ref().take(RATE as usize / 60));
         }
         write_wav(&samples);
     }

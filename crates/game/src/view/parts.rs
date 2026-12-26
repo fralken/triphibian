@@ -6,7 +6,7 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 use bevy::prelude::*;
 use triphibian_sim::VehicleConfig;
 
-use super::shape::{self, Plan, Profile, Section};
+use super::shape::{self, Plan, Planform, Profile, Section};
 use super::{
     Hull, Wheels,
     dents::{Bends, Grid},
@@ -138,7 +138,13 @@ fn pieces(part: &Part, scale: Vec3, plan: Plan) -> Vec<(Mesh, Transform)> {
             // Each blade is a narrow wing from the hub to the tip, at an angle to the disc.
             let length = radius - hub;
             let profile = Profile { thickness, camber };
-            let blade = shape::wing(length, chord, profile, 0.0, 1.0, [true; 2]);
+            let blade = shape::wing(
+                Planform::straight(length, chord),
+                profile,
+                0.0,
+                1.0,
+                [true; 2],
+            );
             let tilt = Quat::from_rotation_x(FRAC_PI_2 - pitch.to_radians());
             (0..count)
                 .map(|k| {
@@ -254,6 +260,9 @@ pub(super) fn build(
     if let Some(surfaces) = &look.surfaces {
         surfaces::spawn(&mut commands, &mut meshes, &paints, surfaces, vehicle, hull);
     }
+    if let (Some(plates), Some(brake)) = (&look.air_brake, physics.air_brake()) {
+        surfaces::spawn_air_brake(&mut commands, &mut meshes, &paints, plates, brake, hull);
+    }
     if let Some(floats) = &look.floats {
         floats::spawn(&mut commands, &mut meshes, &paints, floats, vehicle, hull);
     }
@@ -362,6 +371,10 @@ mod tests {
             (
                 include_str!("../../../../assets/vehicles/amphibian.toml"),
                 include_str!("../../../../assets/vehicles/amphibian.look.toml"),
+            ),
+            (
+                include_str!("../../../../assets/vehicles/jet.toml"),
+                include_str!("../../../../assets/vehicles/jet.look.toml"),
             ),
         ];
         for (physics, look) in files {

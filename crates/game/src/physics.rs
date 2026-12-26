@@ -2,9 +2,9 @@
 
 use bevy::prelude::*;
 use triphibian_sim::{
-    DQuat, DVec3, EngineTelemetry, FoilSpec, GRAVITY, Ground, Impact, Obstacle, SEA_LEVEL, STEP,
-    Simulation, Splash, Start, Telemetry, VehicleConfig, VehicleId, VehicleSpec, VehicleState,
-    dry_land, open_water,
+    AirBrakeConfig, DQuat, DVec3, EngineTelemetry, FoilSpec, GRAVITY, Ground, Impact, JetConfig,
+    Obstacle, SEA_LEVEL, STEP, Simulation, Splash, Start, Telemetry, VehicleConfig, VehicleId,
+    VehicleSpec, VehicleState, dry_land, open_water,
 };
 
 use crate::scene::{Origin, Scene};
@@ -13,7 +13,7 @@ use crate::scene::{Origin, Scene};
 const SUNK: f64 = 2.0;
 /// A vehicle without wheels is flying when all of it is higher than this over the ground, in metres.
 const CLEAR: f64 = 0.3;
-/// Speed of an aircraft that starts in the air, in m/s.
+/// Least speed of an aircraft that starts in the air, in m/s.
 const LAUNCH: f64 = 45.0;
 /// Margin below the stall angle at which the warning sounds, in radians.
 const WARNING: f64 = 0.05;
@@ -121,6 +121,14 @@ pub struct Flight {
     pub warning: bool,
     /// How far the wing is past its stall: 0 while it holds, 1 when the flow has left it.
     pub stall: f64,
+}
+
+/// The speed at which an aircraft starts in the air, in m/s: well above its stall.
+fn launch_speed(config: &VehicleConfig) -> f64 {
+    match config {
+        VehicleConfig::Plane(plane) => LAUNCH.max(1.4 * plane.stall_speed()),
+        VehicleConfig::Car(_) | VehicleConfig::Boat(_) => 0.0,
+    }
 }
 
 /// The simulator and the vehicle the player drives or flies.
@@ -240,8 +248,9 @@ impl Physics {
         self.sim
             .place(self.id, DVec3::new(x, ground + altitude, z), heading);
         if self.is_plane() {
+            let speed = launch_speed(&self.config);
             self.sim
-                .set_velocity(self.id, heading * DVec3::NEG_Z * LAUNCH);
+                .set_velocity(self.id, heading * DVec3::NEG_Z * speed);
         }
         self.current = pose(&self.sim.state(self.id));
         self.previous = self.current;
@@ -255,6 +264,22 @@ impl Physics {
         match self.config {
             VehicleConfig::Plane(_) => true,
             VehicleConfig::Car(_) | VehicleConfig::Boat(_) => false,
+        }
+    }
+
+    /// The jet engine of an aircraft that has one.
+    pub fn jet(&self) -> Option<&JetConfig> {
+        match &self.config {
+            VehicleConfig::Plane(plane) => plane.jet.as_ref(),
+            VehicleConfig::Car(_) | VehicleConfig::Boat(_) => None,
+        }
+    }
+
+    /// The air brake of an aircraft that has one.
+    pub fn air_brake(&self) -> Option<&AirBrakeConfig> {
+        match &self.config {
+            VehicleConfig::Plane(plane) => plane.air_brake.as_ref(),
+            VehicleConfig::Car(_) | VehicleConfig::Boat(_) => None,
         }
     }
 

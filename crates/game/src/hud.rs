@@ -119,6 +119,24 @@ impl Plugin for HudPlugin {
     }
 }
 
+/// The keys of the vehicle.
+fn help(physics: &Physics) -> String {
+    let text = match physics.config {
+        VehicleConfig::Car(_) => CAR_HELP,
+        VehicleConfig::Plane(_) if physics.config.has_wheels() => PLANE_HELP,
+        VehicleConfig::Plane(_) => SEAPLANE_HELP,
+        VehicleConfig::Boat(_) => BOAT_HELP,
+    };
+    if physics.air_brake().is_some() {
+        text.replace(
+            "Space    wheel brakes",
+            "Space    air brake and wheel brakes",
+        )
+    } else {
+        text.to_owned()
+    }
+}
+
 /// Newtons drawn as one metre of arrow.
 fn newtons_per_metre(physics: &Physics) -> f32 {
     if physics.is_plane() {
@@ -157,12 +175,7 @@ fn build(mut commands: Commands, mut gizmos: ResMut<GizmoConfigStore>, physics: 
     ));
     commands.spawn((
         Help,
-        Text::new(match physics.config {
-            VehicleConfig::Car(_) => CAR_HELP,
-            VehicleConfig::Plane(_) if physics.config.has_wheels() => PLANE_HELP,
-            VehicleConfig::Plane(_) => SEAPLANE_HELP,
-            VehicleConfig::Boat(_) => BOAT_HELP,
-        }),
+        Text::new(help(&physics)),
         text(14.0, Color::WHITE),
         Node {
             position_type: PositionType::Absolute,
@@ -203,7 +216,11 @@ fn build(mut commands: Commands, mut gizmos: ResMut<GizmoConfigStore>, physics: 
                 (on_strips, AIR),
                 ("magenta  a strip that has stalled", SEPARATED),
                 (
-                    "white    thrust of the propeller (backwards at idle)",
+                    if physics.jet().is_some() {
+                        "white    thrust of the engine"
+                    } else {
+                        "white    thrust of the propeller (backwards at idle)"
+                    },
                     THRUST,
                 ),
                 ("blue     velocity of the aircraft", VELOCITY),
@@ -295,7 +312,8 @@ fn dashboard(
             flight.airspeed * 3.6,
             metres(state.position.y),
             metres(flight.above_ground),
-            state.velocity.y,
+            // Rounded first, or a hair of sinking reads "-0.0".
+            (state.velocity.y * 10.0).round() / 10.0 + 0.0,
             throttle * 100.0,
             flight.angle_of_attack.to_degrees(),
             flight.load_factor,
@@ -353,7 +371,8 @@ fn weather(physics: &Physics, world: &EndlessWorld) -> String {
 /// towards +x.
 fn bearing(direction: DVec3) -> f64 {
     let degrees = direction.x.atan2(-direction.z).to_degrees();
-    degrees.round().rem_euclid(360.0)
+    // Adding zero turns -0, which would be shown as such, into 0.
+    degrees.round().rem_euclid(360.0) + 0.0
 }
 
 /// A height rounded for the instruments: a vehicle afloat sits a hair above or below zero, and
@@ -409,8 +428,8 @@ fn arrows(show: Res<ShowArrows>, physics: Res<Physics>, origin: Res<Origin>, mut
         let colour = if foil.stalled { SEPARATED } else { AIR };
         gizmos.arrow(point, point + foil.force.as_vec3() / per_metre, colour);
     }
-    // Where the propeller is and which way it pushes, in hull coordinates.
-    let propeller = match (&physics.config, physics.config.outboard()) {
+    // Where the engine or its propeller is and which way it pushes, in hull coordinates.
+    let pusher = match (&physics.config, physics.config.outboard()) {
         (VehicleConfig::Plane(plane), _) => Some((plane.engine_position(), DQuat::IDENTITY)),
         (_, Some(outboard)) => {
             let helm = physics.sim.controls(physics.id).steering;
@@ -419,7 +438,7 @@ fn arrows(show: Res<ShowArrows>, physics: Res<Physics>, origin: Res<Origin>, mut
         }
         (_, None) => None,
     };
-    if let (Some((position, turn)), Some(engine)) = (propeller, telemetry.engines.last()) {
+    if let (Some((position, turn)), Some(engine)) = (pusher, telemetry.engines.last()) {
         let nose = state.rotation * turn * DVec3::NEG_Z;
         let hub = state.position + state.rotation * position;
         let from = origin.drawn(hub);
@@ -449,12 +468,26 @@ mod tests {
     fn bearings_go_round_the_compass_from_the_north() {
         let (north, east) = (DVec3::NEG_Z, DVec3::X);
         assert_eq!(bearing(north), 0.0);
+        assert!(bearing(north).is_sign_positive(), "shown as -0");
         assert_eq!(bearing(east), 90.0);
         assert_eq!(bearing(-north), 180.0);
         assert_eq!(bearing(-east), 270.0);
         // Climbing changes nothing, and a hair west of north is 0 and not 360.
         assert_eq!(bearing(north + east + DVec3::Y), 45.0);
         assert_eq!(bearing(north - 0.001 * east), 0.0);
+    }
+
+    #[test]
+    fn the_help_names_the_air_brake_only_where_there_is_one() {
+        let told = |file: &str| {
+            let vehicle = VehicleConfig::from_toml(file).expect("a sound file");
+            let world = Arc::new(EndlessWorld::new(42));
+            help(&Physics::new(vehicle, &Scene::Endless(world), None, None))
+        };
+        let jet = told(include_str!("../../../assets/vehicles/jet.toml"));
+        let plane = told(include_str!("../../../assets/vehicles/plane.toml"));
+        assert!(jet.contains("Space    air brake and wheel brakes"), "{jet}");
+        assert!(plane.contains("Space    wheel brakes"), "{plane}");
     }
 
     #[test]

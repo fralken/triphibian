@@ -16,6 +16,8 @@ pub const CAR: &str = include_str!("../../../../assets/vehicles/car.look.toml");
 pub const PLANE: &str = include_str!("../../../../assets/vehicles/plane.look.toml");
 /// For any aircraft on floats.
 pub const SEAPLANE: &str = include_str!("../../../../assets/vehicles/seaplane.look.toml");
+/// For any aircraft with a jet.
+pub const JET: &str = include_str!("../../../../assets/vehicles/jet.look.toml");
 pub const BOAT: &str = include_str!("../../../../assets/vehicles/boat.look.toml");
 
 /// Why the look of a vehicle was refused.
@@ -74,7 +76,7 @@ pub enum Mount {
     /// The engine. An outboard turns with the helm, and its origin is over the propeller at the
     /// height of the centre of the hull.
     Engine,
-    /// The hub of the propeller, which spins.
+    /// The hub of the propeller, which spins. A jet has none.
     Propeller,
 }
 
@@ -199,6 +201,13 @@ pub struct FloatsLook {
     pub paint: String,
 }
 
+/// The plates of an air brake, whose place and size are those of the physics.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AirBrakeLook {
+    pub paint: String,
+}
+
 /// Wings, tail and fins, whose place, size and camber are those of the physics.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -274,6 +283,7 @@ struct File {
     floats: Option<FloatsLook>,
     struts: Option<StrutsLook>,
     surfaces: Option<SurfacesLook>,
+    air_brake: Option<AirBrakeLook>,
     #[serde(default)]
     camera: CameraLook,
     #[serde(default)]
@@ -293,6 +303,7 @@ pub struct VehicleLook {
     pub floats: Option<FloatsLook>,
     pub struts: Option<StrutsLook>,
     pub surfaces: Option<SurfacesLook>,
+    pub air_brake: Option<AirBrakeLook>,
     pub camera: CameraLook,
     pub sound: SoundLook,
     pub wake: WakeLook,
@@ -322,6 +333,7 @@ impl VehicleLook {
             floats: file.floats,
             struts: file.struts,
             surfaces: file.surfaces,
+            air_brake: file.air_brake,
             camera: file.camera,
             sound: file.sound,
             wake: file.wake,
@@ -336,6 +348,7 @@ impl VehicleLook {
         let text = match vehicle {
             VehicleConfig::Car(_) => CAR,
             VehicleConfig::Plane(plane) if plane.floats.is_some() => SEAPLANE,
+            VehicleConfig::Plane(plane) if plane.jet.is_some() => JET,
             VehicleConfig::Plane(_) => PLANE,
             VehicleConfig::Boat(_) => BOAT,
         };
@@ -402,6 +415,17 @@ impl VehicleLook {
             (Some(_), false) => return refuse("floats: the vehicle has none"),
             (None, false) => {}
             (Some(floats), true) => self.has(&floats.paint).map_err(|e| within("floats", &e))?,
+        }
+        let brakes = matches!(vehicle, VehicleConfig::Plane(plane) if plane.air_brake.is_some());
+        match (&self.air_brake, brakes) {
+            (None, true) => {
+                return refuse("an aircraft with an air brake needs an [air_brake] table");
+            }
+            (Some(_), false) => return refuse("air_brake: the vehicle has none"),
+            (None, false) => {}
+            (Some(plates), true) => self
+                .has(&plates.paint)
+                .map_err(|e| within("air_brake", &e))?,
         }
         if let Some(struts) = &self.struts {
             if !matches!(vehicle, VehicleConfig::Plane(_)) {
@@ -504,6 +528,13 @@ impl Part {
         let wings = matches!(vehicle, VehicleConfig::Plane(_));
         if self.mount != Mount::Hull && !boat && !wings {
             return refuse("mount: without an outboard, a car has only its hull to mount parts on");
+        }
+        let jet = matches!(vehicle, VehicleConfig::Plane(plane) if plane.engine.is_none());
+        if jet && self.mount == Mount::Propeller {
+            return refuse("mount: a jet has no propeller");
+        }
+        if jet && matches!(self.shape, Shape::Blades { .. }) {
+            return refuse("blades: a jet has no propeller");
         }
         match &self.shape {
             Shape::Box { size } => {
@@ -615,6 +646,29 @@ mod tests {
         VehicleConfig::from_toml(text).expect("a sound file")
     }
 
+    fn jet() -> VehicleConfig {
+        let text = include_str!("../../../../assets/vehicles/jet.toml");
+        VehicleConfig::from_toml(text).expect("a sound file")
+    }
+
+    #[test]
+    fn a_jet_has_an_air_brake_and_no_propeller() {
+        let said = |text: &str| {
+            let look = VehicleLook::from_toml(text, &jet());
+            look.expect_err("it does not fit").to_string()
+        };
+        let cone = "[[parts]]\nshape = \"cone\"\npaint = \"dark\"\nradius = 0.1\nlength = 0.1\n";
+        let blades = "[[parts]]\nshape = \"blades\"\npaint = \"dark\"\ncount = 2\nradius = 0.9\n\
+                      hub = 0.1\nchord = 0.1\npitch = 20.0\nthickness = 0.1\ncamber = 0.0\n";
+        let spinning = format!("{JET}\n{cone}mount = \"propeller\"\n");
+        assert!(said(&spinning).contains("no propeller"));
+        assert!(said(&format!("{JET}\n{blades}")).contains("no propeller"));
+        let bare = JET.replace("[air_brake]\npaint = \"accent\"", "");
+        assert!(said(&bare).contains("[air_brake]"));
+        let plane = VehicleConfig::Plane(PlaneConfig::standard());
+        assert!(VehicleLook::from_toml(JET, &plane).is_err());
+    }
+
     #[test]
     fn wheels_and_floats_are_drawn_when_the_vehicle_has_them_and_only_then() {
         let said = |text: &str, vehicle: &VehicleConfig| {
@@ -646,7 +700,7 @@ mod tests {
     #[test]
     fn the_shipped_looks_are_valid_and_drawn_for_the_shipped_hulls() {
         let plane = VehicleConfig::Plane(PlaneConfig::standard());
-        for vehicle in [car(), plane, boat(), seaplane()] {
+        for vehicle in [car(), plane, boat(), seaplane(), jet()] {
             let look = VehicleLook::standard(&vehicle).expect("a sound look");
             assert_eq!(look.scale, Vec3::ONE);
         }

@@ -46,7 +46,7 @@ Without options: the car, on the home airstrip of the generated world of seed 42
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--vehicle <name or path>` | `car` | `car`, `van`, `offroader`, `amphibian`, `plane`, `biplane`, `seaplane`, `boat`, `trawler`, or a [file of your own](docs/assets.md#vehicles) |
+| `--vehicle <name or path>` | `car` | `car`, `van`, `offroader`, `amphibian`, `plane`, `biplane`, `jet`, `seaplane`, `boat`, `trawler`, or a [file of your own](docs/assets.md#vehicles) |
 | `--world <name or path>` | `endless` | generated: `endless`, `archipelago`, `desert`, `alps`; flat, with obstacles: `proving`, `slalom`; or a [file of your own](docs/assets.md#worlds) |
 | `--seed <number>` | 42 | which generated world: the same number always gives the same one |
 | `--assets <folder>` | `assets` | where the names of vehicles and worlds are looked up |
@@ -57,7 +57,7 @@ Without options: the car, on the home airstrip of the generated world of seed 42
 | Option | Default | Meaning |
 |---|---|---|
 | `--at <x,z>` or `<x,z,heading>` | the usual start | place in metres, x to the east and z to the south; heading in degrees to the left of north, so `90` is west and `-90` east. A boat or a seaplane starts in the nearest open water |
-| `--altitude <metres>` | on the ground | start this high above the ground or the sea. A plane starts flying at 45 m/s; anything else falls |
+| `--altitude <metres>` | on the ground | start this high above the ground or the sea. A plane starts flying, at 45 m/s or, if it needs more, well above its stall; anything else falls |
 
 **Weather and time**
 
@@ -189,13 +189,13 @@ straight with A and D, and pull the stick back (Down) at about 115 km/h.
 | pitch: pull the nose up, push it down | Down, Up | left stick, back and forward |
 | roll | Left, Right | left stick, sideways |
 | rudder, and the nose wheel on the ground | A, D | right stick, sideways |
-| wheel brakes | Space | A |
+| wheel brakes, and the air brake of the jet | Space | A |
 | back to the start | R | Select |
 | back on the wheels, where it is; from the water, to dry land | T | Y |
 | force arrows, sound, help, pause | F, M, H, P | Start for pause |
 
-Like steering keys, the stick keys move gradually. `--altitude 300` starts in the air at 45 m/s,
-`--wind 8` blows a breeze of 8 m/s, from a direction that follows from the seed. Below about
+Like steering keys, the stick keys move gradually. `--altitude 300` starts in the air, at 45 m/s
+(70 with the jet), `--wind 8` blows a breeze of 8 m/s, from a direction that follows from the seed. Below about
 25 m/s (90 km/h) the wing stalls and the nose drops; a red `STALL` appears in the bottom right corner a little before. Pushing the
 nose down gets the flow back.
 
