@@ -96,6 +96,21 @@ Its cost was lost in the noise of the measure.
 **Not done:** a second sample to break the 4 km repeat, and an effect when crossing the layer.
 **Dropped:** volumetric clouds, estimated at 4 to 8 ms.
 
+## Sky
+
+A dome with a gradient between two colours, chosen by the hour in `look()` (`world/sky.rs`). The haze, the mirror of the
+sea and the clouds take their colours from the same function, so they agree with it at almost no cost.
+
+**Dropped:** Bevy's `Atmosphere`, which works the colours out from how air scatters light. It was tried twice, and its dusks
+are better, but by day and at night there is little to see for what it asks:
+
+- Worked out every frame it cost 3 to 4 ms, and a coast fell below 60 frames a second.
+- Its air is clear, so the edges of ground and sea show. The haze must then take the colour of the sky behind each
+  point, in every shader of ours, and the flat worlds, which use standard materials, lose theirs.
+- Taken once for each hour as a picture it cost about 1 ms, but needs a second way to draw the sky and to colour the sun.
+
+It has no clouds: the sheet above would stay in any case.
+
 ## Order of blended surfaces
 
 Bevy draws blended surfaces farthest first, by the distance of the *middle* of each. The sea and the
