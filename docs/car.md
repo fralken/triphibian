@@ -113,6 +113,29 @@ The car is tuned to be lively rather than true to any real one: tyres with `grip
 strong engine. The **balance** between the anti-roll bars matters more than either: the stiffer
 the front compared with the rear, the less eager the tail is to come round.
 
+## Which wheels drive
+
+The `drive_share` of each axle says how much of the engine it gets; together they add up to 1. So the
+same car can be driven from the rear, the front or by all four wheels, with nothing but two numbers. The
+standard car with other shares:
+
+| | Rear (0, 1) | Front (1, 0) | All (0.4, 0.6) |
+|---|---|---|---|
+| 0-100 km/h on asphalt | 4.9 s | 6.3 s | 4.8 s |
+| 0-50 km/h on snow | 7.9 s | 9.0 s | 4.2 s |
+| steepest snow climbed from rest | 10 degrees | 9 degrees | 19 degrees |
+| full throttle in a turn on asphalt, no traction control | spins | runs wide | runs a little wide |
+
+None of this is written in the code: a tyre has one grip to share between pushing and steering, so the
+axle that pushes is the one that lets go. A real front-driven car also has its engine, and so
+its weight, over the front wheels: set `centre_of_mass` for that. `limited_slip` belongs on every driven axle.
+
+[`offroader.toml`](../assets/vehicles/offroader.toml) is made for it: 0.4 and 0.6, wheels of 0.8 m, 0.3 m of travel,
+0.39 m of clearance. It climbs 18 degrees of snow, reaches 165 km/h and leans up to 9 degrees when thrown from
+side to side, without falling over. On snow with `limit = 0`, full throttle in a turn spins it.
+
+The share is fixed. An axle does not get more when the other spins, and there is no lock between the two.
+
 ## A car that swims
 
 Any car with a `[buoyancy]` table floats ([water.md](water.md)). [`amphibian.toml`](../assets/vehicles/amphibian.toml)
@@ -172,7 +195,7 @@ adds speed, gear, rpm, controls and, per wheel, load, slip ratio, slip angle and
 The game starts in the [generated world](world.md); `--world proving` gives a flat proving ground
 with a ramp, a slalom, speed bumps, a few solid blocks and patches of gravel and sand, and
 `--world slalom` a course to weave through. Keys are listed on screen. `--vehicle` takes another vehicle,
-such as `van`, or a [file of your own](assets.md#vehicles), `--demo` drives a short
+such as `van` or `offroader`, or a [file of your own](assets.md#vehicles), `--demo` drives a short
 stunt, `F` or `--arrows` shows the forces on the wheels, with a legend: load in green, grip in red,
 or yellow when the tyre is sliding, and the velocity of the car in blue.
 

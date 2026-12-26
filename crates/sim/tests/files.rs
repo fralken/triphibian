@@ -39,6 +39,7 @@ fn every_shipped_vehicle_is_accepted() {
     for name in [
         "car",
         "van",
+        "offroader",
         "amphibian",
         "plane",
         "biplane",

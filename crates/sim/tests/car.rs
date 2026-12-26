@@ -574,3 +574,58 @@ fn the_van_stands_level_and_stays_on_its_wheels_at_full_lock() {
         assert!(upright > 0.95, "from {speed} m/s: {upright}");
     }
 }
+
+fn offroader() -> CarConfig {
+    let file = include_str!("../../../assets/vehicles/offroader.toml");
+    CarConfig::from_toml(file).expect("the shipped off-roader is valid")
+}
+
+/// Tall and soft, it must still not fall over when it is thrown from one side to the other.
+#[test]
+fn the_offroader_stands_level_and_stays_on_its_wheels_when_weaving() {
+    let config = offroader();
+    let (mut sim, car) = on_asphalt(&config, 0.0);
+    drive(&mut sim, car, Controls::default(), 3.0);
+    let state = sim.state(car);
+    assert!((state.position.y - config.ride_height()).abs() < 0.01);
+    assert!((state.rotation * DVec3::Y).y > 0.9999);
+
+    for speed in [15.0, 25.0, 40.0] {
+        let (mut sim, car) = on_asphalt(&config, speed);
+        let mut upright: f64 = 1.0;
+        for tenth in 0..60 {
+            let weave = Controls {
+                steering: if tenth % 20 < 10 { 1.0 } else { -1.0 },
+                ..throttle(0.5)
+            };
+            drive(&mut sim, car, weave, 0.1);
+            upright = upright.min((sim.state(car).rotation * DVec3::Y).y);
+        }
+        println!(
+            "off-roader weaving from {speed} m/s: leans to {:.1} degrees",
+            upright.acos().to_degrees()
+        );
+        assert!(upright > 0.95, "from {speed} m/s: {upright}");
+    }
+}
+
+#[test]
+fn four_driven_wheels_climb_snow_that_two_do_not() {
+    let climbed = |config: &CarConfig, degrees: f64| {
+        let snow = Surface {
+            friction: 0.3,
+            kind: SurfaceKind::Snow,
+        };
+        let slope = degrees.to_radians();
+        let mut sim = Simulation::new(PlaneWorld::sloped(slope.tan(), snow));
+        let uphill = DQuat::from_rotation_z(slope) * facing_x();
+        let car = sim.spawn(config.vehicle(DVec3::ZERO, uphill));
+        drive(&mut sim, car, throttle(1.0), 8.0);
+        sim.state(car).position.x
+    };
+    let (car, offroader) = (CarConfig::standard(), offroader());
+    let (two, four) = (climbed(&car, 14.0), climbed(&offroader, 14.0));
+    println!("up 14 degrees of snow in 8 s: the car {two:.1} m, the off-roader {four:.1} m");
+    assert!(two < 0.0, "the car climbed {two} m");
+    assert!(four > 10.0, "the off-roader climbed only {four} m");
+}

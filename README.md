@@ -46,7 +46,7 @@ Without options: the car, on the home airstrip of the generated world of seed 42
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--vehicle <name or path>` | `car` | `car`, `van`, `amphibian`, `plane`, `biplane`, `seaplane`, `boat`, `trawler`, or a [file of your own](docs/assets.md#vehicles) |
+| `--vehicle <name or path>` | `car` | `car`, `van`, `offroader`, `amphibian`, `plane`, `biplane`, `seaplane`, `boat`, `trawler`, or a [file of your own](docs/assets.md#vehicles) |
 | `--world <name or path>` | `endless` | generated: `endless`, `archipelago`, `desert`, `alps`; flat, with obstacles: `proving`, `slalom`; or a [file of your own](docs/assets.md#worlds) |
 | `--seed <number>` | 42 | which generated world: the same number always gives the same one |
 | `--assets <folder>` | `assets` | where the names of vehicles and worlds are looked up |
@@ -92,6 +92,7 @@ cargo run --release -p triphibian-game -- --vehicle boat --world archipelago --w
 cargo run --release -p triphibian-game -- --world alps --seed 7 --time 18                 # mountains at sunset
 cargo run --release -p triphibian-game -- --vehicle seaplane --world archipelago           # off the water, among islands
 cargo run --release -p triphibian-game -- --vehicle amphibian --at 1262,2718,175          # on a beach, facing the sea
+cargo run --release -p triphibian-game -- --vehicle offroader --world alps --at 300,-2000,-31  # up a slope of snow
 cargo run --release -p triphibian-game -- --world slalom --arrows                         # poles, with forces
 cargo run --release -p triphibian-game -- --vehicle my/truck.toml --at 5000,-2000,90      # your own, elsewhere
 cargo run --release -p triphibian-game -- --demo --screenshot car.png --after 4           # a picture
@@ -170,6 +171,8 @@ cargo run --release -p triphibian-environment --example map -- 7 alps.ppm 40 ass
 
 Steering keys turn the wheel gradually: `--steer-time 0.8` makes them gentler, `0.2` quicker (the
 default is 0.5 seconds to full lock).
+
+`--vehicle offroader` drives all four wheels: it climbs snow on which the car, driven by the rear ones, slides back.
 
 `--vehicle amphibian` is a car that swims: drive it into the sea and out again with the same controls. In the water a
 propeller pushes and steers it, and the instruments show the engine of that. [How it works](docs/car.md#a-car-that-swims).

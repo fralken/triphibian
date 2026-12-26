@@ -345,11 +345,15 @@ mod tests {
 
     /// The same for those that are not built in.
     #[test]
-    fn the_van_the_trawler_and_the_amphibian_fill_their_hull_boxes_too() {
+    fn the_vehicles_that_are_only_files_fill_their_hull_boxes_too() {
         let files = [
             (
                 include_str!("../../../../assets/vehicles/van.toml"),
                 include_str!("../../../../assets/vehicles/van.look.toml"),
+            ),
+            (
+                include_str!("../../../../assets/vehicles/offroader.toml"),
+                include_str!("../../../../assets/vehicles/offroader.look.toml"),
             ),
             (
                 include_str!("../../../../assets/vehicles/trawler.toml"),

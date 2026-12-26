@@ -325,11 +325,15 @@ mod tests {
         VehicleId, VehicleSpec,
     };
 
-    const FILES: [(&str, &str); 8] = [
+    const FILES: [(&str, &str); 9] = [
         ("car", include_str!("../../../assets/vehicles/car.toml")),
         ("plane", include_str!("../../../assets/vehicles/plane.toml")),
         ("boat", include_str!("../../../assets/vehicles/boat.toml")),
         ("van", include_str!("../../../assets/vehicles/van.toml")),
+        (
+            "offroader",
+            include_str!("../../../assets/vehicles/offroader.toml"),
+        ),
         (
             "biplane",
             include_str!("../../../assets/vehicles/biplane.toml"),

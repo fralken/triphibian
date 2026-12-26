@@ -17,7 +17,7 @@ They are in [`assets/vehicles`](../assets/vehicles) and [`assets/worlds`](../ass
 
 | Vehicles | Worlds |
 |---|---|
-| `car`, `van`, `amphibian`; `plane`, `biplane`, `seaplane`; `boat`, `trawler` | generated: `endless`, `archipelago`, `desert`, `alps`; flat: `proving`, `slalom` |
+| `car`, `van`, `offroader`, `amphibian`; `plane`, `biplane`, `seaplane`; `boat`, `trawler` | generated: `endless`, `archipelago`, `desert`, `alps`; flat: `proving`, `slalom` |
 
 `--vehicle` and `--world` take a **name** or a **path**:
 
@@ -116,9 +116,9 @@ Beside the first vehicle of each kind there are others that are nothing but file
 | Files | Beside | What the numbers change |
 |---|---|---|
 | [van](../assets/vehicles/van.toml), [look](../assets/vehicles/van.look.toml) | `car` | taller, half as heavy again, softer |
+| [offroader](../assets/vehicles/offroader.toml), [look](../assets/vehicles/offroader.look.toml) | `car` | `drive_share` on both axles, larger wheels on longer springs: [which wheels drive](car.md#which-wheels-drive) |
 | [biplane](../assets/vehicles/biplane.toml), [look](../assets/vehicles/biplane.look.toml) | `plane` | a second wing is two more `[[surfaces]]`; lighter and shorter, it takes off sooner and rolls more than twice as fast |
 | [trawler](../assets/vehicles/trawler.toml), [look](../assets/vehicles/trawler.look.toml) | `boat` | more than five times as heavy, with a hull box up to the roof of the wheelhouse; it pushes through the water at 17 km/h where the motorboat planes at 60 |
-
 | [amphibian](../assets/vehicles/amphibian.toml), [look](../assets/vehicles/amphibian.look.toml) | `car` | floats higher, with a V bottom and a bow, and has an `[outboard]`: [a car that swims](car.md#a-car-that-swims) |
 | [seaplane](../assets/vehicles/seaplane.toml), [look](../assets/vehicles/seaplane.look.toml) | `plane` | `[floats]` instead of wheels, a stronger engine, two rudders in the water: [on floats](airplane.md#on-floats) |
 
