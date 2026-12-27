@@ -371,6 +371,7 @@ not cut.
 | trails behind the wing tips, fading in a few seconds | load on the wing above 1.25 g, and speed |
 | mist over the wing, left behind in the air | load above 1.6 g, or a strip near its stall angle |
 | propeller: blades turning, then a disc | engine speed |
+| glow in the nozzle of a jet | power of the engine, which follows the throttle slowly |
 | control surfaces moving | the pilot's inputs |
 | engine, wind and stall warning sounds | engine speed, airspeed, the stall warning |
 | shaking of the view | the wing past its stall; a blow to the hull |
@@ -379,6 +380,9 @@ Trails are two crossed ribbons for each tip, so that they can be seen from any s
 same module as skid marks, with fading added. The mist is made of camera-facing puffs (`bevy_hanabi`)
 over each strip of the wing: a flat sheet over the wing was tried first and could not be seen
 edge-on in a steep turn.
+
+Behind the nozzle of the jet nothing is drawn: hot gas is transparent, and a flame would mean an afterburner, which this
+engine does not have.
 
 The engine sound is the car's, with its firing rate raised so that small loudspeakers can play it. A jet has a whine that
 follows its revolutions and a roar that grows with the thrust instead.

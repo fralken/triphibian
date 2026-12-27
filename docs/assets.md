@@ -143,7 +143,7 @@ simulation does not work that out, so the file says it, with a lower `aspect` fo
 | Table | Keys |
 |---|---|
 | `drawn_for` | half extents of the hull the parts were drawn for; needed |
-| `[paints.NAME]` | `colour`; optional `roughness` (0.5), `metallic` (0), `glow` (linear light, may pass 1) and `lit`: `"always"`, `"braking"` or `"reversing"` |
+| `[paints.NAME]` | `colour`; optional `roughness` (0.5), `metallic` (0), `glow` (linear light, may pass 1) and `lit`: `"always"`, `"braking"`, `"reversing"` or `"power"`, that of a jet engine |
 | `[[parts]]` | the pieces, below |
 | `[wheels]` | `width`, and the paints `tyre`, `cap`, `spokes`; needed with wheels |
 | `[floats]` | `paint`; needed with floats |

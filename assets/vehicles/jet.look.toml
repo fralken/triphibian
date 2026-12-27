@@ -26,11 +26,18 @@ metallic = 0.4
 colour = [0.05, 0.05, 0.06]
 roughness = 0.7
 
-# The heat inside the nozzle.
+# The heat inside the nozzle, brighter with more power: its middle, and round it.
 [paints.hot]
-colour = [0.25, 0.07, 0.03]
+colour = [0.06, 0.03, 0.02]
 roughness = 0.8
-glow = [0.35, 0.07, 0.015]
+glow = [1.3, 0.27, 0.05]
+lit = "power"
+
+[paints.warm]
+colour = [0.05, 0.03, 0.025]
+roughness = 0.8
+glow = [0.45, 0.065, 0.012]
+lit = "power"
 
 [paints.left_light]
 colour = [0.6, 0.0, 0.0]
@@ -174,7 +181,17 @@ roundness = 1.0
 sides = 24
 sections = [
     [4.98, 0.12, 0.12, 0.0],
-    [5.01, 0.12, 0.12, 0.0],
+    [5.012, 0.12, 0.12, 0.0],
+]
+
+[[parts]]
+shape = "loft"
+paint = "warm"
+roundness = 1.0
+sides = 24
+sections = [
+    [4.98, 0.19, 0.19, 0.0],
+    [5.008, 0.19, 0.19, 0.0],
 ]
 
 # Wings, tailplane and fin, drawn from the strips of the physics.

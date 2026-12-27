@@ -44,6 +44,8 @@ pub enum Lit {
     Always,
     Braking,
     Reversing,
+    /// With the power of a jet engine: dim at idle.
+    Power,
 }
 
 /// A material.

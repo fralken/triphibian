@@ -275,6 +275,21 @@ impl Physics {
         }
     }
 
+    /// How far a jet engine is above idle now, from 0 to 1; it follows the throttle slowly. Always 0 without one,
+    /// or when it does not push, as in water.
+    pub fn jet_power(&self) -> f32 {
+        let (Some(jet), Some(engine)) = (self.jet(), self.engine()) else {
+            return 0.0;
+        };
+        if engine.thrust <= 0.0 {
+            return 0.0;
+        }
+        let rpm = engine.speed * 60.0 / std::f64::consts::TAU;
+        let range = (jet.max_rpm - jet.idle_rpm).max(1.0);
+        // The revolutions grow with the square root of the power.
+        ((rpm - jet.idle_rpm) / range).clamp(0.0, 1.0).powi(2) as f32
+    }
+
     /// The air brake of an aircraft that has one.
     pub fn air_brake(&self) -> Option<&AirBrakeConfig> {
         match &self.config {
