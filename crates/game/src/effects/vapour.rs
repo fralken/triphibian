@@ -8,9 +8,10 @@
 use bevy::prelude::*;
 use bevy_hanabi::prelude::*;
 
-use super::particles::{Look, effect, packed_with_opacity, puff_texture};
+use super::particles::{Look, effect, packed, puff_texture};
 use crate::physics::Physics;
 use crate::scene::{Origin, OriginMoved};
+use crate::world::sky::{TimeOfDay, daylight};
 
 /// The lift, as a multiple of the weight, at which the mist begins and at which it is thickest.
 const FROM: f64 = 1.6;
@@ -65,6 +66,7 @@ fn build(
         size: [0.7, 1.5],
         opacity: 1.0,
         lift: 0.0,
+        rise: 0.0,
     }));
     for (index, strip) in physics.strips.iter().enumerate() {
         // The wing only: the strips that face up and are ahead of the tail.
@@ -92,6 +94,7 @@ fn steer(
     physics: Res<Physics>,
     origin: Res<Origin>,
     time: Res<Time<Virtual>>,
+    hour: Res<TimeOfDay>,
     mut moved: MessageReader<OriginMoved>,
     mut mists: Query<(&mut Mist, &mut Transform, &mut EffectProperties)>,
     mut shifting: Local<bool>,
@@ -129,10 +132,8 @@ fn steer(
         let over =
             strip.position + triphibian_sim::DVec3::Z * (strip.chord / 4.0) + strip.normal * 0.3;
         transform.translation = origin.drawn(state.position + state.rotation * over);
-        properties.set(
-            "colour",
-            packed_with_opacity(250, 252, 255, amount * OPAQUE).into(),
-        );
+        let white = Color::srgb_u8(250, 252, 255).with_alpha(amount * OPAQUE);
+        properties.set("colour", packed(white, daylight(hour.0)).into());
         properties.set("drift", Vec3::ZERO.into());
         let way = state.velocity.as_vec3() * time.delta_secs().min(LONGEST);
         properties.set("way", way.into());

@@ -158,7 +158,8 @@ pub(super) fn spawn(
     };
     let blur = materials.add(StandardMaterial {
         base_color: Color::srgba(0.12, 0.12, 0.13, 0.13),
-        unlit: true,
+        perceptual_roughness: 1.0,
+        reflectance: 0.1,
         alpha_mode: AlphaMode::Blend,
         cull_mode: None,
         ..default()

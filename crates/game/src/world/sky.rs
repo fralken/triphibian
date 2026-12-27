@@ -106,6 +106,16 @@ pub(crate) fn is_dark(hour: f32) -> bool {
     !look.sun_up || look.towards.y < 0.12
 }
 
+/// Smallest [`daylight`]: smoke darker than the ground at night would look like soot.
+const DIMMEST: f32 = 0.08;
+
+/// How much light there is at an hour, as a share of that at noon, for what is drawn without being
+/// lit: particles have a colour and no more, and would glow in the dark with that of the day.
+pub(crate) fn daylight(hour: f32) -> f32 {
+    let light = |hour| sky_colours(hour).0.luminance();
+    (light(hour) / light(12.0)).clamp(DIMMEST, 1.0)
+}
+
 /// The colours of the sky at the horizon and overhead at an hour, in linear light, for the sea to
 /// mirror.
 pub(crate) fn sky_colours(hour: f32) -> (LinearRgba, LinearRgba) {
@@ -316,6 +326,14 @@ mod tests {
         for hour in [8.0, 12.0, 16.0] {
             assert!(!is_dark(hour), "dark at {hour}");
         }
+    }
+
+    #[test]
+    fn what_is_not_lit_is_as_bright_as_the_day_at_noon_and_dim_at_night() {
+        assert_eq!(daylight(12.0), 1.0);
+        assert_eq!(daylight(0.0), DIMMEST);
+        let dusk = daylight(18.0);
+        assert!((0.2..0.8).contains(&dusk), "{dusk} at dusk");
     }
 
     #[test]

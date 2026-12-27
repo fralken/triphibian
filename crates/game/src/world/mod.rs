@@ -10,6 +10,8 @@ mod water;
 
 use bevy::prelude::*;
 
+pub(crate) use water::without_depth_bias;
+
 pub struct WorldPlugin {
     /// Time of day at the start, in hours.
     pub hour: f32,

@@ -12,8 +12,11 @@ use super::is_loose;
 use crate::files::world_look::WorldLook;
 use crate::physics::Physics;
 use crate::scene::{Origin, OriginMoved};
+use crate::world::sky::{TimeOfDay, daylight};
 
 const WHEELS: usize = 4;
+/// The [`Look::rise`] of what is born on the ground.
+pub(super) const GROUNDED: f32 = 0.4;
 
 pub struct ParticlesPlugin;
 
@@ -52,6 +55,10 @@ pub(super) struct Look {
     pub opacity: f32,
     /// Upward acceleration, in m/s².
     pub lift: f32,
+    /// How far a puff rises while it swells, as a share of the growth of its radius. A puff is a flat
+    /// patch that faces the camera: born on the ground and growing where it is, it goes into the
+    /// ground, which cuts it along a hard line that jumps about from frame to frame.
+    pub rise: f32,
 }
 
 pub(super) fn effect(look: &Look) -> EffectAsset {
@@ -88,7 +95,10 @@ pub(super) fn effect(look: &Look) -> EffectAsset {
     let tint = SetAttributeModifier::new(Attribute::COLOR, writer.prop(colour).expr());
     let drag = LinearDragModifier::new(writer.lit(1.5).expr());
     let lift = AccelModifier::new(writer.lit(Vec3::Y * look.lift).expr());
-    let shifted = writer.attr(Attribute::POSITION) + writer.prop(shift);
+    let growth = (look.size[1] - look.size[0]) / 2.0;
+    let rise = writer.lit(Vec3::Y * look.rise * growth) * writer.delta_time()
+        / writer.attr(Attribute::LIFETIME);
+    let shifted = writer.attr(Attribute::POSITION) + writer.prop(shift) + rise;
     let shifted = SetAttributeModifier::new(Attribute::POSITION, shifted.expr());
 
     let mut module = writer.finish();
@@ -169,13 +179,15 @@ fn build(
         size: [0.35, 1.8],
         opacity: 0.45,
         lift: 0.8,
+        rise: GROUNDED,
     }));
     let dust = effects.add(effect(&Look {
         name: "dust",
         life: [1.0, 2.0],
         size: [0.45, 2.4],
-        opacity: 0.8,
+        opacity: 0.55,
         lift: 0.15,
+        rise: GROUNDED,
     }));
     for wheel in 0..WHEELS {
         for (puff, effect) in [(Puff::Smoke, &smoke), (Puff::Dust, &dust)] {
@@ -197,38 +209,34 @@ fn build(
     }
 }
 
-/// The colour of the dust of a surface, packed.
-pub(super) fn dust_colour(look: &WorldLook, kind: SurfaceKind) -> u32 {
+/// The colour of the dust of a surface.
+pub(super) fn dust_colour(look: &WorldLook, kind: SurfaceKind) -> Color {
     let usual: [u8; 3] = match kind {
         SurfaceKind::Grass => [146, 126, 86],
         SurfaceKind::Sand => [236, 214, 164],
         SurfaceKind::Snow | SurfaceKind::Ice => [245, 247, 252],
         _ => [212, 198, 174],
     };
-    let [red, green, blue] = look
-        .tinted(kind, usual.map(|v| f32::from(v) / 255.0))
-        .map(|v| (v * 255.0).round() as u8);
-    packed(red, green, blue)
+    let [red, green, blue] = look.tinted(kind, usual.map(|v| f32::from(v) / 255.0));
+    Color::srgb(red, green, blue)
 }
 
-/// Packs an sRGB colour as the shader reads it: linear, red in the lowest byte.
-pub(super) fn packed(red: u8, green: u8, blue: u8) -> u32 {
-    packed_with_opacity(red, green, blue, 1.0)
-}
-
-/// The same with an opacity from 0 to 1, which the particles keep through their life.
-pub(super) fn packed_with_opacity(red: u8, green: u8, blue: u8, opacity: f32) -> u32 {
-    let linear = Color::srgb_u8(red, green, blue).to_linear();
-    let byte = |v: f32| (v * 255.0).round() as u32;
-    byte(opacity.clamp(0.0, 1.0)) << 24
-        | byte(linear.blue) << 16
-        | byte(linear.green) << 8
-        | byte(linear.red)
+/// Packs a colour as the shader reads it: linear, red in the lowest byte. Particles are not lit, so
+/// `shade` says how much light there is (see `daylight`). They keep the opacity of the colour
+/// through their life.
+pub(super) fn packed(colour: Color, shade: f32) -> u32 {
+    let linear = colour.to_linear();
+    let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u32;
+    byte(linear.alpha) << 24
+        | byte(linear.blue * shade) << 16
+        | byte(linear.green * shade) << 8
+        | byte(linear.red * shade)
 }
 
 fn steer_emitters(
     physics: Res<Physics>,
     look: Res<WorldLook>,
+    hour: Res<TimeOfDay>,
     origin: Res<Origin>,
     mut moved: MessageReader<OriginMoved>,
     mut emitters: Query<(&mut Emitter, &mut Transform, &mut EffectProperties)>,
@@ -272,10 +280,10 @@ fn steer_emitters(
         transform.translation = origin.drawn(contact.point + contact.normal * 0.2);
         let colour = match emitter.puff {
             // Smoke comes from paved ground, which gives it no colour.
-            Puff::Smoke => packed(215, 215, 220),
+            Puff::Smoke => Color::srgb_u8(215, 215, 220),
             Puff::Dust => dust_colour(&look, kind),
         };
-        properties.set("colour", colour.into());
+        properties.set("colour", packed(colour, daylight(hour.0)).into());
         // Some of the motion of the car is left in the air behind it.
         properties.set("drift", (state.velocity.as_vec3() * 0.12).into());
     }
@@ -289,5 +297,22 @@ fn emit(time: Res<Time<Virtual>>, mut emitters: Query<(&mut Emitter, &mut Effect
         let now = due.floor();
         emitter.owed = due - now;
         spawner.spawn_count = now as u32;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_colour_is_packed_with_red_lowest_and_dimmed_without_its_opacity() {
+        assert_eq!(
+            packed(Color::linear_rgba(1.0, 0.4, 0.2, 0.6), 1.0),
+            0x9933_66FF
+        );
+        assert_eq!(
+            packed(Color::linear_rgba(1.0, 0.4, 0.2, 0.6), 0.5),
+            0x991A_3380
+        );
     }
 }

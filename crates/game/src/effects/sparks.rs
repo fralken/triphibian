@@ -7,10 +7,11 @@ use bevy::prelude::*;
 use bevy_hanabi::prelude::*;
 use triphibian_sim::{GRAVITY, Impact, SurfaceKind, VehicleConfig};
 
-use super::particles::{self, dust_colour, puff_texture};
+use super::particles::{self, GROUNDED, dust_colour, packed, puff_texture};
 use crate::files::world_look::WorldLook;
 use crate::physics::{self, Physics};
 use crate::scene::{Origin, OriginMoved};
+use crate::world::sky::{TimeOfDay, daylight};
 
 /// Places sparks, or dust, can start from in one frame.
 const EMITTERS: usize = 4;
@@ -156,6 +157,7 @@ fn build(
         size: [0.5, 2.6],
         opacity: 0.7,
         lift: 0.1,
+        rise: GROUNDED,
     }));
     let texture = images.add(puff_texture());
     for index in 0..EMITTERS {
@@ -181,7 +183,7 @@ fn build(
 
 fn steer(
     physics: Res<Physics>,
-    look: Res<WorldLook>,
+    (look, hour): (Res<WorldLook>, Res<TimeOfDay>),
     origin: Res<Origin>,
     mut moved: MessageReader<OriginMoved>,
     mut emitters: Query<(&mut Emitter, &mut Transform, &mut EffectProperties)>,
@@ -251,7 +253,8 @@ fn steer(
             }
             Thrown::Dust => {
                 properties.set("drift", (impact.slip * 0.2).as_vec3().into());
-                properties.set("colour", dust_colour(&look, impact.surface.kind).into());
+                let colour = dust_colour(&look, impact.surface.kind);
+                properties.set("colour", packed(colour, daylight(hour.0)).into());
             }
         }
     }

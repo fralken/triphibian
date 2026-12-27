@@ -1,6 +1,14 @@
 //! Marks left on the ground by sliding tyres.
 
-use bevy::{camera::visibility::NoFrustumCulling, prelude::*};
+use bevy::{
+    camera::visibility::NoFrustumCulling,
+    mesh::MeshVertexBufferLayoutRef,
+    pbr::{ExtendedMaterial, MaterialExtension, MaterialExtensionKey, MaterialExtensionPipeline},
+    prelude::*,
+    render::render_resource::{
+        AsBindGroup, RenderPipelineDescriptor, SpecializedMeshPipelineError,
+    },
+};
 use triphibian_sim::SurfaceKind;
 
 use super::ribbon::Ribbon;
@@ -8,6 +16,7 @@ use crate::files::vehicle_look::VehicleLook;
 use crate::files::world_look::WorldLook;
 use crate::physics::Physics;
 use crate::scene::{Origin, OriginMoved};
+use crate::world::without_depth_bias;
 
 const WHEELS: usize = 4;
 /// Quads shared by the four wheels: some hundreds of metres of marks.
@@ -16,12 +25,37 @@ const CAPACITY: usize = 6000;
 const SPACING: f32 = 0.15;
 /// Weakest slide that leaves a mark.
 const FAINTEST: f64 = 0.05;
+/// How far behind everything else but the sea the marks are put in the order of drawing, in metres:
+/// further than the drawing origin, by which they are sorted, ever is.
+const SORT_BEHIND: f32 = -2.0e4;
+
+type MarkMaterial = ExtendedMaterial<StandardMaterial, OnTheGround>;
+
+/// Has the marks drawn before the smoke above them. Blended things are drawn farthest first, judged
+/// by one point of each, and for the marks that point is not where they are. As for the sea, the
+/// `depth_bias` that puts them first is kept out of the depth test, or the ground would hide them.
+#[derive(Asset, AsBindGroup, Reflect, Debug, Clone, Default)]
+struct OnTheGround {}
+
+impl MaterialExtension for OnTheGround {
+    fn specialize(
+        _pipeline: &MaterialExtensionPipeline,
+        descriptor: &mut RenderPipelineDescriptor,
+        _layout: &MeshVertexBufferLayoutRef,
+        _key: MaterialExtensionKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        without_depth_bias(descriptor);
+        Ok(())
+    }
+}
 
 pub struct SkidPlugin;
 
 impl Plugin for SkidPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, build).add_systems(Update, lay);
+        app.add_plugins(MaterialPlugin::<MarkMaterial>::default())
+            .add_systems(Startup, build)
+            .add_systems(Update, lay);
     }
 }
 
@@ -34,18 +68,23 @@ struct Skids {
 fn build(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut materials: ResMut<Assets<MarkMaterial>>,
 ) {
     let ribbon = Ribbon::new(WHEELS, CAPACITY);
     let mesh = meshes.add(ribbon.mesh());
     commands.spawn((
         Mesh3d(mesh.clone()),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            base_color: Color::WHITE,
-            unlit: true,
-            alpha_mode: AlphaMode::Blend,
-            cull_mode: None,
-            ..default()
+        MeshMaterial3d(materials.add(MarkMaterial {
+            // Lit like the ground, so that it is not the brighter of the two at night.
+            base: StandardMaterial {
+                perceptual_roughness: 1.0,
+                reflectance: 0.1,
+                alpha_mode: AlphaMode::Blend,
+                cull_mode: None,
+                depth_bias: SORT_BEHIND,
+                ..default()
+            },
+            extension: OnTheGround {},
         })),
         // The strips move away from where the mesh was first measured.
         NoFrustumCulling,

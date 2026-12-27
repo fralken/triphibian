@@ -15,7 +15,7 @@ use triphibian_sim::{DVec3, GRAVITY, HullShape, Splash, VehicleState};
 use super::particles::packed;
 use crate::physics::{self, Physics};
 use crate::scene::{Origin, OriginMoved};
-use crate::world::sky::{TimeOfDay, sky_colours};
+use crate::world::sky::{TimeOfDay, daylight};
 
 /// Emitters, and so the places drops can start from in one frame.
 const EMITTERS: usize = 8;
@@ -302,12 +302,8 @@ fn steer(
     due.sort_by(|a, b| b.0.total_cmp(&a.0));
 
     // Drops are not lit: at night they are as dim as the sky.
-    let shade = {
-        let light = |hour| sky_colours(hour).0.luminance();
-        (light(hour.0) / light(12.0)).clamp(0.04, 1.0)
-    };
-    let white = LinearRgba::new(0.85 * shade, 0.88 * shade, 0.92 * shade, 1.0);
-    let [red, green, blue, _] = Color::from(white).to_srgba().to_u8_array();
+    let shade = daylight(hour.0);
+    let colour = packed(Color::linear_rgb(0.85, 0.88, 0.92), shade);
 
     for (mut emitter, mut transform, mut properties) in &mut emitters {
         emitter.count = 0;
@@ -337,7 +333,7 @@ fn steer(
         );
         properties.set("floor", (splash.point.y as f32).into());
         properties.set("drift", velocity.as_vec3().into());
-        properties.set("colour", packed(red, green, blue).into());
+        properties.set("colour", colour.into());
         emitter.count = now as u32;
     }
     *shifting = shifted;

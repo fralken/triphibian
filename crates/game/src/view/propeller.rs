@@ -6,6 +6,7 @@ use bevy::prelude::*;
 use triphibian_sim::VehicleConfig;
 
 use crate::physics::Physics;
+use crate::world::sky::{TimeOfDay, daylight};
 
 /// Revolutions per second above which the blades of an aircraft blur into a disc.
 const BLUR: f32 = 15.0;
@@ -64,7 +65,7 @@ pub(super) fn spawn_disc(
 
 pub(super) fn blur_propeller(
     physics: Res<Physics>,
-    time: Res<Time>,
+    (time, hour): (Res<Time>, Res<TimeOfDay>),
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut blades: Query<(&mut Transform, &mut Visibility), With<Blades>>,
     mut disc: Query<(&Disc, &mut Visibility), Without<Blades>>,
@@ -97,10 +98,12 @@ pub(super) fn blur_propeller(
             Visibility::Hidden
         };
         // Writing to a material uploads it again, so only when it changes.
-        if alpha != *shown {
+        if alpha != *shown || hour.is_changed() {
             *shown = alpha;
             if let Some(mut material) = materials.get_mut(&disc.0) {
-                material.base_color = Color::srgba(0.8, 0.8, 0.85, alpha as f32 / 100.0);
+                // Not lit: it stands on edge to the sun, which would leave it dark by day.
+                let colour = Color::srgb(0.8, 0.8, 0.85).to_linear() * daylight(hour.0);
+                material.base_color = colour.with_alpha(alpha as f32 / 100.0).into();
             }
         }
     }

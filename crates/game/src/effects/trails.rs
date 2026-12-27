@@ -79,7 +79,9 @@ fn build(
         Mesh3d(mesh.clone()),
         MeshMaterial3d(materials.add(StandardMaterial {
             base_color: Color::WHITE,
-            unlit: true,
+            // Lit, so that it is dark at night.
+            perceptual_roughness: 1.0,
+            reflectance: 0.1,
             alpha_mode: AlphaMode::Blend,
             cull_mode: None,
             ..default()

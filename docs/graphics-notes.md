@@ -115,6 +115,19 @@ are better, but by day and at night there is little to see for what it asks:
 
 It has no clouds: the sheet above would stay in any case.
 
+## Smoke, dust and mist
+
+- **Particles are not lit.** `bevy_hanabi` draws the colour it is given, so smoke with the colour of the day glowed at
+  night. Every effect multiplies its colour by `daylight(hour)` (`world/sky.rs`), the light of the hour as a share of
+  that at noon. Whatever new is drawn without light must do the same, or be a lit material, as are skid marks and
+  wing-tip trails.
+- **Headlights do not light smoke.** In front of a beam it is a dark patch. The share is kept from going below 0.08, so
+  that it does not look like soot.
+- **A puff is a flat patch that faces the camera.** Where it goes into the ground it is cut along a hard line, which
+  jumps from frame to frame and looks like two surfaces fighting for the same depth. Puffs born on the ground rise
+  while they swell (`Look::rise` in `effects/particles.rs`), so that what is cut is only their faded edge. Fading them
+  by the depth behind would be exact, but needs that depth drawn first, in a pass of its own.
+
 ## Order of blended surfaces
 
 Bevy draws blended surfaces farthest first, by the distance of the *middle* of each. The sea and the
@@ -130,6 +143,9 @@ keeps the number for the sorting.
   pipeline, and check a change to depth or order for what it hides, not only for what it fixes.
 - **After an upgrade of Bevy,** look at a coast from the air. The fix depends on how Bevy packs the bias
   into the key of the material, and the test in `world/water.rs` cannot see that change.
+- **Skid marks** are ordered by the origin of the drawing, not by where they are, and were drawn over the smoke above
+  them. They have the same bias, taken out of the pipeline in the same way (`OnTheGround` in `effects/skid.rs`), and
+  come right after the sea.
 - **The sea writes no depth.** Anything blended that lies below it is drawn over it, untinted.
 
 **Dropped.** An opaque sea needs none of this but does not look like water. Bevy's transmissive

@@ -136,7 +136,7 @@ impl MaterialExtension for SeaSurface {
 }
 
 /// Takes the hardware's bias off the depth of what the pipeline draws.
-fn without_depth_bias(descriptor: &mut RenderPipelineDescriptor) {
+pub(crate) fn without_depth_bias(descriptor: &mut RenderPipelineDescriptor) {
     if let Some(depth_stencil) = descriptor.depth_stencil.as_mut() {
         depth_stencil.bias.constant = 0;
     }
