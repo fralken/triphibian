@@ -9,12 +9,12 @@ An aircraft is a hull plus a handful of force models, all described by a `PlaneC
 [`assets/vehicles/plane.toml`](../assets/vehicles/plane.toml). In each step of 1/240 s:
 
 1. every **strip** of wing, tailplane and fin finds the air it meets and pushes the hull;
-2. the **propeller** pushes along the nose;
+2. the **propeller**, or a [jet](#a-jet), pushes along the nose;
 3. the **gear**, three wheels on struts, is the car's wheel model on its own legs (a [seaplane](#on-floats) has
    floats instead);
 4. **drag** of the fuselage, which the strips do not account for, pushes against the motion.
 
-Nothing flies the aircraft or keeps it level. It moves because of these forces and gravity, and the
+Nothing flies the aircraft or keeps it level, unless its file has a [stabiliser](#the-stabiliser). It moves because of these forces and gravity, and the
 pilot changes them through the controls.
 
 ## Lifting strips
@@ -100,6 +100,7 @@ The same `Wheel` as the car's, on three legs: its suspension, tyre and brakes wo
   (half at 14 m/s), so that a fast run is not twitchy. In the air the rudder alone turns the
   aircraft.
 - A wheel in the air is slowed a little by its bearings, so that it stops spinning after take-off.
+- A leg may [fold away](#wheels-that-fold), as those of the jet do.
 
 ## On floats
 
@@ -132,6 +133,93 @@ floats dig in: it turned over in 36 trials of 36, and in none of the 36 with the
 **Limits.** In waves of 0.6 m and more, some of the versions tried turned over with the stick held still, or when landed without a
 flare. It also takes off in waves of 1 m, flown by hand in the game; no test covers that.
 
+## A jet
+
+[`jet.toml`](../assets/vehicles/jet.toml) is a light trainer for two, of 3.5 t. It is a plane with another engine and three things
+that the others do without. Each is a table of the file that any plane may have.
+
+### Thrust
+
+```text
+thrust = T₀ · power · (1 − v / v_exhaust) · ρ/ρ₀
+```
+
+A jet takes air in at the speed of the aircraft `v` and throws it out at `v_exhaust`, 600 m/s here. It pushes by the
+difference. The propeller above gives a **power**, so its thrust falls as `1/v`; this gives nearly a **force**:
+
+| Share of the thrust at rest | 50 m/s | 100 m/s | 200 m/s |
+|---|---|---|---|
+| jet | 92 % | 83 % | 67 % |
+| propeller of the standard aircraft | 44 % | 29 % | 17 % |
+
+`power` follows the throttle slowly, as a heavy turbine has to speed up: some 3 s from idle to full, most of them near
+idle. So on landing, open the throttle before you need it.
+
+### The stabiliser
+
+The force on a surface grows with the square of the speed. With the stick on the surfaces, as in the plane, this aircraft
+would pull 16 g at 200 m/s, and climb into a loop with the stick let go. With `[stabiliser]` **the stick asks for a rate of
+turning**, and the elevator is moved to get it. With `q` the rate at which the nose goes up and `α` the angle of attack of the hull:
+
+```text
+most  = min(pitch_rate, (load_max − 1) · g / v)     pulling; pushing, (1 − load_min)
+ask   = min(stick · most, 6 · (stall − 2° − α))
+e     = ask − q
+k     = strength · min((100 / v)², 4)
+pitch = k · (1.5 · e + I)                           I grows by 3 · e every second
+roll  = stick · min(1, roll_full_to / v)
+```
+
+- **The rate** asked for is limited so that turning at it takes no more than the load of the file: that is what bends the
+  path at a speed `v`.
+- **The angle** has a limit too, 2° under the stall. Without it the aid kept the nose up through a stall, and
+  the aircraft in it.
+- **`I`** builds up until the rate is the one asked for. It is the trim: with the stick let go, the aircraft holds its path. It stops
+  growing while the elevator is at its end, or it would have to be undone later.
+- **`k`** makes the travel smaller when fast, as the same travel then does more.
+
+Below 30 m/s the stick moves the surfaces directly. The aid pushes nothing: it comes before the other models
+and changes the controls they see ([decision 0018](decisions/0018-a-jet-is-a-plane-with-an-aid.md)). The surfaces are drawn where
+it put them, so they can be seen working while the stick is still.
+
+### Air brake
+
+Without one it glides 14.6 m for each metre it sinks, and would hardly come down. **Space** opens two plates beside the tail, and the
+wheel brakes with them: `drag = ½ ρ v² · 1.2 · area · sin²(angle)` for each. In level flight with the engine idling it slows from 360 to
+250 km/h in 15 s, and without the brake in more than 40.
+
+### Wheels that fold
+
+A leg with a `folded` place in its `[[gear]]` table folds by itself, with no key. It goes by the speed at which the wing can just carry
+the weight, 50 m/s here:
+
+| | |
+|---|---|
+| fold | above 1.6 times that speed (289 km/h), after 1 s with no ground under the legs, so that a bounce does not take them away |
+| come out | below 1.4 times (253 km/h); a landing is at some 200 to 225 |
+| on the way | 3 s, during which the wheels feel no ground |
+
+Faster than that it lands on its belly. With ground under the legs the wheels stay as they are, or they would
+throw it up; `T` puts it back on them. The wheels make no difference to the drag.
+
+### Measured
+
+`cargo test --release -p triphibian-sim --test jet -- --nocapture --test-threads=1`
+
+| Check | Result |
+|---|---|
+| take-off, full throttle | off after 15 s and 404 m, at 57 m/s |
+| top speed at 500 m | 210 m/s (755 km/h) |
+| stick let go for 40 s, from 70 to 200 m/s | 2.8 g at most, wings level, no stall |
+| stick right back, 60 to 250 m/s | 6.0 g at most, and never past the stall |
+| full roll | 65°/s at 60 m/s, 134 to 136 from 110 m/s up |
+| glide | 1 in 14.6; with the air brake 1 in 5.8 |
+| landing at 62 m/s, sinking 1 to 4 m/s | stops in 329 to 364 m |
+| flown into flat ground at 100 to 250 m/s | never goes through it |
+
+**Near the speed of sound** every strip gets more drag, `20 · (M − 0.75)⁴` above Mach 0.75, which only a dive reaches. That is all there is of it:
+the lift does not change, and nothing happens at Mach 1.
+
 ## The hull
 
 An aircraft is not a box, so two things are given in the vehicle file instead of worked out:
@@ -154,7 +242,7 @@ generated world ([world.md](world.md)) it is a steady breeze with gusts, off by 
 
 ## No driver aids
 
-The car gets help (steering limited at speed, traction control). The aircraft gets none: no
+The car gets help (steering limited at speed, traction control). The aircraft gets none, but for the [jet](#the-stabiliser): no
 auto-levelling, no stall limiter. Pitch, roll and yaw are the surfaces' own, so a stall is a stall,
 and an aircraft left alone in a turn goes on turning. What makes it flyable with keys is gentler:
 a key moves the stick gradually (as steering keys do, over `--steer-time`), and the throttle is a
@@ -201,6 +289,7 @@ cargo run --release -p triphibian-game -- --vehicle plane --altitude 300     # a
 cargo run --release -p triphibian-game -- --vehicle plane --wind 8           # with a breeze
 cargo run --release -p triphibian-game -- --vehicle biplane                  # another plane, made of files alone
 cargo run --release -p triphibian-game -- --vehicle seaplane                 # from the open sea
+cargo run --release -p triphibian-game -- --vehicle jet                      # the fast one
 cargo run --release -p triphibian-game -- --vehicle plane --demo --altitude 400   # a hard turn and a stall
 ```
 
@@ -219,8 +308,8 @@ the bottom right corner, on the line of the instruments but at the other end and
 the angle of attack of the wing, smoothed over 0.3 s, is within 3° of its stall angle. In level flight that is about 7 % above the stall speed (26.5 against 24.8 m/s in the test).
 The smoothing is there because a key pulls the stick right back in half a second: the angle swings
 to the stall angle and back at every take-off, and the aircraft flies on. The warning ignores a
-swing like that and sounds when the wing is held at the edge. Starting in the air gives 45 m/s and
-part throttle. An aircraft that flies into the sea stays there, afloat on its fuselage ([water.md](water.md)); `T`
+swing like that and sounds when the wing is held at the edge. Starting in the air gives 45 m/s, or
+1.4 times the stall speed if that is more (70 m/s for the jet), and part throttle. An aircraft that flies into the sea stays there, afloat on its fuselage ([water.md](water.md)); `T`
 takes it to the nearest dry land, with the throttle at idle. `F` shows the forces,
 with a legend: besides the wheels' arrows, **cyan** for the air on each strip, **magenta** for a
 strip that has stalled, **white** for thrust.
@@ -233,7 +322,8 @@ are in [`plane.look.toml`](../assets/vehicles/plane.look.toml). Each strip has a
 classic four digit family: the wing 12 % thick with the camber that gives its angle of zero lift
 (-2 degrees, about 2 %), tail and fin 9 % thick and symmetric, as their angle of zero lift is 0. A
 control surface is the back 30 % of the same profile and turns about the hinge on its mean line.
-Strips of one wing that meet have no face between them, and the wing and the tailplane go on
+Strips of one wing that meet have no face between them, and where their chords differ, as on the jet, the wing
+is drawn tapering through them, with the same area within 1 %. The wing and the tailplane go on
 across the fuselage with a piece of the same profile, which is drawn only. The two propeller blades are narrow
 wings at 20 degrees to the disc; above 15 revolutions a second they blur into a disc.
 
@@ -290,7 +380,8 @@ same module as skid marks, with fading added. The mist is made of camera-facing 
 over each strip of the wing: a flat sheet over the wing was tried first and could not be seen
 edge-on in a steep turn.
 
-The engine sound is the car's, with its firing rate raised so that small loudspeakers can play it.
+The engine sound is the car's, with its firing rate raised so that small loudspeakers can play it. A jet has a whine that
+follows its revolutions and a roar that grows with the thrust instead.
 The wind is a rush of noise growing with the square of the airspeed; the warning is a beep at
 780 Hz five times a second.
 
@@ -301,8 +392,8 @@ The wind is a rush of noise growing with the square of the airspeed; the warning
 - No propeller torque or gyroscopic effect: the engine does not twist the aircraft. The drag of
   the propeller at idle is a single number: it does not depend on the engine speed or on a stopped
   or feathered propeller.
-- No Reynolds or Mach effects; the lift curve is the same at every speed.
-- Flaps and retractable gear are not modelled.
+- No Reynolds effects, and of the speed of sound only some [drag](#measured); the lift curve is the same at every speed.
+- Flaps are not modelled, and wheels that are out add no drag.
 - No fuel or engine failure, and dents do not change the flying.
 - One standard aircraft. Its shape is drawn from the same strips, so another file gives another
   aircraft, although the fuselage drawn is scaled from the hull's box.

@@ -17,7 +17,7 @@ They are in [`assets/vehicles`](../assets/vehicles) and [`assets/worlds`](../ass
 
 | Vehicles | Worlds |
 |---|---|
-| `car`, `van`, `offroader`, `amphibian`; `plane`, `biplane`, `seaplane`; `boat`, `trawler` | generated: `endless`, `archipelago`, `desert`, `alps`; flat: `proving`, `slalom` |
+| `car`, `van`, `offroader`, `amphibian`; `plane`, `biplane`, `seaplane`, `jet`; `boat`, `trawler` | generated: `endless`, `archipelago`, `desert`, `alps`; flat: `proving`, `slalom` |
 
 `--vehicle` and `--world` take a **name** or a **path**:
 
@@ -26,7 +26,7 @@ They are in [`assets/vehicles`](../assets/vehicles) and [`assets/worlds`](../ass
   `proving` are also part of the program, which therefore runs by itself too.
 - Anything with a folder or `.toml` in it is the path of a file.
 
-Without an `X.look.toml` the game uses the shipped look: that of the car, plane, seaplane or boat for a vehicle,
+Without an `X.look.toml` the game uses the shipped look: that of the car, plane, seaplane, jet or boat for a vehicle,
 that of `endless` for a world.
 
 **Mistakes are refused**, with the file, the place and the key: a key that does not exist, a paint that is not
@@ -69,6 +69,18 @@ The keys of `[floats]`, all needed, in metres and degrees; the shape is explaine
 | `front_angle`, `back_angle` | how much it rises forwards and backwards from the step, 0 to 15 |
 | `share`, `damping`, `deadrise`, `skin`, `bow` | as in `[buoyancy]` |
 | `cells` | as in `[buoyancy]`, for each half of a float |
+
+**A jet.** Three tables, for planes only, and one more key. What they do is in [airplane.md](airplane.md#a-jet), and
+[jet.toml](../assets/vehicles/jet.toml) has them all:
+
+| Table | Keys, all needed |
+|---|---|
+| `[jet]`, in place of `[engine]`: a plane has exactly one of the two | `static_thrust` (N, at rest), `exhaust_speed` (m/s: no thrust is left at this speed), `idle_thrust` (share left with the throttle closed), `spool` (about the seconds from idle to full), `idle_rpm`, `max_rpm`, `position` |
+| `[stabiliser]`, optional | `load` (least and most the stick asks for, in g: under 1 and over 1), `pitch_rate` (degrees per second at most), `roll_full_to` (m/s: faster, the ailerons move less), `strength` (1 is usual) |
+| `[air_brake]`, optional | `position` (middle of the front edge of the plate on the right), `size` (height, length), `angle` (how far it opens, up to 90) |
+
+In a `[[gear]]` table the optional `folded = [x, y, z]` is where the middle of the wheel goes in fast flight. Choose a place where the whole wheel
+is inside the fuselage. Without it the leg stays out.
 
 An upright rudder cannot be `mirrored`, as its mirror image would steer the other way: write it twice, as
 `seaplane.toml` does with those in the water.
@@ -121,6 +133,7 @@ Beside the first vehicle of each kind there are others that are nothing but file
 | [trawler](../assets/vehicles/trawler.toml), [look](../assets/vehicles/trawler.look.toml) | `boat` | more than five times as heavy, with a hull box up to the roof of the wheelhouse; it pushes through the water at 17 km/h where the motorboat planes at 60 |
 | [amphibian](../assets/vehicles/amphibian.toml), [look](../assets/vehicles/amphibian.look.toml) | `car` | floats higher, with a V bottom and a bow, and has an `[outboard]`: [a car that swims](car.md#a-car-that-swims) |
 | [seaplane](../assets/vehicles/seaplane.toml), [look](../assets/vehicles/seaplane.look.toml) | `plane` | `[floats]` instead of wheels, a stronger engine, two rudders in the water: [on floats](airplane.md#on-floats) |
+| [jet](../assets/vehicles/jet.toml), [look](../assets/vehicles/jet.look.toml) | `plane` | `[jet]` instead of the propeller, `[stabiliser]`, `[air_brake]` and wheels that fold; nearly four times as heavy and as fast: [a jet](airplane.md#a-jet) |
 
 They are good files to start from. In a biplane each wing works in air that the other has already turned. The
 simulation does not work that out, so the file says it, with a lower `aspect` for both.
@@ -136,6 +149,7 @@ simulation does not work that out, so the file says it, with a lower `aspect` fo
 | `[floats]` | `paint`; needed with floats |
 | `[struts]` | legs of a landing gear and of floats: `paint`, `size` (width and depth), `inset`, `rise`; planes only |
 | `[surfaces]` | wings and tail: `paint`, `moving`, `hinged`, `wing_thickness`, `tail_thickness`, optional `tip_lights` (left, right); not for cars |
+| `[air_brake]` | `paint`; needed with an air brake |
 | `[camera]` | `behind` (7.5), `above` (2.8), `follow_slope` (true) |
 | `[sound]` | `pitch` of the engine (1, that of the car) |
 | `[wake]` | `width` as a share of the hull (0.7) |
@@ -154,7 +168,7 @@ Every part has a `shape`, a `paint` and, if needed:
 |---|---|
 | `at` | where its middle is; for a frustum also the middle of its height. `[0, 0, 0]` if left out |
 | `mirrored` | `true` draws it again on the other side |
-| `mount` | what it moves with: `"hull"`; `"engine"`, whose place is the origin of the part and which turns with the helm if it is an outboard; `"propeller"`, which spins. A car has the last two only with an `[outboard]` |
+| `mount` | what it moves with: `"hull"`; `"engine"`, whose place is the origin of the part and which turns with the helm if it is an outboard; `"propeller"`, which spins. A car has the last two only with an `[outboard]`, and a jet has no `"propeller"` |
 
 | `shape` | Keys | What it is |
 |---|---|---|
@@ -162,7 +176,7 @@ Every part has a `shape`, a `paint` and, if needed:
 | `frustum` | `bottom`, `top` (width, length), `height`, optional `shift` of the top backwards | a block with leaning sides: a cabin, a roof |
 | `loft` | `sections` (each `[z, half width, half height, y]`, front to back), `roundness` (1 is an ellipse, less has corners), `sides` | a body through cross sections: a fuselage |
 | `cone` | `radius`, `length` | points forwards: a spinner |
-| `blades` | `count`, `radius`, `hub`, `chord`, `pitch`, `thickness`, `camber` | a propeller |
+| `blades` | `count`, `radius`, `hub`, `chord`, `pitch`, `thickness`, `camber` | a propeller; not for a jet |
 | `slab` | `from`, `to` (along z), `low`, `high`, `across`: `"whole"`, `"sides"` or `"inside"`, and the thickness of the `wall` | a piece as wide as the hull is there: sides, deck, floor. For boats, and cars with an `[outboard]` |
 | `keel` | `floor`, `rise` | the V bottom, for the same |
 

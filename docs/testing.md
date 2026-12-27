@@ -9,7 +9,7 @@ the physics changes on purpose.
 | Kind | Where | What it protects |
 |---|---|---|
 | Unit tests | next to the code, in `mod tests` | one function or model at a time |
-| Scenario tests | `crates/sim/tests/` | a vehicle on a world: a car climbs a ramp, a plane stalls near the speed the formula gives, a boat does not capsize at full helm in waves, a seaplane takes off and lands among them, an amphibious car goes into the sea and comes back up the beach, a harder crash leaves a deeper dent; a vehicle file with a wrong value is refused, in the same words for every kind |
+| Scenario tests | `crates/sim/tests/` | a vehicle on a world: a car climbs a ramp, a plane stalls near the speed the formula gives, a boat does not capsize at full helm in waves, a seaplane takes off and lands among them, a jet stays within its loads at every speed and folds its wheels, an amphibious car goes into the sea and comes back up the beach, a harder crash leaves a deeper dent; a vehicle file with a wrong value is refused, in the same words for every kind |
 | Comparison with Rapier | `crates/miniphysics/tests/` | our small core against Rapier, on boxes |
 | Property tests | `crates/sim/src/forces/tyre.rs`, `crates/sim/tests/properties.rs`, `crates/environment/tests/properties.rs` | laws that hold for any input, tried on random ones |
 | Reference results | `crates/lab/tests/reference.rs` | the whole behaviour of every `lab` scenario, so that nothing moves by accident |
@@ -23,11 +23,12 @@ the waves, in `f32`, agrees with `water_level` within 1 cm at the start and 1000
 do not jump when the drawing origin moves; the floor only gets darker with depth. Wake, spray and
 sound are tested as functions of the state (ages and limits, how many drops or sparks, how loud), not as
 pictures. Dents are tested on the corners: nothing moves without a dent, a corner on a node moves as the node, and
-parts that touch still do. How they look and sound is judged by hand. Two ignored tests write the sounds of the boat
-and of a few crashes to a file to listen to:
+parts that touch still do. How they look and sound is judged by hand. Three ignored tests write the sounds of the boat,
+of the jet and of a few crashes to a file to listen to:
 
 ```sh
 SAMPLE=/tmp/boat.wav cargo test --release -p triphibian-game -- sample_of_a_boat --ignored
+SAMPLE=/tmp/jet.wav cargo test --release -p triphibian-game -- sample_of_a_jet --ignored
 SAMPLE=/tmp/crash.wav cargo test --release -p triphibian-game -- sample_of_accidents --ignored
 ```
 
@@ -37,7 +38,7 @@ The shipped files are data, but they are tested like code: all of them must be r
 complaint, the file of the usual world must list every key with its default, and random worlds
 within the limits must have no walls and a dry, level start. For each kind of file a list of mistakes is
 tried, and the message must name the key. Tests also drive the van and the off-roader, fly the biplane and
-take the trawler out in big waves, fly the seaplane and swim with the amphibious car, and drive the slalom both weaving and straight on.
+take the trawler out in big waves, fly the seaplane and the jet, swim with the amphibious car, and drive the slalom both weaving and straight on.
 How a new vehicle or world looks and drives is judged by hand.
 
 ## Reference results

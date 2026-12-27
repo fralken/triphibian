@@ -41,6 +41,8 @@ must be buried below the ground (use `Obstacle::ramp`).
 - Pitch is positive nose up, roll positive right wing down, yaw positive nose right. A foil's
   `normal` points towards positive lift, and a positive flap angle lowers the trailing edge.
 - Mass, centre of mass and inertia of an aircraft come from the file, not from its collision boxes.
+- A driver aid is a force model that comes first and changes `step.controls`; control surfaces are drawn from
+  `Simulation::moved`, not from `controls` (`docs/decisions/0018-a-jet-is-a-plane-with-an-aid.md`).
 - Anything drawn in the air that stays in place (trails, mist) must handle `OriginMoved`.
 
 ## Bodywork

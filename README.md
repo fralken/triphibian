@@ -6,7 +6,7 @@ documented and tested.
 
 ## Status
 
-A car can be driven, and a light aeroplane flown, across a world without edges, made from a seed:
+A car can be driven, and a light aeroplane or a jet flown, across a world without edges, made from a seed:
 coasts, hills, mountains and airstrips, under a sky with a time of day, and with a wind if asked.
 Vehicles and worlds are text files: [make your own](docs/assets.md) without building anything.
 A motorboat can be taken out on a sea with waves, a seaplane takes off from it and an amphibious car drives into it
@@ -203,6 +203,10 @@ nose down gets the flow back.
 **until it flies**, after some 20 seconds: let go between one wave and the next, and it turns over. To land, come down slowly
 with the nose a little up. On the water A and D steer it, and `T` puts it upright, or back on the
 water if it is aground. [More](docs/airplane.md#on-floats).
+
+`--vehicle jet` is nearly four times as fast. Hold W, and pull the stick back at about 180 km/h. The stick asks for a rate of turning, so it answers
+alike at every speed. The wheels fold and come out by themselves. To land, close the throttle and hold Space: without the
+air brake it hardly slows down. Below 250 km/h the wheels are on their way out; touch down at some 210. [More](docs/airplane.md#a-jet).
 
 ## Boating
 

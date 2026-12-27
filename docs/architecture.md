@@ -46,7 +46,8 @@ sim/src/
   simulation, body, ground, terrain    the loop, and what force models see of the world
   shell, impact, telemetry             bodywork, and what a step reports
   controls, error
-  forces/      tyre, wheel, drivetrain, running_gear, gear, foil, propeller, outboard, floating, drag
+  forces/      tyre, wheel, drivetrain, running_gear, gear, foil, propeller, jet, outboard, floating, drag, air_brake,
+               stabiliser
   vehicles/    car, plane, boat        what the file of each says, and which forces it is made of
                hull, floats, vehicle   the hull, a pair of floats, the choice between the three
 ```
@@ -92,6 +93,10 @@ sequenceDiagram
 ```
 
 A force model never calls another one. What they do to each other goes through the motion of the hull, one step later.
+
+There is one exception, for driver aids: the `controls` in `Step` are handed on from each model to the next, so one that comes first can change
+what the others see. The stabiliser of the jet does ([decision 0018](decisions/0018-a-jet-is-a-plane-with-an-aid.md)). `Simulation::controls` stays what
+was asked for, and `Simulation::moved` is what came out, by which control surfaces are drawn.
 
 ### Inside the game
 
@@ -266,7 +271,7 @@ where there is none; there is water exactly where the ground is below that surfa
 water if it is below the level over such a place. `fluid` returns water (`Medium::Water`, the
 density of sea water, the motion of the waves) for a point in water and air, with the wind, for any
 other. `highest_water` is the height no surface passes: anything above it asks nothing more, so a
-vehicle in the air pays nothing for the sea. Models made for air (`Drag`, the air `Propeller`) do nothing in water; the drag of a hull in water is that of its faces (`Floating`), and a
+vehicle in the air pays nothing for the sea. Models made for air (`Drag`, `AirBrake`, the air `Propeller`, `Jet`) do nothing in water; the drag of a hull in water is that of its faces (`Floating`), and a
 propeller under water is the `Outboard`. A `Foil` works in either:
 over the surface it takes the density of air and under it that of water, and where the surface cuts
 the strip, the mean of the two weighted by the share of the span that is wet, so the force does not

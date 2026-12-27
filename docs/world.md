@@ -100,7 +100,8 @@ on what is seen.
 ### Colliders
 
 Chunks within 24 m of a vehicle are loaded and dropped beyond 40 m. They never depend on the
-camera or on how the ground is drawn.
+camera or on how the ground is drawn. A chunk that lies more than 50 m below every vehicle is not built until one
+comes down: its height is taken at nine points, and the 50 m leave time to build it under a dive at 250 m/s.
 
 Building a chunk takes some milliseconds: sampling the heights, then preparing Rapier's triangle
 mesh. Those within 12 m of a vehicle are built at once; of the others one per step, so that the cost
