@@ -61,6 +61,14 @@ pub(super) fn effect(look: &Look) -> EffectAsset {
     // Non-zero only in the frame the drawing origin moves: particles in the air move with it.
     let shift = writer.add_property("shift", Vec3::ZERO.into());
 
+    // How far the emitter came since the last frame: particles are born all along that way, or a
+    // fast one would leave them in clumps.
+    let way = writer.add_property("way", Vec3::ZERO.into());
+    // The length on which particles are born, centred on the emitter.
+    let wide = writer.add_property("wide", Vec3::ZERO.into());
+    // Share of the usual life.
+    let share = writer.add_property("share", 1.0.into());
+
     let place = SetPositionSphereModifier {
         center: writer.lit(Vec3::ZERO).expr(),
         radius: writer.lit(0.15).expr(),
@@ -70,9 +78,13 @@ pub(super) fn effect(look: &Look) -> EffectAsset {
         * writer.lit(Vec3::new(1.6, 0.8, 1.6));
     let velocity = writer.prop(drift) + scatter + writer.lit(Vec3::Y * 0.5);
     let velocity = SetAttributeModifier::new(Attribute::VELOCITY, velocity.expr());
+    let along = writer.attr(Attribute::POSITION)
+        - writer.prop(way) * writer.rand(ScalarType::Float)
+        + writer.prop(wide) * (writer.rand(ScalarType::Float) - writer.lit(0.5));
+    let along = SetAttributeModifier::new(Attribute::POSITION, along.expr());
     let age = SetAttributeModifier::new(Attribute::AGE, writer.lit(0.0).expr());
     let life = writer.lit(look.life[0]).uniform(writer.lit(look.life[1]));
-    let life = SetAttributeModifier::new(Attribute::LIFETIME, life.expr());
+    let life = SetAttributeModifier::new(Attribute::LIFETIME, (life * writer.prop(share)).expr());
     let tint = SetAttributeModifier::new(Attribute::COLOR, writer.prop(colour).expr());
     let drag = LinearDragModifier::new(writer.lit(1.5).expr());
     let lift = AccelModifier::new(writer.lit(Vec3::Y * look.lift).expr());
@@ -92,6 +104,7 @@ pub(super) fn effect(look: &Look) -> EffectAsset {
         .with_name(look.name)
         .with_simulation_condition(SimulationCondition::Always)
         .init(place)
+        .init(along)
         .init(velocity)
         .init(age)
         .init(life)

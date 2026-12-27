@@ -30,6 +30,9 @@ struct Sky {
 const THICKEST: f32 = 0.84;
 // How far towards the sun the pattern is looked at, in repeats of it (4 km): 100 m.
 const REACH: f32 = 0.025;
+// The distances from the camera, in metres along the sheet, between which it thins out to nothing:
+// its edge is 10 km away, and would show from above.
+const FADE: vec2<f32> = vec2<f32>(6000.0, 9800.0);
 // The level of the mipmap the colour is read from: a texel of 60 m.
 const BLUR: f32 = 3.0;
 
@@ -62,6 +65,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     colour += sky.lit.rgb * (1.2 * pow(near, 32.0) + 0.3 * pow(near, 4.0)) * thin * sky.sun.w;
 
     var out: FragmentOutput;
-    out.color = main_pass_post_lighting_processing(pbr, vec4<f32>(colour, here));
+    let away = distance(in.world_position.xz, view.world_position.xz);
+    let kept = 1.0 - smoothstep(FADE.x, FADE.y, away);
+    out.color = main_pass_post_lighting_processing(pbr, vec4<f32>(colour, here * kept));
     return out;
 }

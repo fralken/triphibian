@@ -29,6 +29,11 @@ use crate::scene::{Origin, OriginMoved, Scene};
 
 /// Ground is drawn at least this far from the camera, in metres.
 pub const REACH: f64 = 3500.0;
+/// Height above the sea, in metres, from which ground is drawn further away, how much further for
+/// each metre, and the most.
+const CLEAR_FROM: f64 = 700.0;
+const CLEARER: f64 = 1.5;
+const FARTHEST: f64 = 8000.0;
 /// Tiles built at the same time.
 const BUILDING: usize = 8;
 /// Finished meshes handed to the renderer in one frame: many at once would make it stumble.
@@ -45,6 +50,12 @@ const SUNK: f32 = 3.0;
 const HEIGHT_STEP: f64 = 1.0;
 /// The detail texture covers this many metres, then repeats. It divides the side of every tile.
 const GRAIN: f64 = 8.0;
+
+/// How far away ground is drawn for an eye at a height above the sea. The higher it is, the more of
+/// the ground is below it instead of behind the haze of the horizon.
+pub fn reach(height: f64) -> f64 {
+    (REACH + CLEARER * (height - CLEAR_FROM).max(0.0)).min(FARTHEST)
+}
 
 pub struct TerrainPlugin;
 
@@ -166,7 +177,7 @@ fn stream(
             }
         }
     }
-    let wanted = select_tiles(eye.x, eye.z, ground.above, REACH);
+    let wanted = select_tiles(eye.x, eye.z, ground.above, reach(eye.y));
 
     // More may be ready than a frame takes: without an order a near one could be passed over again
     // and again by others further off.

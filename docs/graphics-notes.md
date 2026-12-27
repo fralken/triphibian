@@ -68,7 +68,7 @@ close to with triangles much larger than what is seen.**
 
 One flat sheet, 20 km wide, 700 m above the sea, that follows the camera while its pattern stays over
 the ground and drifts at 6 m/s (`world/clouds.rs`, `world/clouds.wesl`). The pattern repeats every 4 km. The haze
-does not touch it.
+does not touch it. It thins out between 6 and 9.8 km from the camera, or its edge would show from above.
 
 **Shadows on the ground** come from the light of the sun, which is given the pattern as a texture
 (`DirectionalLightTexture`, cargo feature `pbr_light_textures`; the light needs `Visibility::Visible`).
@@ -100,6 +100,10 @@ Its cost was lost in the noise of the measure.
 
 A dome with a gradient between two colours, chosen by the hour in `look()` (`world/sky.rs`). The haze, the mirror of the
 sea and the clouds take their colours from the same function, so they agree with it at almost no cost.
+
+The dome goes on below the horizon, down to straight below, in the colour of the haze. From high up one looks past the end
+of the ground and the sea, and what is there must be drawn: the clear colour of the camera is **not** the same colour,
+because it skips the tone mapping, and it showed as a pale ring round the world.
 
 **Dropped:** Bevy's `Atmosphere`, which works the colours out from how air scatters light. It was tried twice, and its dusks
 are better, but by day and at night there is little to see for what it asks:

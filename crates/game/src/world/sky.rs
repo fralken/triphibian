@@ -16,7 +16,7 @@ use crate::camera::CameraPlaced;
 /// shape only beyond this: the shadow pass draws it as it is.
 pub const SHADOW_DISTANCE: f32 = 150.0;
 /// Radius of the sky, past everything else.
-const DOME: f32 = 9000.0;
+const DOME: f32 = 18_000.0;
 /// Hours added by each press of the key.
 const STEP: f32 = 2.0;
 
@@ -110,11 +110,15 @@ pub(crate) fn sky_colours(hour: f32) -> (LinearRgba, LinearRgba) {
 
 /// Latitudes and longitudes of the dome.
 const ROUND: usize = 32;
-const UP: usize = 16;
+const UP: usize = 17;
 
-/// Elevation of each ring of the dome, from a little below the horizon to the top.
+/// Elevation of each ring of the dome. The first is straight below: from high up there is sky under
+/// the horizon, past the end of the drawn ground, and it has the colour of the haze.
 fn elevation(ring: usize) -> f32 {
-    let t = ring as f32 / UP as f32;
+    if ring == 0 {
+        return -FRAC_PI_2;
+    }
+    let t = (ring - 1) as f32 / (UP - 1) as f32;
     // Rings crowd near the horizon, where the colour changes fastest.
     -0.15 + (FRAC_PI_2 + 0.15) * t * t
 }
@@ -295,5 +299,18 @@ mod tests {
         // Low sun, red sky.
         assert!(evening.horizon.x > evening.horizon.z);
         assert!(noon.horizon.x < noon.horizon.z);
+    }
+
+    #[test]
+    fn below_the_horizon_the_dome_is_closed_and_has_the_colour_of_the_haze() {
+        assert_eq!(elevation(0), -FRAC_PI_2);
+        assert!((elevation(UP) - FRAC_PI_2).abs() < 1e-5);
+        let look = look(12.0);
+        let horizon = Color::srgb(look.horizon.x, look.horizon.y, look.horizon.z);
+        let colours = dome_colours(&look);
+        for ring in (0..=UP).filter(|&ring| elevation(ring) < 0.0) {
+            let colour = colours[ring * (ROUND + 1)];
+            assert_eq!(colour, horizon.to_linear().to_f32_array(), "ring {ring}");
+        }
     }
 }

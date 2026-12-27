@@ -11,7 +11,7 @@ use triphibian_sim::DVec3;
 use crate::files::vehicle_look::{CameraLook, VehicleLook};
 use crate::physics::{Physics, gather_events};
 use crate::scene::{Origin, OriginMoved, Scene};
-use crate::world::terrain::REACH;
+use crate::world::terrain::reach;
 
 /// How quickly the camera catches up, per second.
 const STIFFNESS: f32 = 6.0;
@@ -44,6 +44,12 @@ const HARDEST: f64 = 20.0;
 /// How long the shaking of a blow takes to die, in seconds.
 const DYING: f32 = 0.25;
 
+/// Height above the sea that hardly any ground rises above, in metres.
+const HIGHEST: f64 = 1000.0;
+/// The haze ends within this distance, in metres, however high the camera is: before the dome of the
+/// sky.
+const THICK: f64 = 17_000.0;
+
 /// The camera is in place for this frame: whatever is drawn around it runs after this.
 #[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct CameraPlaced;
@@ -62,6 +68,7 @@ impl Plugin for CameraPlugin {
             .init_resource::<Orbit>()
             .add_systems(Startup, spawn)
             .add_systems(Update, look_round.before(CameraPlaced))
+            .add_systems(Update, clear_up.after(CameraPlaced))
             .add_systems(
                 Update,
                 (
@@ -198,6 +205,38 @@ fn tilted(heading: Vec3, slope: f32) -> (Vec3, Vec3) {
     (heading * cos + Vec3::Y * sin, Vec3::Y * cos - heading * sin)
 }
 
+/// The haze, which hides where the drawn ground ends, for an eye at a height above the sea. Its
+/// colour follows the sky. High up it is thinner, as more ground is drawn, and looking down one
+/// still sees it.
+fn haze(scene: &Scene, plane: bool, height: f64) -> FogFalloff {
+    let (start, end) = match scene {
+        Scene::Endless(_) => {
+            let ground = reach(height);
+            // The ground at the end of what is drawn is this far below, or more.
+            let end = ground.hypot((height - HIGHEST).max(0.0)).min(THICK);
+            let start = if plane { 1500.0 } else { 400.0 };
+            (start * end / reach(0.0), end)
+        }
+        Scene::Flat(_) => (150.0, 900.0),
+    };
+    FogFalloff::Linear {
+        start: start as f32,
+        end: end as f32,
+    }
+}
+
+/// Keeps the haze right for the height of the camera.
+fn clear_up(
+    scene: Res<Scene>,
+    physics: Res<Physics>,
+    origin: Res<Origin>,
+    camera: Single<(&Transform, &mut DistanceFog)>,
+) {
+    let (eye, mut fog) = camera.into_inner();
+    let height = origin.0.y + f64::from(eye.translation.y);
+    fog.falloff = haze(&scene, physics.is_plane(), height);
+}
+
 fn spawn(
     mut commands: Commands,
     scene: Res<Scene>,
@@ -206,13 +245,8 @@ fn spawn(
     smoothing: Res<Smoothing>,
     look: Res<VehicleLook>,
 ) {
-    // The haze hides where the drawn ground ends. Its colour follows the sky.
-    let (start, end) = match *scene {
-        Scene::Endless(_) if physics.is_plane() => (1500.0, REACH as f32),
-        Scene::Endless(_) => (400.0, REACH as f32),
-        Scene::Flat(_) => (150.0, 900.0),
-    };
     let (car, rotation) = physics.drawn_pose(&origin, 1.0);
+    let height = origin.0.y + f64::from(car.y);
     let CameraLook { behind, above, .. } = look.camera;
     commands.spawn((
         Camera3d::default(),
@@ -222,7 +256,7 @@ fn spawn(
             ..default()
         }),
         DistanceFog {
-            falloff: FogFalloff::Linear { start, end },
+            falloff: haze(&scene, physics.is_plane(), height),
             ..default()
         },
         Transform::from_translation(car + rotation * Vec3::new(0.0, above, behind)),
@@ -419,6 +453,8 @@ fn follow(
 
 #[cfg(test)]
 mod tests {
+    use triphibian_sim::EndlessWorld;
+
     use super::*;
 
     const OFFSET: Vec3 = Vec3::new(0.0, 2.8, 7.5);
@@ -546,5 +582,27 @@ mod tests {
         let offset = up * above - ahead * behind;
         // Over the slope: its height above the plane of the road is the same as on the flat.
         assert!((offset.dot(up) - above).abs() < 1e-4);
+    }
+
+    #[test]
+    fn the_haze_hides_the_end_of_the_ground_and_shows_what_is_below() {
+        let world = Scene::Endless(std::sync::Arc::new(EndlessWorld::new(42)));
+        let ends = |height: f64| match haze(&world, true, height) {
+            FogFalloff::Linear { start, end } => (f64::from(start), f64::from(end)),
+            _ => panic!("another haze"),
+        };
+        // Low down nothing depends on the height.
+        assert_eq!(ends(0.0), (1500.0, 3500.0));
+        assert_eq!(ends(700.0), (1500.0, 3500.0));
+        let mut before = 0.0;
+        for height in (0..12).map(|k| 1000.0 * f64::from(k)) {
+            let (_, end) = ends(height);
+            assert!(end >= before, "thicker at {height} m");
+            before = end;
+            // Ground as high as it gets, where the drawing stops.
+            let edge = reach(height).hypot(height - HIGHEST);
+            assert!(edge >= end - 1.0, "its end shows from {height} m");
+            assert!(height < 0.95 * end, "nothing to see from {height} m");
+        }
     }
 }

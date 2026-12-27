@@ -18,10 +18,16 @@ const TO: f64 = 2.8;
 /// Angle of attack, in degrees, at which a strip begins to mist and at which it is thickest.
 const ANGLE_FROM: f64 = 10.0;
 const ANGLE_TO: f64 = 16.0;
-/// Puffs per second over a strip in the thickest mist.
-const DENSEST: f32 = 100.0;
+/// Puffs for each metre flown over a strip in the thickest mist: many faint ones make a veil, where a
+/// few dense ones are seen one by one.
+const DENSEST: f32 = 12.0;
+/// Airspeed, in m/s, up to which a puff lives its usual time. Faster, it lives less, or the mist
+/// would trail far behind the wing.
+const UNHURRIED: f32 = 45.0;
+/// Longest frame, in seconds, that is filled with puffs.
+const LONGEST: f32 = 0.05;
 /// Opacity of the puffs in the thickest mist.
-const OPAQUE: f32 = 0.35;
+const OPAQUE: f32 = 0.11;
 
 pub struct VapourPlugin;
 
@@ -56,7 +62,7 @@ fn build(
     let mist = effects.add(effect(&Look {
         name: "wing mist",
         life: [0.25, 0.5],
-        size: [0.5, 1.3],
+        size: [0.7, 1.5],
         opacity: 1.0,
         lift: 0.0,
     }));
@@ -85,6 +91,7 @@ fn build(
 fn steer(
     physics: Res<Physics>,
     origin: Res<Origin>,
+    time: Res<Time<Virtual>>,
     mut moved: MessageReader<OriginMoved>,
     mut mists: Query<(&mut Mist, &mut Transform, &mut EffectProperties)>,
     mut shifting: Local<bool>,
@@ -115,17 +122,23 @@ fn steer(
         if amount < 0.02 {
             continue;
         }
-        mist.rate = amount * DENSEST;
+        let speed = flight.airspeed as f32;
+        mist.rate = amount * DENSEST * speed;
         // Over the middle of the chord, a little above the wing.
         let strip = &physics.strips[mist.strip];
         let over =
-            strip.position + triphibian_sim::DVec3::Z * (strip.chord / 4.0) + strip.normal * 0.2;
+            strip.position + triphibian_sim::DVec3::Z * (strip.chord / 4.0) + strip.normal * 0.3;
         transform.translation = origin.drawn(state.position + state.rotation * over);
         properties.set(
             "colour",
             packed_with_opacity(250, 252, 255, amount * OPAQUE).into(),
         );
         properties.set("drift", Vec3::ZERO.into());
+        let way = state.velocity.as_vec3() * time.delta_secs().min(LONGEST);
+        properties.set("way", way.into());
+        let wide = state.rotation * (strip.across() * strip.span);
+        properties.set("wide", wide.as_vec3().into());
+        properties.set("share", (UNHURRIED / speed).min(1.0).sqrt().into());
     }
     *shifting = shifted;
 }
@@ -133,7 +146,7 @@ fn steer(
 /// Runs after the spawners have been ticked, and replaces their count with ours.
 fn emit(time: Res<Time<Virtual>>, mut mists: Query<(&mut Mist, &mut EffectSpawner)>) {
     for (mut mist, mut spawner) in &mut mists {
-        let due = mist.owed + mist.rate * time.delta_secs().min(0.05);
+        let due = mist.owed + mist.rate * time.delta_secs().min(LONGEST);
         let now = due.floor();
         mist.owed = due - now;
         spawner.spawn_count = now as u32;

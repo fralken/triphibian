@@ -120,7 +120,9 @@ A tile is split into four while the camera is closer to it than `split(level)` t
 1 for the two finest levels, 2 for the others. The distance is the one **in space**: horizontal
 distance to the tile and height above the ground under the camera, combined. From 1000 m up there
 is no use in 1 m tiles under the airplane, and they are not built. Ground is drawn at least 3.5 km
-away, where haze hides the edge.
+away, where haze hides the edge. **Higher than 700 m above the sea** it is drawn further, up to 8 km from 3700 m
+(`reach` in `world/terrain.rs`), and the haze thins to match (`haze` in `camera.rs`): the ground below can
+still be seen from 6000 m, and its end never can.
 
 Tiles **morph** instead of popping, see [decision 0011](decisions/0011-geomorphed-tiles.md). Each
 vertex also knows where the surface of the next coarser tile is, below it, and slides there as the
