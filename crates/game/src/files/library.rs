@@ -16,7 +16,7 @@ use super::world_look::{self, WorldLook};
 /// says.
 type BuiltIn = (&'static str, &'static str, Option<&'static str>);
 
-const VEHICLES: [BuiltIn; 3] = [
+const VEHICLES: [BuiltIn; 4] = [
     (
         "car",
         include_str!("../../../../assets/vehicles/car.toml"),
@@ -31,6 +31,11 @@ const VEHICLES: [BuiltIn; 3] = [
         "boat",
         include_str!("../../../../assets/vehicles/boat.toml"),
         Some(vehicle_look::BOAT),
+    ),
+    (
+        "helicopter",
+        include_str!("../../../../assets/vehicles/helicopter.toml"),
+        Some(vehicle_look::HELICOPTER),
     ),
 ];
 
@@ -234,8 +239,7 @@ mod tests {
         let assets = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets"));
         let all = names(&assets.join("vehicles"), &[]);
         assert!(all.len() > VEHICLES.len(), "{all:?}");
-        // The helicopter has no look yet: see M9c in `docs/plan.md`.
-        for name in all.into_iter().filter(|name| name != "helicopter") {
+        for name in all {
             let (_, look) = vehicle(&name, assets).unwrap_or_else(|e| panic!("{e}"));
             assert_eq!(look.scale, bevy::prelude::Vec3::ONE, "{name}");
         }
@@ -300,7 +304,7 @@ mod tests {
         let said = |asked: &str| vehicle(asked, &folder.0).expect_err(asked).to_string();
         // The names are those of vehicles, not of looks.
         assert!(
-            said("truck").ends_with("boat, car, plane, van"),
+            said("truck").ends_with("boat, car, helicopter, plane, van"),
             "{}",
             said("truck")
         );

@@ -8,7 +8,8 @@
 //! faster when it is let go. A gamepad stick is used as it is.
 //!
 //! An aircraft has a throttle lever, which stays where it is put, and a stick and rudder that
-//! build up like the steering.
+//! build up like the steering. The lever of a helicopter springs back to the middle, where it holds
+//! its height.
 
 use bevy::{input::InputSystems, prelude::*};
 use triphibian_sim::{Controls, DVec3};
@@ -45,12 +46,21 @@ impl Plugin for InputPlugin {
         if self.demo {
             app.add_systems(
                 FixedPreUpdate,
-                (demo_drive.run_if(driving), demo_fly.run_if(flying)),
+                (
+                    demo_drive.run_if(driving),
+                    demo_fly.run_if(flying),
+                    demo_hover.run_if(hovering),
+                ),
             );
         } else {
             app.add_systems(
                 PreUpdate,
-                (read_controls.run_if(driving), read_flight.run_if(flying)).after(InputSystems),
+                (
+                    read_controls.run_if(driving),
+                    read_flight.run_if(flying),
+                    read_hover.run_if(hovering),
+                )
+                    .after(InputSystems),
             );
         }
         app.add_systems(Update, (reset_vehicle, pause));
@@ -58,11 +68,15 @@ impl Plugin for InputPlugin {
 }
 
 fn driving(physics: Res<Physics>) -> bool {
-    !physics.is_plane()
+    !physics.flies()
 }
 
 fn flying(physics: Res<Physics>) -> bool {
     physics.is_plane()
+}
+
+fn hovering(physics: Res<Physics>) -> bool {
+    physics.helicopter().is_some()
 }
 
 /// A control moved by keys: all or nothing, so it builds up while a key is held and returns
@@ -175,8 +189,79 @@ struct Stick {
     pitch: Ramp,
     roll: Ramp,
     yaw: Ramp,
+    /// The lever of a helicopter: 0 in the middle.
+    lift: Ramp,
     /// Where the lever is, once it has been set.
     throttle: Option<f64>,
+}
+
+impl Stick {
+    /// Pitch, roll and yaw, from -1 to 1. Pulling the stick back, which is the down arrow, raises the
+    /// nose.
+    fn read(
+        &mut self,
+        keys: &ButtonInput<KeyCode>,
+        gamepads: &Query<&Gamepad>,
+        dt: f64,
+    ) -> [f64; 3] {
+        let between = |more: KeyCode, less: KeyCode| {
+            f64::from(i8::from(keys.pressed(more)) - i8::from(keys.pressed(less)))
+        };
+        let time = self.time;
+        let mut pitch = self
+            .pitch
+            .toward(between(KeyCode::ArrowDown, KeyCode::ArrowUp), time, dt);
+        let mut roll = self
+            .roll
+            .toward(between(KeyCode::ArrowRight, KeyCode::ArrowLeft), time, dt);
+        let mut yaw = self
+            .yaw
+            .toward(between(KeyCode::KeyD, KeyCode::KeyA), time, dt);
+        for pad in gamepads {
+            let axis = |input: GamepadAxis| f64::from(pad.get(input).unwrap_or(0.0));
+            pitch -= axis(GamepadAxis::LeftStickY);
+            roll += axis(GamepadAxis::LeftStickX);
+            // With the right bumper held the right stick looks round instead.
+            if !pad.pressed(GamepadButton::RightTrigger) {
+                yaw += axis(GamepadAxis::RightStickX);
+            }
+        }
+        [pitch, roll, yaw].map(|v| v.clamp(-1.0, 1.0))
+    }
+}
+
+/// A helicopter: the same stick and pedals, and a lever that goes back to the middle.
+fn read_hover(
+    keys: Res<ButtonInput<KeyCode>>,
+    gamepads: Query<&Gamepad>,
+    time: Res<Time>,
+    mut stick: ResMut<Stick>,
+    mut physics: ResMut<Physics>,
+) {
+    let dt = time.delta_secs_f64();
+    let [pitch, roll, yaw] = stick.read(&keys, &gamepads, dt);
+    let held = |key: KeyCode| i8::from(keys.pressed(key));
+    let ramp = stick.time;
+    let mut lift = stick.lift.toward(
+        f64::from(held(KeyCode::KeyW) - held(KeyCode::KeyS)),
+        ramp,
+        dt,
+    );
+    for pad in &gamepads {
+        let trigger = |input: GamepadButton| f64::from(pad.get(input).unwrap_or(0.0));
+        lift += trigger(GamepadButton::RightTrigger2) - trigger(GamepadButton::LeftTrigger2);
+    }
+    let helicopter = physics.id;
+    physics.sim.set_controls(
+        helicopter,
+        Controls {
+            throttle: 0.5 + 0.5 * lift.clamp(-1.0, 1.0),
+            pitch,
+            roll,
+            yaw,
+            ..Controls::default()
+        },
+    );
 }
 
 fn read_flight(
@@ -197,36 +282,13 @@ fn read_flight(
         0.0
     });
     lever += (held([KeyCode::KeyW]) - held([KeyCode::KeyS])) * dt / LEVER;
-    // Pulling the stick back, which is the down arrow, raises the nose.
-    let ramp = stick.time;
-    let (mut pitch, mut roll, mut yaw) = (
-        stick.pitch.toward(
-            held([KeyCode::ArrowDown]) - held([KeyCode::ArrowUp]),
-            ramp,
-            dt,
-        ),
-        stick.roll.toward(
-            held([KeyCode::ArrowRight]) - held([KeyCode::ArrowLeft]),
-            ramp,
-            dt,
-        ),
-        stick
-            .yaw
-            .toward(held([KeyCode::KeyD]) - held([KeyCode::KeyA]), ramp, dt),
-    );
+    let [pitch, roll, yaw] = stick.read(&keys, &gamepads, dt);
     let mut brake = held([KeyCode::Space]);
     for pad in &gamepads {
-        let axis = |input: GamepadAxis| f64::from(pad.get(input).unwrap_or(0.0));
         let trigger = |input: GamepadButton| f64::from(pad.get(input).unwrap_or(0.0));
         lever += (trigger(GamepadButton::RightTrigger2) - trigger(GamepadButton::LeftTrigger2))
             * dt
             / LEVER;
-        pitch -= axis(GamepadAxis::LeftStickY);
-        roll += axis(GamepadAxis::LeftStickX);
-        // With the right bumper held the right stick looks round instead.
-        if !pad.pressed(GamepadButton::RightTrigger) {
-            yaw += axis(GamepadAxis::RightStickX);
-        }
         if pad.pressed(GamepadButton::South) {
             brake = 1.0;
         }
@@ -245,10 +307,10 @@ fn read_flight(
             0.0
         },
         // On the ground the rudder pedals also steer the nose wheel.
-        steering: yaw.clamp(-1.0, 1.0),
-        pitch: pitch.clamp(-1.0, 1.0),
-        roll: roll.clamp(-1.0, 1.0),
-        yaw: yaw.clamp(-1.0, 1.0),
+        steering: yaw,
+        pitch,
+        roll,
+        yaw,
         ..Controls::default()
     };
     let plane = physics.id;
@@ -378,6 +440,32 @@ fn demo_fly(
     physics.sim.set_controls(plane, controls);
 }
 
+/// A scripted flight of a helicopter: up, forwards, into a turn, and let go. Starting in the air, it
+/// goes forwards at once.
+fn demo_hover(mut physics: ResMut<Physics>) {
+    let mut time = physics.sim.time();
+    if physics.starts_in_the_air() {
+        time += 5.0;
+    }
+    let (throttle, pitch, roll) = match time {
+        t if t < 1.0 => (0.5, 0.0, 0.0),
+        t if t < 5.0 => (1.0, 0.0, 0.0),
+        t if t < 12.0 => (0.5, -1.0, 0.0),
+        t if t < 18.0 => (0.5, -0.6, 0.7),
+        _ => (0.5, 0.0, 0.0),
+    };
+    let helicopter = physics.id;
+    physics.sim.set_controls(
+        helicopter,
+        Controls {
+            throttle,
+            pitch,
+            roll,
+            ..Controls::default()
+        },
+    );
+}
+
 /// R or Select goes back to the start; T or Y puts the vehicle on its wheels where it is, or on
 /// the nearest dry land if it is over water.
 fn reset_vehicle(
@@ -422,7 +510,7 @@ fn pause(
 mod tests {
     use std::sync::Arc;
 
-    use triphibian_sim::{EndlessWorld, Environment, PlaneConfig, VehicleConfig};
+    use triphibian_sim::{EndlessWorld, Environment, HelicopterConfig, PlaneConfig, VehicleConfig};
 
     use super::*;
     use crate::scene::Scene;
@@ -497,6 +585,43 @@ mod tests {
             .press(KeyCode::KeyT);
         app.update();
         assert_eq!(app.world().resource::<Stick>().throttle, Some(0.0));
+    }
+
+    #[test]
+    fn the_lever_of_a_helicopter_goes_back_to_the_middle_when_the_keys_are_let_go() {
+        let helicopter = VehicleConfig::Helicopter(HelicopterConfig::standard());
+        let world = Scene::Endless(Arc::new(EndlessWorld::new(42)));
+        let mut app = App::new();
+        app.insert_resource(Physics::new(helicopter, &world, None, Some(100.0)))
+            .insert_resource(Stick {
+                time: 0.5,
+                ..Stick::default()
+            })
+            .init_resource::<Time>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .add_systems(Update, read_hover);
+        // Holds these keys for a second, and gives the lever, the stick and the pedals.
+        let mut hold = |held: &[KeyCode]| {
+            let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+            keys.reset_all();
+            held.iter().for_each(|key| keys.press(*key));
+            for _ in 0..60 {
+                app.world_mut()
+                    .resource_mut::<Time>()
+                    .advance_by(std::time::Duration::from_secs_f64(1.0 / 60.0));
+                app.update();
+            }
+            let physics = app.world().resource::<Physics>();
+            let c = physics.sim.controls(physics.id);
+            [c.throttle, c.pitch, c.roll, c.yaw]
+        };
+        assert_eq!(hold(&[]), [0.5, 0.0, 0.0, 0.0]);
+        assert_eq!(hold(&[KeyCode::KeyW]), [1.0, 0.0, 0.0, 0.0]);
+        assert_eq!(hold(&[]), [0.5, 0.0, 0.0, 0.0]);
+        assert_eq!(hold(&[KeyCode::KeyS]), [0.0, 0.0, 0.0, 0.0]);
+        let away = [KeyCode::ArrowUp, KeyCode::ArrowRight, KeyCode::KeyA];
+        assert_eq!(hold(&away), [0.5, -1.0, 1.0, -1.0]);
+        assert_eq!(hold(&[]), [0.5, 0.0, 0.0, 0.0]);
     }
 
     #[test]

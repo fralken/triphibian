@@ -337,8 +337,7 @@ fn dashboard(
             flight.airspeed * 3.6,
             metres(state.position.y),
             metres(flight.above_ground),
-            // Rounded first, or a hair of sinking reads "-0.0".
-            (state.velocity.y * 10.0).round() / 10.0 + 0.0,
+            climb(state.velocity.y),
             throttle * 100.0,
             flight.angle_of_attack.to_degrees(),
             flight.load_factor,
@@ -347,6 +346,24 @@ fn dashboard(
         return;
     }
     let engine = physics.engine();
+    if physics.helicopter().is_some() {
+        let flight = physics.flight();
+        let state = physics.state();
+        let rotor = physics.telemetry().rotor;
+        // Over the ground, as that is what it stands still over, whatever the wind.
+        text.0 = format!(
+            "{:3.0} km/h   {:4.0} m ({:.0} above the ground)   {:+.1} m/s\n\
+             engine {:3.0}%   rotor {:3.0}%   heading {:3.0} deg{place}{paused}",
+            state.velocity.with_y(0.0).length() * 3.6,
+            metres(state.position.y),
+            metres(flight.above_ground),
+            climb(state.velocity.y),
+            engine.map_or(0.0, |e| e.throttle) * 100.0,
+            rotor.map_or(0.0, |r| r.speed) * 100.0,
+            bearing(state.rotation * DVec3::NEG_Z),
+        );
+        return;
+    }
     if physics.by_outboard() {
         let rpm = engine.map_or(0.0, |e| e.speed * 60.0 / std::f64::consts::TAU);
         let throttle = engine.map_or(0.0, |e| e.throttle);
@@ -381,7 +398,7 @@ fn dashboard(
 fn weather(physics: &Physics, world: &EndlessWorld) -> String {
     let mut text = String::new();
     let wind = world.wind();
-    if physics.is_plane() && wind.length() > 0.1 {
+    if physics.flies() && wind.length() > 0.1 {
         let from = bearing(-wind);
         text += &format!("   wind {:.0} m/s from {from:.0} deg", wind.length());
     }
@@ -404,6 +421,11 @@ fn bearing(direction: DVec3) -> f64 {
 /// must not read "-0".
 fn metres(height: f64) -> f64 {
     height.round() + 0.0
+}
+
+/// A climb rounded for the instruments, or a hair of sinking would read "-0.0".
+fn climb(speed: f64) -> f64 {
+    (speed * 10.0).round() / 10.0 + 0.0
 }
 
 fn toggle(
@@ -453,6 +475,14 @@ fn arrows(show: Res<ShowArrows>, physics: Res<Physics>, origin: Res<Origin>, mut
         let colour = if foil.stalled { SEPARATED } else { AIR };
         gizmos.arrow(point, point + foil.force.as_vec3() / per_metre, colour);
     }
+    if let (Some(helicopter), Some(rotor)) = (physics.helicopter(), telemetry.rotor) {
+        let [ahead, aside] = rotor.tilt;
+        let axis = state.rotation * DVec3::new(aside, 1.0, -ahead).normalize();
+        let hub = DVec3::from_array(helicopter.rotor.position);
+        let from = origin.drawn(state.position + state.rotation * hub);
+        let push = axis.as_vec3() * rotor.thrust as f32 / per_metre;
+        gizmos.arrow(from, from + push, THRUST);
+    }
     // Where the engine or its propeller is and which way it pushes, in hull coordinates.
     let pusher = match (&physics.config, physics.config.outboard()) {
         (VehicleConfig::Plane(plane), _) => Some((plane.engine_position(), DQuat::IDENTITY)),
@@ -485,7 +515,7 @@ fn arrows(show: Res<ShowArrows>, physics: Res<Physics>, origin: Res<Origin>, mut
 mod tests {
     use std::sync::Arc;
 
-    use triphibian_sim::{BoatConfig, CarConfig, PlaneConfig};
+    use triphibian_sim::{BoatConfig, CarConfig, HelicopterConfig, PlaneConfig};
 
     use super::*;
 
@@ -525,6 +555,9 @@ mod tests {
         let car = || VehicleConfig::Car(CarConfig::standard());
         let plane = || VehicleConfig::Plane(PlaneConfig::standard());
         let boat = || VehicleConfig::Boat(BoatConfig::standard());
+        let helicopter = VehicleConfig::Helicopter(HelicopterConfig::standard());
+        let wind = told(helicopter, 8.0, 1.0);
+        assert!(wind.starts_with("   wind 8 m/s from ") && !wind.contains("waves"));
         assert_eq!(told(car(), 8.0, 1.0), "");
         assert_eq!(told(plane(), 0.0, 1.0), "");
         let wind = told(plane(), 8.0, 1.0);

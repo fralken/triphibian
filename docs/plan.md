@@ -115,6 +115,12 @@ What changed when steps 1 and 2 were built:
 - The rotor, the aid and the rest cost 0.02 ms a step, beside the 0.17 ms of any deformable bodywork.
 - Upside down on the ground the rotor keeps turning unharmed: nothing breaks yet.
 
+And with steps 3 and 4:
+
+- Rotors, boom and skids are not parts with a `mount` of their own, but a `[helicopter]` table with their paints: place, size and width of the blades come
+  from the physics, as for wings and floats. The legs of the skids are `[struts]`.
+- The speed shown is that over the ground, not through the air: in wind it would read 29 km/h while standing over a spot.
+
 ### Decisions
 
 | Topic | Decision | Why |

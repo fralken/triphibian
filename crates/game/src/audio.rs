@@ -1,4 +1,4 @@
-//! Engine, squeal, gravel, wind, water, crashing metal and the stall warning, synthesised as they
+//! Engine, rotor, squeal, gravel, wind, water, crashing metal and the stall warning, synthesised as they
 //! play: there are no sound files.
 
 use std::sync::{
@@ -38,6 +38,13 @@ const WARNING_RATE: f32 = 5.0;
 const BLADES: [f32; 2] = [12.0, 10.0];
 /// Up to which pitch the exhaust of a jet roars, in Hz, with no thrust and at full thrust.
 const ROAR: [f32; 2] = [200.0, 700.0];
+/// Revolutions of the engine of a helicopter with its rotor at the usual speed, and how loud it is
+/// under the blades.
+const ROTOR_ENGINE_RPM: f64 = 2600.0;
+const ROTOR_ENGINE: f32 = 0.45;
+/// Where the beat of the blades of a rotor rings, in Hz, and its sharpness: a thud, and the slap that
+/// a small loudspeaker plays.
+const BEAT: [(f32, f32); 2] = [(95.0, 1.2), (240.0, 1.0)];
 /// Airspeed, in m/s, at which the wind is loudest, and how loud it then is. A jet is made for more
 /// speed and shuts more of the wind out.
 const GALE: [f32; 2] = [70.0, 2.0];
@@ -99,6 +106,10 @@ struct Dials {
     /// Whether the engine is a jet, and its thrust as a share of the greatest.
     jet: AtomicBool,
     thrust: Shared,
+    /// Blades of a rotor that go by in a second, 0 without one, and its thrust as a share of the
+    /// weight.
+    beat: Shared,
+    lift: Shared,
     /// Speed of the air past the aircraft, in m/s.
     airspeed: Shared,
     /// 1 while the stall warning sounds.
@@ -172,6 +183,11 @@ struct Synth {
     /// The whistles of a jet, as shares of a turn, and its roar through two filters.
     whine: [f32; 2],
     roar: [f32; 2],
+    /// The blades of a rotor: the share of the way to the next one, its thud and slap, and the air it
+    /// moves.
+    blade: f32,
+    slap: [Resonator; 2],
+    swish: Resonator,
     rumble: f32,
     /// Gear last heard, and what is left of the drop in the note after a change.
     gear: f32,
@@ -202,8 +218,9 @@ struct Synth {
     sheet: [Resonator; 4],
     grind: [Resonator; 2],
     judder: f32,
-    /// Smoothed rpm, throttle, squeal, gravel, volume, airspeed, warning, water, scrape and thrust.
-    now: [f32; 10],
+    /// Smoothed rpm, throttle, squeal, gravel, volume, airspeed, warning, water, scrape, thrust,
+    /// beat and lift.
+    now: [f32; 12],
 }
 
 impl Synth {
@@ -216,6 +233,9 @@ impl Synth {
             noise: 0x1234_5678,
             whine: [0.0; 2],
             roar: [0.0; 2],
+            blade: 0.0,
+            slap: [Resonator::default(); 2],
+            swish: Resonator::default(),
             rumble: 0.0,
             gear: 1.0,
             shift: 0.0,
@@ -238,7 +258,7 @@ impl Synth {
             sheet: [Resonator::default(); 4],
             grind: [Resonator::default(); 2],
             judder: 0.0,
-            now: [900.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+            now: [900.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
         }
     }
 
@@ -293,6 +313,21 @@ impl Synth {
             roar = *stage;
         }
         whine * (0.012 + 0.012 * thrust) + (roar * (0.7 + 3.3 * thrust)).tanh() * 0.5
+    }
+
+    /// The rotor of a helicopter: each blade that goes by beats the air, harder the more it lifts,
+    /// and there is a rush of air between one and the next.
+    fn rotor(&mut self, beat: f32, lift: f32, hiss: f32) -> f32 {
+        self.blade = (self.blade + beat / RATE as f32) % 1.0;
+        // Close to 1 only as a blade goes by.
+        let near = (0.5 + 0.5 * (std::f32::consts::TAU * self.blade).cos()).powi(6);
+        let push = 0.35 + 0.65 * lift;
+        let mut beat = 0.0;
+        for (resonator, (pitch, q)) in self.slap.iter_mut().zip(BEAT) {
+            beat += resonator.run(near * (0.6 + 0.8 * hiss), pitch, q);
+        }
+        let swish = self.swish.run(hiss, 900.0, 0.6) * (0.25 + 0.75 * near);
+        (push * (5.0 * beat + 0.35 * swish)).tanh() * 0.4
     }
 
     /// A tyre scrubbing over the road and, the harder it slides, screeching: the tread sticks
@@ -425,6 +460,8 @@ impl Iterator for Synth {
             d.water.get(),
             d.scrape.get(),
             d.thrust.get(),
+            d.beat.get(),
+            d.lift.get(),
         ];
         let is_jet = d.jet.load(Ordering::Relaxed);
         let gear = d.gear.get();
@@ -448,11 +485,15 @@ impl Iterator for Synth {
             water,
             scrape,
             thrust,
+            beat,
+            lift,
         ] = self.now;
         let hiss = self.hiss();
         // The drive is cut for a moment during a change of gear.
         let engine = if is_jet {
             self.jet(rpm, thrust, hiss)
+        } else if beat > 0.01 {
+            ROTOR_ENGINE * self.engine(rpm, throttle, hiss) + self.rotor(beat, lift, hiss)
         } else {
             self.engine(rpm, throttle, hiss) * (1.0 - 0.6 * (2.0 * self.shift).min(1.0))
         };
@@ -524,10 +565,24 @@ fn listen(
         dials.airspeed.set(flight.airspeed as f32);
         dials.warning.set(f32::from(u8::from(flight.warning)));
     }
-    if let Some(engine) = physics.engine() {
+    let rotor = physics.helicopter().zip(telemetry.rotor);
+    if let (Some((config, rotor)), Some(own)) = (rotor, &look.helicopter) {
+        let turns = rotor.speed * config.rotor.rpm / 60.0;
+        dials.beat.set(turns as f32 * own.blades as f32);
+        let weight = physics.config.mass() * GRAVITY;
         dials
-            .rpm
-            .set(pitch * (engine.speed * 60.0 / std::f64::consts::TAU) as f32);
+            .lift
+            .set((rotor.thrust / weight).clamp(0.0, 1.5) as f32);
+        dials.airspeed.set(physics.flight().airspeed as f32);
+    }
+    if let Some(engine) = physics.engine() {
+        // That of a helicopter is geared to its rotor.
+        let rpm = telemetry
+            .rotor
+            .map_or(engine.speed * 60.0 / std::f64::consts::TAU, |rotor| {
+                rotor.speed * ROTOR_ENGINE_RPM
+            });
+        dials.rpm.set(pitch * rpm as f32);
         dials.throttle.set(engine.throttle as f32);
         dials.gear.set(f32::from(engine.gear));
         dials.jet.store(physics.jet().is_some(), Ordering::Relaxed);
@@ -1009,6 +1064,109 @@ mod tests {
             dials.rpm.set((engine.speed * 30.0 / PI) as f32);
             dials.thrust.set((engine.thrust / most) as f32);
             dials.airspeed.set(state.velocity.length() as f32);
+            samples.extend(synth.by_ref().take(RATE as usize / 60));
+        }
+        write_wav(&samples);
+    }
+
+    /// A rotor and its engine, after half a second to settle.
+    fn rotor_alone(beat: f32, lift: f32, throttle: f32) -> Synth {
+        let dials = Arc::new(Dials::default());
+        dials.rpm.set(ROTOR_ENGINE_RPM as f32);
+        dials.throttle.set(throttle);
+        dials.beat.set(beat);
+        dials.lift.set(lift);
+        let mut synth = Synth::new(dials);
+        synth.by_ref().take(RATE as usize / 2).for_each(drop);
+        synth
+    }
+
+    #[test]
+    fn the_blades_of_a_rotor_beat_as_they_go_by_and_harder_the_more_they_lift() {
+        // Two blades at 400 turns a minute.
+        let beat = 40.0 / 3.0;
+        let samples: Vec<f32> = rotor_alone(beat, 1.0, 0.6)
+            .take(3 * RATE as usize)
+            .collect();
+        // How loud it is in each hundredth of a second, and how much of that comes and goes with the
+        // blades.
+        let loud: Vec<f32> = samples
+            .chunks(RATE as usize / 100)
+            .map(|c| (c.iter().map(|s| s * s).sum::<f32>() / c.len() as f32).sqrt())
+            .collect();
+        let mean = loud.iter().sum::<f32>() / loud.len() as f32;
+        let swing = |rate: f32| {
+            let (mut c, mut s) = (0.0, 0.0);
+            for (i, l) in loud.iter().enumerate() {
+                let angle = std::f32::consts::TAU * rate * i as f32 / 100.0;
+                c += (l - mean) * angle.cos();
+                s += (l - mean) * angle.sin();
+            }
+            2.0 * c.hypot(s) / loud.len() as f32 / mean
+        };
+        let of = |lift| loudness(&mut rotor_alone(beat, lift, 0.6));
+        let (idle, hover) = (of(0.0).0, of(1.0).0);
+        println!(
+            "beat {:.2} of the loudness, beside it {:.2}; {idle:.3} standing, {hover:.3} hovering",
+            swing(beat),
+            swing(1.37 * beat)
+        );
+        assert!(swing(beat) > 0.4 && swing(1.37 * beat) < 0.15);
+        assert!(hover > 1.3 * idle && idle > 0.02);
+        // Next to a car flat out it is neither lost nor deafening.
+        let car = small_speaker(6500.0, 1.0);
+        assert!(hover > 0.5 * car && hover < 2.0 * car, "{hover} {car}");
+        let mut most = rotor_alone(beat, 1.5, 1.0);
+        most.dials.airspeed.set(62.0);
+        let (_, peak) = loudness(&mut most);
+        assert!(peak < 0.99, "it clips: {peak}");
+    }
+
+    /// Writes what a helicopter sounds like, to be listened to: standing, up, forwards, let go, down.
+    #[test]
+    #[ignore = "writes a file"]
+    fn sample_of_a_helicopter() {
+        let config = triphibian_sim::HelicopterConfig::standard();
+        let asphalt = Surface {
+            friction: 1.0,
+            kind: SurfaceKind::Asphalt,
+        };
+        let mut sim = Simulation::new(PlaneWorld::flat(asphalt));
+        let id = sim.spawn(config.vehicle(DVec3::ZERO, DQuat::IDENTITY));
+        let dials = Arc::new(Dials::default());
+        let mut synth = Synth::new(dials.clone());
+        let mut samples = Vec::new();
+        for frame in 0..32 * 60 {
+            let time = f64::from(frame) / 60.0;
+            let (throttle, pitch) = match time {
+                t if t < 4.0 => (0.5, 0.0),
+                t if t < 9.0 => (1.0, 0.0),
+                t if t < 18.0 => (0.5, -1.0),
+                t if t < 23.0 => (0.5, 0.0),
+                _ => (0.0, 0.0),
+            };
+            sim.set_controls(
+                id,
+                triphibian_sim::Controls {
+                    throttle,
+                    pitch,
+                    ..Default::default()
+                },
+            );
+            for _ in 0..4 {
+                sim.step();
+            }
+            let telemetry = sim.telemetry(id);
+            let rotor = telemetry.rotor.expect("a rotor");
+            dials.rpm.set((rotor.speed * ROTOR_ENGINE_RPM) as f32);
+            dials.throttle.set(telemetry.engines[0].throttle as f32);
+            dials
+                .beat
+                .set((rotor.speed * config.rotor.rpm / 30.0) as f32);
+            dials
+                .lift
+                .set((rotor.thrust / (config.body.mass * GRAVITY)) as f32);
+            dials.airspeed.set(sim.state(id).velocity.length() as f32);
             samples.extend(synth.by_ref().take(RATE as usize / 60));
         }
         write_wav(&samples);

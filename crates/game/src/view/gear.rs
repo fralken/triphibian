@@ -1,14 +1,17 @@
-//! The legs of a landing gear, which follow the wheels, and those that hold the floats.
+//! The legs of a landing gear, which follow the wheels, and those that hold floats or skids.
 
 use bevy::prelude::*;
-use triphibian_sim::{DQuat, DVec3, FloatsConfig, VehicleConfig};
+use triphibian_sim::{DQuat, DVec3, FloatsConfig, HelicopterConfig, VehicleConfig};
 
+use super::helicopter;
 use super::parts::Paints;
 use crate::files::vehicle_look::StrutsLook;
 use crate::physics::Physics;
 
 /// Where along the fuselage the legs of the floats are, as a share of its half length.
 const AT: f32 = 0.5;
+/// Where along the skids their legs are, as a share of their length from the middle.
+const SKID_AT: f32 = 0.27;
 
 /// A landing gear leg, from the fuselage to the hub of a wheel.
 #[derive(Component)]
@@ -25,10 +28,33 @@ pub(super) fn spawn(
     vehicle: &VehicleConfig,
     hull: Entity,
 ) {
+    let mesh = meshes.add(Cuboid::new(look.size[0], 1.0, look.size[1]));
+    let mut fixed = |from: Vec3, to: Vec3| {
+        commands.spawn((
+            Mesh3d(mesh.clone()),
+            MeshMaterial3d(paints.get(&look.paint)),
+            between(from, to),
+            ChildOf(hull),
+        ));
+    };
+    if let VehicleConfig::Helicopter(config) = vehicle {
+        for (from, to) in skid_legs(config, look) {
+            fixed(from, to);
+        }
+    }
     let VehicleConfig::Plane(config) = vehicle else {
         return;
     };
-    let mesh = meshes.add(Cuboid::new(look.size[0], 1.0, look.size[1]));
+    if let Some(floats) = &config.floats {
+        let half = Vec3::from_array(config.body.half_extents.map(|v| v as f32));
+        for side in [1.0, -1.0] {
+            for z in [-AT * half.z, AT * half.z] {
+                let from = Vec3::new(side * look.inset, look.rise - half.y, z);
+                let to = deck(floats, f64::from(side), f64::from(z)).as_vec3();
+                fixed(from, to);
+            }
+        }
+    }
     for (wheel, leg) in config.gear.iter().enumerate() {
         let [x, y, z] = leg.position.map(|v| v as f32);
         // The leg leaves the fuselage a little above and inside the point where it is mounted.
@@ -41,22 +67,24 @@ pub(super) fn spawn(
             ChildOf(hull),
         ));
     }
-    let Some(floats) = &config.floats else {
-        return;
-    };
-    let half = Vec3::from_array(config.body.half_extents.map(|v| v as f32));
-    for side in [1.0, -1.0] {
-        for z in [-AT * half.z, AT * half.z] {
-            let from = Vec3::new(side * look.inset, look.rise - half.y, z);
-            let to = deck(floats, f64::from(side), f64::from(z)).as_vec3();
-            commands.spawn((
-                Mesh3d(mesh.clone()),
-                MeshMaterial3d(paints.get(&look.paint)),
-                between(from, to),
-                ChildOf(hull),
-            ));
-        }
-    }
+}
+
+/// The legs of the skids, each from inside the cabin to its runner.
+fn skid_legs(config: &HelicopterConfig, look: &StrutsLook) -> Vec<(Vec3, Vec3)> {
+    let bottom = -config.body.half_extents[1] as f32;
+    [
+        (1.0, -SKID_AT),
+        (1.0, SKID_AT),
+        (-1.0, -SKID_AT),
+        (-1.0, SKID_AT),
+    ]
+    .into_iter()
+    .map(|(side, along)| {
+        let z = along * config.skids.length as f32;
+        let from = Vec3::new(side * look.inset, look.rise + bottom, z);
+        (from, helicopter::runner_at(config, side) + Vec3::Z * z)
+    })
+    .collect()
 }
 
 /// The top of the float on one side at `z`, just under its skin.
@@ -91,5 +119,38 @@ pub(super) fn move_struts(physics: Res<Physics>, mut struts: Query<(&Strut, &mut
             continue;
         };
         *transform = between(strut.from, wheel.hub.as_vec3());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::files::vehicle_look::{Shape, VehicleLook};
+
+    /// The cabin narrows towards its ends: a leg that starts outside it hangs in the air.
+    #[test]
+    fn the_legs_of_the_skids_start_inside_the_cabin() {
+        let config = HelicopterConfig::standard();
+        let vehicle = VehicleConfig::Helicopter(config.clone());
+        let look = VehicleLook::standard(&vehicle).expect("a sound look");
+        // The first part of the file is the body of the cabin.
+        let Shape::Loft { sections, .. } = &look.parts[0].shape else {
+            panic!("the body is not a loft");
+        };
+        let struts = look.struts.as_ref().expect("legs");
+        for (from, _) in skid_legs(&config, struts) {
+            let pair = sections
+                .windows(2)
+                .find(|pair| (pair[0][0]..=pair[1][0]).contains(&from.z))
+                .expect("a cabin above the leg");
+            let share = (from.z - pair[0][0]) / (pair[1][0] - pair[0][0]);
+            let [_, width, height, middle]: [f32; 4] =
+                std::array::from_fn(|i| pair[0][i] + (pair[1][i] - pair[0][i]) * share);
+            let out = (from.x / width).hypot((from.y - middle) / height);
+            assert!(
+                out < 0.95,
+                "the leg at {from} starts at {out:.2} of the way out"
+            );
+        }
     }
 }

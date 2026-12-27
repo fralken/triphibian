@@ -2,9 +2,9 @@
 
 use bevy::prelude::*;
 use triphibian_sim::{
-    AirBrakeConfig, DQuat, DVec3, EngineTelemetry, FoilSpec, GRAVITY, Ground, Impact, JetConfig,
-    Obstacle, SEA_LEVEL, STEP, Simulation, Splash, Start, Telemetry, VehicleConfig, VehicleId,
-    VehicleSpec, VehicleState, dry_land, open_water,
+    AirBrakeConfig, DQuat, DVec3, EngineTelemetry, FoilSpec, GRAVITY, Ground, HelicopterConfig,
+    Impact, JetConfig, Obstacle, SEA_LEVEL, STEP, Simulation, Splash, Start, Telemetry,
+    VehicleConfig, VehicleId, VehicleSpec, VehicleState, dry_land, open_water,
 };
 
 use crate::scene::{Origin, Scene};
@@ -269,6 +269,19 @@ impl Physics {
         }
     }
 
+    /// The helicopter, if the vehicle is one.
+    pub fn helicopter(&self) -> Option<&HelicopterConfig> {
+        match &self.config {
+            VehicleConfig::Helicopter(helicopter) => Some(helicopter),
+            _ => None,
+        }
+    }
+
+    /// Whether the vehicle flies: it feels the wind and is seen from high up.
+    pub fn flies(&self) -> bool {
+        self.is_plane() || self.helicopter().is_some()
+    }
+
     /// The jet engine of an aircraft that has one.
     pub fn jet(&self) -> Option<&JetConfig> {
         match &self.config {
@@ -420,7 +433,11 @@ impl Physics {
             return !wheels.is_empty() && wheels.iter().all(|w| w.contact.is_none());
         }
         // With no wheel to ask, by how high the lowest corner of its hulls is.
-        !telemetry.engines.is_empty() && self.clearance() > CLEAR
+        // The skids of a helicopter reach further down.
+        let legs = self
+            .helicopter()
+            .map_or(0.0, |h| h.ride_height() - h.body.half_extents[1]);
+        !telemetry.engines.is_empty() && self.clearance() > legs + CLEAR
     }
 
     /// Height over the ground, or the bed of the sea, of the lowest corner of the hulls.

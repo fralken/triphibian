@@ -722,6 +722,43 @@ fn the_engine_shown_is_that_of_the_wheels_on_land_and_the_outboard_afloat() {
     assert!(!physics.by_outboard() && physics.engine().is_some_and(|e| e.gear > 0));
 }
 
+fn helicopter() -> VehicleConfig {
+    VehicleConfig::Helicopter(HelicopterConfig::standard())
+}
+
+#[test]
+fn a_helicopter_starts_in_the_air_standing_still_and_stays_there() {
+    let world = Scene::Endless(Arc::new(EndlessWorld::new(42)));
+    let mut physics = Physics::new(helicopter(), &world, None, Some(100.0));
+    assert!(physics.flies() && !physics.is_plane());
+    for _ in 0..2 {
+        assert_eq!(physics.state().velocity, DVec3::ZERO);
+        let start = physics.state().position;
+        // The middle of the lever holds the height.
+        drive(&mut physics, 0.5, 10.0, |_| {});
+        let away = physics.state().position.distance(start);
+        println!("{away:.2} m away after 10 s");
+        assert!(away < 3.0 && physics.flight().airborne, "{away}");
+        physics.restart();
+    }
+}
+
+#[test]
+fn a_helicopter_on_its_skids_does_not_read_as_airborne() {
+    let world = Scene::Endless(Arc::new(EndlessWorld::new(42)));
+    let mut physics = Physics::new(helicopter(), &world, None, None);
+    drive(&mut physics, 0.5, 1.0, |physics| {
+        assert!(!physics.flight().airborne);
+    });
+    drive(&mut physics, 1.0, 3.0, |_| {});
+    assert!(physics.flight().airborne);
+}
+
+#[test]
+fn a_helicopter_stays_in_the_sea_until_t_takes_it_to_land() {
+    left_in_the_sea_and_brought_back(helicopter());
+}
+
 #[test]
 fn an_aircraft_starts_in_the_air_well_above_its_stall() {
     let read = |text: &str| VehicleConfig::from_toml(text).expect("a sound file");

@@ -10,7 +10,7 @@ use super::shape::{self, Plan, Planform, Profile, Section};
 use super::{
     Hull, Wheels,
     dents::{Bends, Grid},
-    floats, gear,
+    floats, gear, helicopter,
     lights::Lights,
     propeller, surfaces,
 };
@@ -265,6 +265,17 @@ pub(super) fn build(
     }
     if let Some(floats) = &look.floats {
         floats::spawn(&mut commands, &mut meshes, &paints, floats, vehicle, hull);
+    }
+    if let Some(own) = &look.helicopter {
+        helicopter::spawn(
+            &mut commands,
+            &mut meshes,
+            &mut materials,
+            &paints,
+            own,
+            vehicle,
+            hull,
+        );
     }
     if let Some(struts) = &look.struts {
         gear::spawn(&mut commands, &mut meshes, &paints, struts, vehicle, hull);

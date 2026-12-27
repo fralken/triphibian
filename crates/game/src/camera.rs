@@ -208,13 +208,13 @@ fn tilted(heading: Vec3, slope: f32) -> (Vec3, Vec3) {
 /// The haze, which hides where the drawn ground ends, for an eye at a height above the sea. Its
 /// colour follows the sky. High up it is thinner, as more ground is drawn, and looking down one
 /// still sees it.
-fn haze(scene: &Scene, plane: bool, height: f64) -> FogFalloff {
+fn haze(scene: &Scene, flies: bool, height: f64) -> FogFalloff {
     let (start, end) = match scene {
         Scene::Endless(_) => {
             let ground = reach(height);
             // The ground at the end of what is drawn is this far below, or more.
             let end = ground.hypot((height - HIGHEST).max(0.0)).min(THICK);
-            let start = if plane { 1500.0 } else { 400.0 };
+            let start = if flies { 1500.0 } else { 400.0 };
             (start * end / reach(0.0), end)
         }
         Scene::Flat(_) => (150.0, 900.0),
@@ -234,7 +234,7 @@ fn clear_up(
 ) {
     let (eye, mut fog) = camera.into_inner();
     let height = origin.0.y + f64::from(eye.translation.y);
-    fog.falloff = haze(&scene, physics.is_plane(), height);
+    fog.falloff = haze(&scene, physics.flies(), height);
 }
 
 fn spawn(
@@ -256,7 +256,7 @@ fn spawn(
             ..default()
         }),
         DistanceFog {
-            falloff: haze(&scene, physics.is_plane(), height),
+            falloff: haze(&scene, physics.flies(), height),
             ..default()
         },
         Transform::from_translation(car + rotation * Vec3::new(0.0, above, behind)),

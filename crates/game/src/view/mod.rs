@@ -1,9 +1,10 @@
 //! The vehicle as drawn: parts described by its look, and what the simulation moves: wheels that
-//! steer, spin and follow the suspension, control surfaces, propeller, lights, dents.
+//! steer, spin and follow the suspension, control surfaces, propeller, rotors, lights, dents.
 
 mod dents;
 mod floats;
 mod gear;
+mod helicopter;
 mod lights;
 mod parts;
 mod propeller;
@@ -38,6 +39,7 @@ impl Plugin for ViewPlugin {
                     propeller::blur_propeller,
                     propeller::spin_propeller,
                     propeller::turn_engine,
+                    helicopter::turn_rotors,
                 ),
             );
     }

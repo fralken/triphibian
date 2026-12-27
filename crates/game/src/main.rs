@@ -100,7 +100,8 @@ struct Options {
     /// Start with the force arrows shown.
     #[arg(long)]
     arrows: bool,
-    /// Start this many metres above the ground or the sea: a plane flying, anything else falling.
+    /// Start this many metres above the ground or the sea: a plane flying, a helicopter
+    /// standing still, anything else falling.
     #[arg(long)]
     altitude: Option<f64>,
     /// Speed of the wind over a generated world, in m/s, instead of that in its file. Its

@@ -158,13 +158,18 @@ pub(super) fn spawn(
             && strip.normal.y > 0.5
             && strip.position.x.abs() + strip.span / 2.0 > widest - 1e-6
         {
-            let side = strip.position.x.signum() as f32;
-            commands.spawn((
-                Mesh3d(tip_light.clone()),
-                MeshMaterial3d(paints.get(if side < 0.0 { left } else { right })),
-                Transform::from_xyz(side * (planform.span / 2.0 + 0.02), 0.0, 0.1),
-                ChildOf(root),
-            ));
+            for (side, paint) in [(-1.0, left), (1.0, right)] {
+                // A strip across the middle has both tips.
+                if strip.position.x * f64::from(side) < 0.0 {
+                    continue;
+                }
+                commands.spawn((
+                    Mesh3d(tip_light.clone()),
+                    MeshMaterial3d(paints.get(paint)),
+                    Transform::from_xyz(side * (planform.span / 2.0 + 0.02), 0.0, 0.1),
+                    ChildOf(root),
+                ));
+            }
         }
     }
 }
