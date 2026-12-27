@@ -1,6 +1,7 @@
 # triphibian
 
-Educational, production-quality simulator of vehicles on land, air and water, in Rust.
+Educational, production-quality simulator of vehicles on land, air and water, in Rust. It is a sandbox of
+features for games made in separate projects: no goals of play (races, scores, missions) here.
 
 ## Language
 - Chat with the user in Italian.

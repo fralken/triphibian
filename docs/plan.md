@@ -10,6 +10,10 @@ An educational project of production quality: to understand in depth how a simul
 **land, in the air and on water** works, on a random world without edges. The name means "able to
 operate on land, on water and in the air".
 
+It is a **sandbox**: features are built and tried here, and games are separate projects that take over the ideas, the
+choices and, where it helps, a copy of the code. So there are no goals of play here, such as races, deliveries or scores,
+and the program need not become a library.
+
 | Topic | Choice |
 |---|---|
 | Physics core | Rapier, plus a tiny core of our own as an exercise (`miniphysics`) |
@@ -41,6 +45,9 @@ modules and data; it does not change the force models that exist.**
 | M9a | Seaplane and amphibious car | done | [airplane.md](airplane.md#on-floats), [car.md](car.md#a-car-that-swims) |
 | M9b | Jet | done | [airplane.md](airplane.md#a-jet) |
 | M9c | Helicopter | done | [helicopter.md](helicopter.md) |
+| M11 | User interface | next, to be planned in detail | [below](#m11-user-interface) |
+| M12 | Editor of vehicles and worlds | after M11 | [below](#m12-editor-of-vehicles-and-worlds) |
+| M13 | Objects that move | after M12 | [below](#m13-objects-that-move) |
 | M9 | More extensions | not planned yet | [below](#m9-extensions-to-choose-from) |
 
 M6 was put off until after M8: water needed only the three interfaces, and the reference results of M7 are
@@ -74,16 +81,80 @@ data, that was written once for every vehicle. The numbers were kept.
 - **M9c.** A fourth kind of vehicle; a rotor as a disc, with ground effect and a descent without an engine that follows by itself; an aid that
   stops over the spot when the keys are let go, chosen by giving a simulated pilot four levels of help. A larger one on floats.
 
+## M11. User interface
+
+**Aim.** What is chosen on the command line today can be chosen on the screen, and the instruments are easier to read.
+
+**Today.** The whole interface is text (`crates/game/src/hud.rs`). Vehicle, world, seed, hour, wind and waves are options of
+the program, given to the plugins once at the start: nothing can be changed without starting again.
+
+**To include**
+- A menu for vehicle, world and conditions, and a pause menu, usable with keyboard, mouse and gamepad.
+- Changing vehicle or world without leaving the program. This is the larger part of the work: what belongs to a
+  session has to be taken away and built again.
+- Instruments drawn rather than written, where that helps.
+- A panel to change parameters while driving, for trials. It must not add keys to the driving controls.
+
+**To decide, with a trial**
+
+| Candidate | For | Against |
+|---|---|---|
+| `bevy_ui_widgets`, part of Bevy | behaviour of buttons, sliders, lists, menus, text fields; our own style; nothing to add | every widget has to be styled |
+| `bevy_feathers`, part of Bevy | the same widgets already styled, plus numbers and colours; made for editors | its authors advise against it for the interface of a game |
+| `bevy_egui`, separate | very quick to write panels with many fields | a second way to draw and to handle input; has to follow each version of Bevy |
+
+The likely choice is Bevy's own: `bevy_ui_widgets` for menus and instruments, `bevy_feathers` for the panel and the editor.
+The trial is one menu and one panel with twenty numbers, looking at the code needed, the gamepad and the time per frame.
+
+## M12. Editor of vehicles and worlds
+
+**Aim.** Make and change vehicles, generated worlds and flat worlds on the screen, and try them at once. The result is the
+same pair of text files described in [assets.md](assets.md): what the editor writes can be changed by hand, and the other way round.
+
+**Today.** The files are read and checked, never written, and only at the start. The checks already say which key is wrong,
+so the editor can show the same messages.
+
+**To include**
+- **Vehicles:** the numbers of the physics and the parts of the look, with the vehicle in view and rebuilt at each change.
+- **Generated worlds:** the numbers of the land, colours and conditions, with a map like that of `examples/map.rs`.
+- **Flat worlds:** patches, obstacles and the start placed with the mouse. Bevy has a gizmo to move and turn things.
+- Start from an existing file, save under another name, undo.
+
+**To decide, with a trial**
+- How to write a file without losing its comments, for which `toml_edit` is a candidate.
+- Whether the fields are listed by hand or follow from the structures that read the files, so that a new key appears by itself.
+- Whether it is a mode of the same program (likely) or a program of its own.
+
+**Order.** Worlds from numbers first, being the simplest, then flat worlds, then vehicles.
+
+## M13. Objects that move
+
+**Aim.** Things in the world that have mass: they are pushed, knocked over, roll, fall and float. They can be placed in flat
+worlds and in generated ones.
+
+**Today.** `Simulation::add_obstacle` adds boxes that never move, and only flat worlds have them.
+
+**To include**
+- Boxes, cylinders and spheres with a mass, a surface and a colour, described in the file of the world: crates, barrels, cones, balls.
+- Floating, with the model of hulls that vehicles use.
+- Dents, sparks and sounds of a vehicle that hits them, as with fixed obstacles.
+- Placing them in the editor.
+
+**To decide, with a trial**
+- **Ground far from the vehicle.** The ground is solid only around vehicles, so an object left behind would fall through it.
+  Either it is held still while there is no ground under it, or it has ground of its own.
+- **Generated worlds.** Objects placed one by one near the start, or scattered from the seed as the airstrips are.
+- **How many.** A step has to stay under 1 ms; objects at rest should cost almost nothing.
+- **Same input, same path.** It has to stay true with objects that touch each other.
+
 ## M9. Extensions to choose from
 
 - **Vehicles:** a flying boat with one central hull; for the helicopter, loads on a rope and dust under the rotor.
 - **Bodywork:** damage that changes the driving and the flying, with wheels and wings that bend in the physics and
   so in the drawing; parts that come off, which needs meshes that can split; a cabin that dents.
-- **World:** lakes and rivers (rivers are hard in a world without edges), gusts, downhill courses with a start and a
-  finish, slalom and jumps.
-- **Play:** races through checkpoints, deliveries with fragile cargo, fuel, events such as earthquakes,
-  a scenario editor, several players.
-- **Watching:** replay and ghost, replay cameras, slow motion, photo mode, night with headlights.
+- **World:** lakes, rivers and roads (rivers and roads are hard in a world without edges), gusts, earthquakes.
+- **Several vehicles** at once, and several players.
+- **Watching:** replay, with a second vehicle that repeats an earlier drive, replay cameras, slow motion, photo mode.
 - **Sea:** foam on the crests, waves bent by the wake, refraction, a view from under water.
 - **Clouds:** an effect when crossing the layer, breaking the 4 km repeat.
 - **Learning:** soft bodies in `miniphysics` (a few points with XPBD constraints), compared with Rapier.

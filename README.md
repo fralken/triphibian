@@ -2,7 +2,7 @@
 
 A vehicle simulator for land, air and water on a random, reproducible world, written in Rust.
 It is an educational project: the goal is to show how such a simulator works, in code that is
-documented and tested.
+documented and tested. It is a sandbox: features are built and tried here, for games made in projects of their own.
 
 ## Status
 
@@ -19,7 +19,8 @@ Suspension, tyres, drivetrain, wings and terrain are our own: [how the car works
 [the physics underneath](docs/physics.md), [water and floating](docs/water.md),
 [bodywork that dents](docs/bodywork.md), [how it is tested](docs/testing.md).
 
-What was planned at the start is done; the [work plan](docs/plan.md) lists what could come next.
+What was planned at the start is done. Next come a user interface, an editor of vehicles and worlds, and objects
+that move: see the [work plan](docs/plan.md).
 
 ## Running
 
