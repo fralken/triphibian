@@ -49,6 +49,8 @@ pub enum Lit {
     Reversing,
     /// With the power of a jet engine: dim at idle.
     Power,
+    /// While the sun is down or very low.
+    Dark,
 }
 
 /// A material.
@@ -150,6 +152,33 @@ pub enum Shape {
     },
 }
 
+/// Light that a part throws forwards in the dark.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Beam {
+    /// Distance at which it is as bright as the moon, in metres.
+    pub reach: f32,
+    /// Width of the cone, in degrees.
+    pub spread: f32,
+    /// How far it points below straight ahead, in degrees.
+    #[serde(default)]
+    pub down: f32,
+}
+
+impl Beam {
+    fn check(&self) -> Result<(), LookError> {
+        if !(5.0..=500.0).contains(&self.reach)
+            || !(5.0..=120.0).contains(&self.spread)
+            || !(-90.0..=90.0).contains(&self.down)
+        {
+            return refuse(
+                "beam: reach goes from 5 to 500 m, spread from 5 to 120 degrees and down from -90 to 90",
+            );
+        }
+        Ok(())
+    }
+}
+
 /// A piece of the vehicle.
 #[derive(Clone, Debug)]
 pub struct Part {
@@ -159,6 +188,8 @@ pub struct Part {
     pub mount: Mount,
     /// Drawn again on the other side.
     pub mirrored: bool,
+    /// For a headlight.
+    pub beam: Option<Beam>,
 }
 
 /// What every part has, whatever its shape.
@@ -172,6 +203,7 @@ struct Common {
     mount: Mount,
     #[serde(default)]
     mirrored: bool,
+    beam: Option<Beam>,
 }
 
 /// The wheels, whose place and radius are those of the physics.
@@ -551,9 +583,10 @@ impl Part {
     /// Splits the keys every part has from those of its shape, so that a key that belongs to
     /// neither is refused: `serde` cannot do that with a flattened enum.
     fn read(table: toml::Table, vehicle: &VehicleConfig) -> Result<Self, LookError> {
-        let (common, shape): (toml::Table, toml::Table) = table
-            .into_iter()
-            .partition(|(key, _)| ["paint", "at", "mount", "mirrored"].contains(&key.as_str()));
+        let (common, shape): (toml::Table, toml::Table) =
+            table.into_iter().partition(|(key, _)| {
+                ["paint", "at", "mount", "mirrored", "beam"].contains(&key.as_str())
+            });
         let read = |e: toml::de::Error| LookError(e.message().to_owned());
         let common: Common = toml::Value::Table(common).try_into().map_err(read)?;
         let shape: Shape = toml::Value::Table(shape).try_into().map_err(read)?;
@@ -563,6 +596,7 @@ impl Part {
             at: Vec3::from_array(common.at),
             mount: common.mount,
             mirrored: common.mirrored,
+            beam: common.beam,
         };
         part.check(vehicle)?;
         Ok(part)
@@ -571,6 +605,9 @@ impl Part {
     fn check(&self, vehicle: &VehicleConfig) -> Result<(), LookError> {
         if !self.at.is_finite() {
             return refuse("at must be finite");
+        }
+        if let Some(beam) = &self.beam {
+            beam.check()?;
         }
         // A boat, or a car that swims.
         let boat = vehicle.outboard().is_some();
@@ -840,6 +877,7 @@ mod tests {
                 "shape = \"box\"\npaint = \"headlight\"",
                 vec!["part 5", "mirorred"],
             ),
+            ("reach = 0.0", "reach = 110.0", vec!["part 5", "reach"]),
             ("tyre = \"tar\"", "tyre = \"rubber\"", vec!["wheels", "tar"]),
             ("drawn_for = [0.0,", "drawn_for = [0.85,", vec!["drawn_for"]),
             ("pitch = 0.0", "pitch = 1.0", vec!["pitch"]),

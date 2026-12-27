@@ -43,6 +43,12 @@ metallic = 0.8
 colour = [0.08, 0.08, 0.09]
 roughness = 0.6
 
+[paints.headlight]
+colour = [0.95, 0.93, 0.8]
+roughness = 0.2
+glow = [6.0, 5.4, 4.2]
+lit = "dark"
+
 # The fuselage, through cross sections: [z, half width, half height, y of the middle].
 # A roundness of 1 is an ellipse; smaller values have corners.
 [[parts]]
@@ -108,6 +114,14 @@ chord = 0.14
 pitch = 20.053523
 thickness = 0.12
 camber = 0.04
+
+# The headlight, in the cowling, under the propeller: it comes on by itself in the dark.
+[[parts]]
+shape = "box"
+paint = "headlight"
+size = [0.18, 0.09, 0.04]
+at = [0.0, -0.22, -2.42]
+beam = { reach = 180.0, spread = 30.0, down = 4.0 }
 
 # Wings, tailplane and fin, drawn from the strips of the physics.
 [surfaces]

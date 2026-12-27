@@ -24,6 +24,8 @@ metallic = 0.6
 [paints.headlight]
 colour = [1.0, 0.88, 0.5]
 roughness = 0.2
+glow = [6.0, 5.4, 4.2]
+lit = "dark"
 
 [paints.brake_light]
 colour = [0.25, 0.02, 0.02]
@@ -155,6 +157,7 @@ paint = "headlight"
 size = [0.24, 0.2, 0.03]
 at = [0.66, 0.02, -2.09]
 mirrored = true
+beam = { reach = 130.0, spread = 60.0, down = 2.0 }
 
 [[parts]]
 shape = "box"

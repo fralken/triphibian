@@ -47,6 +47,12 @@ glow = [4.0, 0.0, 0.0]
 colour = [0.0, 0.5, 0.0]
 glow = [0.0, 3.0, 0.0]
 
+[paints.headlight]
+colour = [0.95, 0.93, 0.8]
+roughness = 0.2
+glow = [6.0, 5.4, 4.2]
+lit = "dark"
+
 # The bottom, painted red to just above the water line.
 [[parts]]
 shape = "keel"
@@ -247,6 +253,14 @@ pitch = 30.0
 thickness = 0.1
 camber = 0.03
 at = [0.0, 0.0, 0.3]
+
+# The headlight, on the bow: it comes on by itself in the dark.
+[[parts]]
+shape = "box"
+paint = "headlight"
+size = [0.24, 0.12, 0.1]
+at = [0.0, 0.54, -3.3]
+beam = { reach = 70.0, spread = 60.0, down = 2.0 }
 
 [camera]
 behind = 13.0

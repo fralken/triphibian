@@ -33,6 +33,12 @@ colour = [0.75, 0.76, 0.78]
 roughness = 0.35
 metallic = 0.8
 
+[paints.headlight]
+colour = [0.95, 0.93, 0.8]
+roughness = 0.2
+glow = [6.0, 5.4, 4.2]
+lit = "dark"
+
 # The bottom, a V whose sides rise above the keel, closed up to the floor of the cockpit. The floor
 # is well above the water line, so that the sea is never seen inside the boat.
 [[parts]]
@@ -173,6 +179,14 @@ paint = "alloy"
 mount = "propeller"
 size = [0.06, 0.36, 0.03]
 at = [0.0, 0.0, 0.32]
+
+# The headlight, on the foredeck: it comes on by itself in the dark.
+[[parts]]
+shape = "box"
+paint = "headlight"
+size = [0.16, 0.1, 0.1]
+at = [0.0, 0.27, -2.2]
+beam = { reach = 70.0, spread = 50.0, down = 2.0 }
 
 [camera]
 behind = 9.0

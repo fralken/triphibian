@@ -22,8 +22,10 @@ metallic = 0.6
 [paints.headlight]
 colour = [0.95, 0.93, 0.8]
 roughness = 0.2
+glow = [6.0, 5.4, 4.2]
+lit = "dark"
 
-# A paint that glows does so always, or only while braking or reversing.
+# A paint that glows does so always, or only while braking, reversing or in the dark.
 [paints.brake_light]
 colour = [0.25, 0.02, 0.02]
 roughness = 0.3
@@ -85,6 +87,7 @@ paint = "headlight"
 size = [0.3, 0.1, 0.03]
 at = [0.6, 0.0, -1.91]
 mirrored = true
+beam = { reach = 110.0, spread = 60.0, down = 2.0 }
 
 [[parts]]
 shape = "box"

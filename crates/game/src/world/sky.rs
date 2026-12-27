@@ -100,6 +100,12 @@ pub(crate) fn look(hour: f32) -> Look {
     }
 }
 
+/// Whether it is dark enough for lights: at night, and while the sun is very low.
+pub(crate) fn is_dark(hour: f32) -> bool {
+    let look = look(hour);
+    !look.sun_up || look.towards.y < 0.12
+}
+
 /// The colours of the sky at the horizon and overhead at an hour, in linear light, for the sea to
 /// mirror.
 pub(crate) fn sky_colours(hour: f32) -> (LinearRgba, LinearRgba) {
@@ -300,6 +306,16 @@ mod tests {
         // Low sun, red sky.
         assert!(evening.horizon.x > evening.horizon.z);
         assert!(noon.horizon.x < noon.horizon.z);
+    }
+
+    #[test]
+    fn it_is_dark_at_night_and_at_dusk_but_not_by_day() {
+        for hour in [0.0, 4.0, 6.0, 18.0, 18.6, 22.0] {
+            assert!(is_dark(hour), "light at {hour}");
+        }
+        for hour in [8.0, 12.0, 16.0] {
+            assert!(!is_dark(hour), "dark at {hour}");
+        }
     }
 
     #[test]

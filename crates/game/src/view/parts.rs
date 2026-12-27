@@ -11,7 +11,7 @@ use super::{
     Hull, Wheels,
     dents::{Bends, Grid},
     floats, gear, helicopter,
-    lights::Lights,
+    lights::{self, Lights},
     propeller, surfaces,
 };
 use crate::files::vehicle_look::{Across, Lit, Mount, Paint, Part, Shape, VehicleLook};
@@ -251,6 +251,12 @@ pub(super) fn build(
             ));
             if let Some(bends) = bends {
                 drawn.insert(bends);
+            }
+            if let Some(beam) = &part.beam {
+                commands.spawn((
+                    lights::headlight(beam, transform.translation),
+                    ChildOf(parent),
+                ));
             }
         }
         if let (Shape::Blades { radius, .. }, VehicleConfig::Plane(_)) = (&part.shape, vehicle) {

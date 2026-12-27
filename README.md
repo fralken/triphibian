@@ -8,6 +8,7 @@ documented and tested. It is a sandbox: features are built and tried here, for g
 
 A car can be driven, and a light aeroplane, a jet or a helicopter flown, across a world without edges, made from a seed:
 coasts, hills, mountains and airstrips, under a sky with a time of day, and with a wind if asked.
+At night every vehicle turns on its headlights.
 Vehicles and worlds are text files: [make your own](docs/assets.md) without building anything.
 A motorboat can be taken out on a sea with waves, a seaplane takes off from it and an amphibious car drives into it
 and out again; any car, plane or helicopter that reaches the water floats.

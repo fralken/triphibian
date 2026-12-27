@@ -42,6 +42,12 @@ glow = [0.0, 3.0, 0.0]
 colour = [0.6, 0.02, 0.02]
 glow = [5.0, 0.1, 0.05]
 
+[paints.headlight]
+colour = [0.95, 0.93, 0.8]
+roughness = 0.2
+glow = [6.0, 5.4, 4.2]
+lit = "dark"
+
 # The cabin, through cross sections: [z, half width, half height, y of the middle]. A long, tall room
 # for people and stretchers, with a short nose.
 [[parts]]
@@ -150,6 +156,14 @@ shape = "box"
 paint = "beacon"
 size = [0.07, 0.06, 0.07]
 at = [0.0, -0.79, 0.3]
+
+# The headlight, under the nose: it comes on by itself in the dark.
+[[parts]]
+shape = "box"
+paint = "headlight"
+size = [0.22, 0.1, 0.12]
+at = [0.0, -0.74, -1.45]
+beam = { reach = 90.0, spread = 50.0, down = 20.0 }
 
 # The rest, drawn from the physics: rotors, boom and floats. There are no skids to paint.
 [helicopter]

@@ -157,7 +157,7 @@ simulation does not work that out, so the file says it, with a lower `aspect` fo
 | Table | Keys |
 |---|---|
 | `drawn_for` | half extents of the hull the parts were drawn for; needed |
-| `[paints.NAME]` | `colour`; optional `roughness` (0.5), `metallic` (0), `glow` (linear light, may pass 1) and `lit`: `"always"`, `"braking"`, `"reversing"` or `"power"`, that of a jet engine |
+| `[paints.NAME]` | `colour`; optional `roughness` (0.5), `metallic` (0), `glow` (linear light, may pass 1) and `lit`: `"always"`, `"braking"` (dim in the dark, as a tail light), `"reversing"`, `"dark"` or `"power"`, that of a jet engine |
 | `[[parts]]` | the pieces, below |
 | `[wheels]` | `width`, and the paints `tyre`, `cap`, `spokes`; needed with wheels |
 | `[floats]` | `paint`; needed with floats |
@@ -183,6 +183,7 @@ Every part has a `shape`, a `paint` and, if needed:
 |---|---|
 | `at` | where its middle is; for a frustum also the middle of its height. `[0, 0, 0]` if left out |
 | `mirrored` | `true` draws it again on the other side |
+| `beam` | makes it a headlight, which comes on by itself in the dark: `{ reach, spread, down }`. `reach` is the distance in metres where it is as bright as the moon, `spread` the width of the cone and `down` how far it points below straight ahead (0), both in degrees. Give the part a paint with `lit = "dark"` |
 | `mount` | what it moves with: `"hull"`; `"engine"`, whose place is the origin of the part and which turns with the helm if it is an outboard; `"propeller"`, which spins. A car has the last two only with an `[outboard]`, a jet has no `"propeller"`, and a helicopter neither |
 
 | `shape` | Keys | What it is |

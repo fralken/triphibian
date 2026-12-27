@@ -174,7 +174,8 @@ through the cloud that is really between it and the sun, whatever the hour. It d
 light, on ground and vehicles alike. The projection takes its axes from the sun, which turn with its
 azimuth, so the drawn sheet turns its pattern the same way (`cloud_light` in `world/clouds.rs`, with a test
 that a shadow lies under its cloud). Not in the flat worlds, which have no clouds. `--time` sets the hour and `N` moves it on by two; time
-does not pass by itself. Nights are dark until vehicles get headlights.
+does not pass by itself. At night, and while the sun is very low, vehicles turn on their headlights (`view/lights.rs`).
+These throw no shadows, so their light goes through obstacles: a shadow would cost another drawing of the scene for each lamp.
 
 ## Looking at it
 
