@@ -3,8 +3,8 @@
 use glam::{DQuat, DVec3};
 
 use crate::{
-    BoatConfig, BowConfig, BuoyancyConfig, CarConfig, ConfigError, OutboardConfig, PlaneConfig,
-    ShellConfig, VehicleSpec,
+    BoatConfig, BowConfig, BuoyancyConfig, CarConfig, ConfigError, HelicopterConfig,
+    OutboardConfig, PlaneConfig, ShellConfig, VehicleSpec,
 };
 
 /// The outline of a hull that meets the water, in the coordinates of the vehicle.
@@ -31,17 +31,21 @@ pub enum VehicleConfig {
     Plane(PlaneConfig),
     /// With an outboard engine.
     Boat(BoatConfig),
+    /// With a rotor.
+    Helicopter(HelicopterConfig),
 }
 
 impl VehicleConfig {
     /// Reads and checks a vehicle file. A file with axles is a car; one with an outboard engine is
-    /// a boat; one with lifting surfaces is an aircraft.
+    /// a boat; one with a rotor is a helicopter; one with lifting surfaces is an aircraft.
     pub fn from_toml(text: &str) -> Result<Self, ConfigError> {
         let table: toml::Table = toml::from_str(text).map_err(ConfigError::Parse)?;
         if table.contains_key("axles") {
             CarConfig::from_toml(text).map(Self::Car)
         } else if table.contains_key("outboard") {
             BoatConfig::from_toml(text).map(Self::Boat)
+        } else if table.contains_key("rotor") {
+            HelicopterConfig::from_toml(text).map(Self::Helicopter)
         } else if table.contains_key("surfaces") {
             PlaneConfig::from_toml(text).map(Self::Plane)
         } else {
@@ -55,6 +59,7 @@ impl VehicleConfig {
             Self::Car(car) => car.body.mass,
             Self::Plane(plane) => plane.body.mass,
             Self::Boat(boat) => boat.body.mass,
+            Self::Helicopter(helicopter) => helicopter.body.mass,
         }
     }
 
@@ -65,6 +70,7 @@ impl VehicleConfig {
             Self::Car(car) => car.shell,
             Self::Plane(plane) => plane.shell,
             Self::Boat(boat) => boat.shell,
+            Self::Helicopter(helicopter) => helicopter.shell,
         }
     }
 
@@ -74,6 +80,7 @@ impl VehicleConfig {
             Self::Car(car) => &mut car.shell,
             Self::Plane(plane) => &mut plane.shell,
             Self::Boat(boat) => &mut boat.shell,
+            Self::Helicopter(helicopter) => &mut helicopter.shell,
         } = None;
     }
 
@@ -83,13 +90,14 @@ impl VehicleConfig {
             Self::Car(car) => car.body.half_extents,
             Self::Plane(plane) => plane.body.half_extents,
             Self::Boat(boat) => boat.body.half_extents,
+            Self::Helicopter(helicopter) => helicopter.body.half_extents,
         }
     }
 
     /// Whether the vehicle lives on the water and has nothing to stand on land with.
     pub fn afloat(&self) -> bool {
         match self {
-            Self::Car(_) => false,
+            Self::Car(_) | Self::Helicopter(_) => false,
             Self::Plane(plane) => plane.gear.is_empty(),
             Self::Boat(_) => true,
         }
@@ -99,14 +107,18 @@ impl VehicleConfig {
     pub fn outboard(&self) -> Option<&OutboardConfig> {
         match self {
             Self::Car(car) => car.outboard.as_ref(),
-            Self::Plane(_) => None,
+            Self::Plane(_) | Self::Helicopter(_) => None,
             Self::Boat(boat) => Some(&boat.outboard),
         }
     }
 
     /// Whether the vehicle has wheels.
     pub fn has_wheels(&self) -> bool {
-        !self.afloat()
+        match self {
+            Self::Car(_) => true,
+            Self::Plane(plane) => !plane.gear.is_empty(),
+            Self::Boat(_) | Self::Helicopter(_) => false,
+        }
     }
 
     /// The hulls that the vehicle rides the water on: the floats of a seaplane, or else the hull.
@@ -120,6 +132,7 @@ impl VehicleConfig {
                 plane.buoyancy.as_ref()
             }
             Self::Boat(boat) => Some(&boat.buoyancy),
+            Self::Helicopter(helicopter) => helicopter.buoyancy.as_ref(),
         };
         vec![HullShape {
             centre: DVec3::ZERO,
@@ -134,6 +147,7 @@ impl VehicleConfig {
             Self::Car(car) => car.footprint(),
             Self::Plane(plane) => plane.footprint(),
             Self::Boat(boat) => boat.footprint(),
+            Self::Helicopter(helicopter) => helicopter.footprint(),
         }
     }
 
@@ -144,6 +158,7 @@ impl VehicleConfig {
             Self::Car(car) => car.ride_height(),
             Self::Plane(plane) => plane.ride_height(),
             Self::Boat(boat) => boat.ride_height(),
+            Self::Helicopter(helicopter) => helicopter.ride_height(),
         }
     }
 
@@ -154,6 +169,7 @@ impl VehicleConfig {
             Self::Car(car) => car.vehicle(ground, rotation),
             Self::Plane(plane) => plane.vehicle(ground, rotation),
             Self::Boat(boat) => boat.vehicle(ground, rotation),
+            Self::Helicopter(helicopter) => helicopter.vehicle(ground, rotation),
         }
     }
 }

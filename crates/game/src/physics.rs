@@ -123,11 +123,12 @@ pub struct Flight {
     pub stall: f64,
 }
 
-/// The speed at which an aircraft starts in the air, in m/s: well above its stall.
+/// The speed at which an aircraft starts in the air, in m/s: well above its stall. A helicopter
+/// starts standing still.
 fn launch_speed(config: &VehicleConfig) -> f64 {
     match config {
         VehicleConfig::Plane(plane) => LAUNCH.max(1.4 * plane.stall_speed()),
-        VehicleConfig::Car(_) | VehicleConfig::Boat(_) => 0.0,
+        VehicleConfig::Car(_) | VehicleConfig::Boat(_) | VehicleConfig::Helicopter(_) => 0.0,
     }
 }
 
@@ -214,6 +215,7 @@ impl Physics {
         let pose = pose(&sim.state(id));
         let strips = match &config {
             VehicleConfig::Plane(plane) => plane.strips(),
+            VehicleConfig::Helicopter(helicopter) => helicopter.strips(),
             VehicleConfig::Car(_) | VehicleConfig::Boat(_) => Vec::new(),
         };
         let mut physics = Self {
@@ -263,7 +265,7 @@ impl Physics {
     pub fn is_plane(&self) -> bool {
         match self.config {
             VehicleConfig::Plane(_) => true,
-            VehicleConfig::Car(_) | VehicleConfig::Boat(_) => false,
+            VehicleConfig::Car(_) | VehicleConfig::Boat(_) | VehicleConfig::Helicopter(_) => false,
         }
     }
 
@@ -271,7 +273,7 @@ impl Physics {
     pub fn jet(&self) -> Option<&JetConfig> {
         match &self.config {
             VehicleConfig::Plane(plane) => plane.jet.as_ref(),
-            VehicleConfig::Car(_) | VehicleConfig::Boat(_) => None,
+            VehicleConfig::Car(_) | VehicleConfig::Boat(_) | VehicleConfig::Helicopter(_) => None,
         }
     }
 
@@ -294,7 +296,7 @@ impl Physics {
     pub fn air_brake(&self) -> Option<&AirBrakeConfig> {
         match &self.config {
             VehicleConfig::Plane(plane) => plane.air_brake.as_ref(),
-            VehicleConfig::Car(_) | VehicleConfig::Boat(_) => None,
+            VehicleConfig::Car(_) | VehicleConfig::Boat(_) | VehicleConfig::Helicopter(_) => None,
         }
     }
 

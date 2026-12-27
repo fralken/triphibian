@@ -105,7 +105,7 @@ cargo run --release -p triphibian-game -- --demo --screenshot car.png --after 4 
 | `<scenario>` | needed | one of those below |
 | `--seconds <seconds>` | 4 | simulated time, up to 3600 |
 | `--out <file>` | the terminal | where to write the CSV: one row for each step of 1/240 s |
-| `--vehicle <path>` | the shipped one | vehicle file for the scenarios of a car, a plane or a boat. A path, not a name, and of the same kind |
+| `--vehicle <path>` | the shipped one | vehicle file for the scenarios of a car, a plane, a helicopter or a boat. A path, not a name, and of the same kind |
 | `--engine <rapier or mini>` | `rapier` | `rapier` is the physics of the game, `mini` our [own small core](docs/physics.md#a-physics-engine-in-small-miniphysics), for the first three scenarios only |
 
 | Scenario | What happens |
@@ -126,6 +126,7 @@ cargo run --release -p triphibian-game -- --demo --screenshot car.png --after 4 
 | `plane-glide` | a glide from 300 m with the engine off |
 | `seaplane-takeoff` | the seaplane leaving a flat sea at full throttle |
 | `jet-takeoff` | the jet taking off at full throttle |
+| `helicopter-hover` | the helicopter climbing, flying forwards, then stopping by itself |
 | `float-calm` | a box dropped into a flat sea |
 | `float-waves` | a box on waves of half a metre |
 | `boat-run` | full throttle from rest |

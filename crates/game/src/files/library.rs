@@ -234,7 +234,8 @@ mod tests {
         let assets = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets"));
         let all = names(&assets.join("vehicles"), &[]);
         assert!(all.len() > VEHICLES.len(), "{all:?}");
-        for name in all {
+        // The helicopter has no look yet: see M9c in `docs/plan.md`.
+        for name in all.into_iter().filter(|name| name != "helicopter") {
             let (_, look) = vehicle(&name, assets).unwrap_or_else(|e| panic!("{e}"));
             assert_eq!(look.scale, bevy::prelude::Vec3::ONE, "{name}");
         }

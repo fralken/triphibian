@@ -5,11 +5,12 @@ use clap::ValueEnum;
 use crate::boating;
 use crate::driving::{self, CarSample};
 use crate::flying::{self, PlaneSample};
+use crate::hovering;
 use triphibian_miniphysics::{Plane, RigidBody, World};
 use triphibian_sim::{
-    BoatConfig, BuoyancyConfig, CarConfig, DQuat, DVec3, Floating, ForceModel, GRAVITY, Obstacle,
-    PlaneConfig, PlaneWorld, STEP, SeaWorld, Simulation, Surface, SurfaceKind, VehicleConfig,
-    VehicleSpec, Waves,
+    BoatConfig, BuoyancyConfig, CarConfig, DQuat, DVec3, Floating, ForceModel, GRAVITY,
+    HelicopterConfig, Obstacle, PlaneConfig, PlaneWorld, STEP, SeaWorld, Simulation, Surface,
+    SurfaceKind, VehicleConfig, VehicleSpec, Waves,
 };
 
 const SEAPLANE: &str = include_str!("../../../assets/vehicles/seaplane.toml");
@@ -65,6 +66,8 @@ pub enum Scenario {
     SeaplaneTakeoff,
     /// A jet taking off at full throttle.
     JetTakeoff,
+    /// A helicopter that climbs, flies forwards and is let go. It runs in the simulator only.
+    HelicopterHover,
     /// A box dropped, heeled, into a flat sea. Water scenarios run in the simulator only.
     FloatCalm,
     /// A box floating on waves of half a metre.
@@ -168,6 +171,7 @@ impl Scenario {
             | Self::PlaneGlide
             | Self::SeaplaneTakeoff
             | Self::JetTakeoff
+            | Self::HelicopterHover
             | Self::BoatRun
             | Self::BoatTurn
             | Self::BoatWaves => level,
@@ -189,7 +193,7 @@ impl Scenario {
             | Self::BoatRun
             | Self::BoatTurn
             | Self::BoatWaves => 20.0,
-            Self::SeaplaneTakeoff => 30.0,
+            Self::SeaplaneTakeoff | Self::HelicopterHover => 30.0,
         }
     }
 
@@ -212,6 +216,10 @@ impl Scenario {
         )
     }
 
+    pub fn is_helicopter(self) -> bool {
+        self == Self::HelicopterHover
+    }
+
     pub fn is_boat(self) -> bool {
         matches!(self, Self::BoatRun | Self::BoatTurn | Self::BoatWaves)
     }
@@ -230,7 +238,7 @@ impl Scenario {
 }
 
 /// Runs a scenario and returns one sample per step, including the initial state. `vehicle`
-/// replaces the standard car, plane or boat in their scenarios.
+/// replaces the standard car, plane, helicopter or boat in their scenarios.
 pub fn run(
     scenario: Scenario,
     engine: Engine,
@@ -246,6 +254,7 @@ pub fn run(
             scenario.is_plane() && file.afloat() == (scenario == Scenario::SeaplaneTakeoff)
         }
         Some(VehicleConfig::Boat(_)) => scenario.is_boat(),
+        Some(VehicleConfig::Helicopter(_)) => scenario.is_helicopter(),
         None => true,
     };
     if !fits {
@@ -255,6 +264,7 @@ pub fn run(
     let simulator_only = scenario == Scenario::Ramp
         || scenario.is_car()
         || scenario.is_plane()
+        || scenario.is_helicopter()
         || scenario.is_water()
         || scenario.is_boat();
     match engine {
@@ -280,6 +290,13 @@ pub fn run(
                 _ => PlaneConfig::standard(),
             };
             Ok(flying::run(scenario, &plane, steps))
+        }
+        Engine::Rapier if scenario.is_helicopter() => {
+            let helicopter = match vehicle {
+                Some(VehicleConfig::Helicopter(helicopter)) => helicopter.clone(),
+                _ => HelicopterConfig::standard(),
+            };
+            Ok(hovering::run(&helicopter, steps))
         }
         Engine::Rapier if scenario.is_boat() => {
             let boat = match vehicle {
@@ -407,6 +424,7 @@ mod tests {
                             scenario == Scenario::Ramp
                                 || scenario.is_car()
                                 || scenario.is_plane()
+                                || scenario.is_helicopter()
                                 || scenario.is_water()
                                 || scenario.is_boat()
                         );

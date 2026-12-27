@@ -14,6 +14,8 @@ pub struct Telemetry {
     pub foils: Vec<FoilTelemetry>,
     /// One entry per engine or propeller.
     pub engines: Vec<EngineTelemetry>,
+    /// The main rotor of a helicopter.
+    pub rotor: Option<RotorTelemetry>,
     /// One entry per buoyancy cell that is in the water.
     pub water: Vec<WaterTelemetry>,
     /// Whether the brake pedal is pressed, for brake lights.
@@ -25,6 +27,7 @@ impl Telemetry {
         self.wheels.clear();
         self.foils.clear();
         self.engines.clear();
+        self.rotor = None;
         self.water.clear();
         self.braking = false;
     }
@@ -110,6 +113,17 @@ pub struct EngineTelemetry {
     pub gear: i8,
     /// How much power is asked of the engine, from 0 to 1.
     pub throttle: f64,
+}
+
+/// State of the main rotor of a helicopter.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct RotorTelemetry {
+    /// How fast it turns, over its usual speed.
+    pub speed: f64,
+    /// How far its disc leans against the mast, ahead and to the right, in radians.
+    pub tilt: [f64; 2],
+    /// Push along the axis of the disc, in newtons.
+    pub thrust: f64,
 }
 
 /// How far the bodywork of a vehicle is from where it belongs.

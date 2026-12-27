@@ -90,6 +90,24 @@ Gamepad: triggers, left stick, Y as T,
 right bumper and right stick look round, D-pad up and down zoom,
 click the stick for the chase view";
 
+const HELICOPTER_HELP: &str = "\
+W / S    climb / sink (let go: it holds its height)
+Up / Down       forwards / backwards
+Left / Right    sideways, or into a turn when fast
+A / D    turn on the spot
+Let go of everything and it stops over the ground
+R        back to the start          T    upright, on dry land
+F        force arrows               P    pause
+M        sound on/off               H    hide this help
+N        later in the day
+Mouse    drag with a button: look round; wheel or two fingers: zoom
+C        back to the chase view
+
+Gamepad: left stick tilts, triggers climb and sink,
+right stick turns, Y as T,
+right bumper and right stick look round, D-pad up and down zoom,
+click the stick for the chase view";
+
 pub struct HudPlugin {
     pub arrows: bool,
 }
@@ -126,6 +144,7 @@ fn help(physics: &Physics) -> String {
         VehicleConfig::Plane(_) if physics.config.has_wheels() => PLANE_HELP,
         VehicleConfig::Plane(_) => SEAPLANE_HELP,
         VehicleConfig::Boat(_) => BOAT_HELP,
+        VehicleConfig::Helicopter(_) => HELICOPTER_HELP,
     };
     if physics.air_brake().is_some() {
         text.replace(
@@ -232,6 +251,12 @@ fn build(mut commands: Commands, mut gizmos: ResMut<GizmoConfigStore>, physics: 
             ("magenta  one of them has stalled", SEPARATED),
             ("white    thrust of the propeller", THRUST),
             ("blue     velocity of the boat", VELOCITY),
+        ],
+        VehicleConfig::Helicopter(_) => vec![
+            ("white    thrust of the rotor", THRUST),
+            ("cyan     air on a strip of the tail", AIR),
+            ("magenta  a strip that has stalled", SEPARATED),
+            ("blue     velocity of the helicopter", VELOCITY),
         ],
     };
     lines.push((scale.as_str(), Color::WHITE));

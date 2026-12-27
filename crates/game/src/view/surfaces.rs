@@ -49,6 +49,8 @@ fn strips(vehicle: &VehicleConfig) -> (Vec<FoilSpec>, impl Fn(FoilControl) -> f6
             (plane.strips(), aileron, elevator, rudder, 0.0)
         }
         VehicleConfig::Boat(boat) => (boat.strips(), 0.0, 0.0, 0.0, boat.outboard.max_angle),
+        // Tailplane and fin have no moving parts: the rotors do the steering.
+        VehicleConfig::Helicopter(helicopter) => (helicopter.strips(), 0.0, 0.0, 0.0, 0.0),
     };
     let travel = move |control| match control {
         FoilControl::Aileron => aileron,

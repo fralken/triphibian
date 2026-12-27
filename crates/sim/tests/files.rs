@@ -47,6 +47,7 @@ fn every_shipped_vehicle_is_accepted() {
         "jet",
         "boat",
         "trawler",
+        "helicopter",
     ] {
         if let Err(error) = VehicleConfig::from_toml(&file(name)) {
             panic!("{name}: {error}");
@@ -57,7 +58,7 @@ fn every_shipped_vehicle_is_accepted() {
 #[test]
 fn the_same_mistake_is_refused_with_the_same_words_in_every_vehicle_that_can_make_it() {
     let (all, wheeled) = (
-        ["car", "plane", "boat"].as_slice(),
+        ["car", "plane", "boat", "helicopter"].as_slice(),
         ["car", "plane"].as_slice(),
     );
     for (vehicles, key, value) in [
@@ -72,7 +73,7 @@ fn the_same_mistake_is_refused_with_the_same_words_in_every_vehicle_that_can_mak
         (wheeled, "shape_long", "5.0"),
         (wheeled, "shape_lat", "0.2"),
         (wheeled, "rolling_resistance", "-0.1"),
-        (&["plane", "boat"], "chord", "0.0"),
+        (&["plane", "boat", "helicopter"], "chord", "0.0"),
         (&["amphibian", "boat"], "static_thrust", "0.0"),
         // Of one vehicle only.
         (&["car"], "aid_slip", "-5.0"),
@@ -80,7 +81,7 @@ fn the_same_mistake_is_refused_with_the_same_words_in_every_vehicle_that_can_mak
         (&["car"], "anti_lock_slip", "-1.0"),
         (&["car"], "anti_roll", "-1.0"),
         (&["car"], "shift_up_rpm", "90000.0"),
-        (&["plane"], "inertia", "[0.0, 1.0, 1.0]"),
+        (&["plane", "helicopter"], "inertia", "[0.0, 1.0, 1.0]"),
         (&["plane"], "aileron", "nan"),
         (&["plane"], "fade_speed", "0.0"),
         (&["jet"], "exhaust_speed", "0.0"),
@@ -88,6 +89,14 @@ fn the_same_mistake_is_refused_with_the_same_words_in_every_vehicle_that_can_mak
         (&["jet"], "load", "[2.0, 7.0]"),
         (&["jet"], "roll_full_to", "0.0"),
         (&["jet"], "angle", "120.0"),
+        (&["helicopter"], "solidity", "1.5"),
+        (&["helicopter"], "collective", "[16.0, 0.0]"),
+        (&["helicopter"], "thrust", "0.0"),
+        (&["helicopter"], "track", "0.0"),
+        (&["helicopter"], "bottom", "-0.5"),
+        (&["helicopter"], "depth", "-0.1"),
+        (&["helicopter"], "tilt", "[25.0, 80.0]"),
+        (&["helicopter"], "strength", "0.0"),
     ] {
         let said: Vec<&str> = vehicles
             .iter()
@@ -100,7 +109,7 @@ fn the_same_mistake_is_refused_with_the_same_words_in_every_vehicle_that_can_mak
 
 #[test]
 fn a_bow_longer_than_the_hull_is_refused_in_every_vehicle() {
-    for vehicle in ["car", "plane", "boat"] {
+    for vehicle in ["car", "plane", "boat", "helicopter"] {
         let mut table: toml::Table = file(vehicle).parse().expect("valid TOML");
         let bow = "length = 90.0\nwidth = 0.5".parse::<toml::Table>().unwrap();
         table["buoyancy"]

@@ -353,6 +353,7 @@ impl VehicleLook {
             VehicleConfig::Plane(plane) if plane.jet.is_some() => JET,
             VehicleConfig::Plane(_) => PLANE,
             VehicleConfig::Boat(_) => BOAT,
+            VehicleConfig::Helicopter(_) => return refuse("helicopters cannot be drawn yet"),
         };
         Self::from_toml(text, vehicle)
     }

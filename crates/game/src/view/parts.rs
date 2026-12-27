@@ -48,7 +48,7 @@ fn plan(vehicle: &VehicleConfig) -> Plan {
         bow: match vehicle {
             VehicleConfig::Boat(boat) => boat.buoyancy.bow,
             VehicleConfig::Car(car) => car.buoyancy.and_then(|buoyancy| buoyancy.bow),
-            VehicleConfig::Plane(_) => None,
+            VehicleConfig::Plane(_) | VehicleConfig::Helicopter(_) => None,
         },
     }
 }
@@ -276,7 +276,7 @@ pub(super) fn build(
             VehicleConfig::Plane(plane) => {
                 (plane.gear.len(), plane.wheel.map_or(0.0, |w| w.radius))
             }
-            VehicleConfig::Boat(_) => (0, 0.0),
+            VehicleConfig::Boat(_) | VehicleConfig::Helicopter(_) => (0, 0.0),
         };
         let wheels = Wheels::new(&mut meshes, &paints, wheels, radius as f32);
         for index in 0..count {

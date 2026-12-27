@@ -23,20 +23,21 @@ pub use error::ConfigError;
 pub use forces::{
     AirBrake, AirBrakeConfig, AxleConfig, BowConfig, BrakeConfig, BuoyancyConfig, Drag, Drivetrain,
     EngineConfig, EngineOutput, FloatPiece, Floating, Foil, FoilControl, FoilSpec, ForceModel,
-    Gear, GearboxConfig, GroundSteeringConfig, Jet, JetConfig, LegConfig, Outboard, OutboardConfig,
-    Propeller, PropellerConfig, RunningGear, Section, Stabiliser, StabiliserConfig, SteeringConfig,
-    Step, SurfaceConfig, SuspensionConfig, TractionConfig, TyreConfig, WheelConfig, grip_curve,
+    Gear, GearboxConfig, GroundSteeringConfig, Held, Hold, HoldConfig, Jet, JetConfig, LegConfig,
+    Outboard, OutboardConfig, Propeller, PropellerConfig, Rotor, RotorConfig, RunningGear, Section,
+    Stabiliser, StabiliserConfig, SteeringConfig, Step, SurfaceConfig, SuspensionConfig,
+    TailRotorConfig, TractionConfig, TyreConfig, WheelConfig, grip_curve,
 };
 pub use ground::{Ground, GroundHit};
 pub use shell::ShellConfig;
 pub use simulation::{HullPart, Obstacle, Simulation, VehicleId, VehicleSpec, VehicleState};
 pub use telemetry::{
-    Contact, Dents, EngineTelemetry, FoilTelemetry, Impact, Splash, Telemetry, WaterTelemetry,
-    WheelTelemetry,
+    Contact, Dents, EngineTelemetry, FoilTelemetry, Impact, RotorTelemetry, Splash, Telemetry,
+    WaterTelemetry, WheelTelemetry,
 };
 pub use vehicles::{
-    BoatConfig, BodyConfig, CarConfig, FloatsConfig, HullShape, PlaneBodyConfig, PlaneConfig,
-    TravelConfig, VehicleConfig,
+    BoatConfig, BodyConfig, BoomConfig, CarConfig, FloatsConfig, HelicopterConfig, HullShape,
+    PlaneBodyConfig, PlaneConfig, SkidsConfig, TravelConfig, VehicleConfig,
 };
 
 pub use glam::{DQuat, DVec3};

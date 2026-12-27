@@ -20,7 +20,7 @@ struct Args {
     /// Simulated time, in seconds.
     #[arg(long, default_value_t = 4.0)]
     seconds: f64,
-    /// Vehicle description (TOML) for the car, plane and boat scenarios. The standard one if omitted.
+    /// Vehicle description (TOML) for the car, plane, helicopter and boat scenarios. The standard one if omitted.
     #[arg(long)]
     vehicle: Option<PathBuf>,
     /// Output file. Standard output if omitted.

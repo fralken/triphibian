@@ -1,0 +1,90 @@
+# A light helicopter for four, on skids. Hull coordinates: x right, y up, -z forwards, from the centre
+# of the cabin. See docs/assets.md.
+
+[body]
+mass = 1100.0
+# The cabin only; boom, tail, skids and rotor below add their own shapes for collisions.
+half_extents = [0.75, 0.75, 1.6]
+centre_of_mass = [0.0, -0.1, 0.0]
+# Pitch, yaw, roll.
+inertia = [2600.0, 2400.0, 800.0]
+drag_area = 0.9
+friction = 0.5
+
+# The main rotor and its engine. What turns it is kept at this speed by a governor.
+[rotor]
+position = [0.0, 1.45, 0.0]
+radius = 5.0
+# Share of the disc that the blades cover: two blades 25 cm wide.
+solidity = 0.032
+rpm = 400.0
+inertia = 450.0
+power = 220000.0
+# Pitch of the blades with the lever down and up, and greatest tilt by the stick, in degrees.
+collective = [0.0, 16.0]
+cyclic = 12.0
+# Moment on the hull for each radian that the disc leans. Near 0 the stick loses hold of the
+# helicopter whenever the rotor does not lift, and it can turn over.
+stiffness = 30000.0
+
+[tail_rotor]
+position = [0.0, 0.5, 5.8]
+thrust = 1800.0
+
+# The beam from the cabin to the tail rotor.
+[boom]
+height = 0.3
+width = 0.24
+depth = 0.24
+
+[skids]
+track = 1.0
+bottom = -1.35
+length = 3.0
+
+# The aid: stick and lever ask for a tilt and a climb, and let go it stops and keeps its height.
+# Without this table they move the rotor itself.
+[hold]
+tilt = [25.0, 40.0]
+climb = 8.0
+sink = 6.0
+turn = 80.0
+strength = 1.0
+
+# How the cabin floats: high, or with its engine on top it would turn over. See docs/water.md.
+[buoyancy]
+share = 0.8
+cells = [3, 2, 5]
+damping = 0.3
+
+# The bodywork, which is dented by what it hits. See docs/bodywork.md.
+[shell]
+nodes = [3, 2, 7]
+mass_share = 0.15
+stiffness = 110.0
+yield_strain = 0.03
+crush = 0.5
+
+# Tailplane.
+[[surfaces]]
+position = [0.0, 0.3, 5.0]
+span = 1.8
+chord = 0.45
+dihedral = 0.0
+incidence = -1.0
+zero_lift = 0.0
+stall = 15.0
+drag = 0.01
+aspect = 4.0
+
+# Fin.
+[[surfaces]]
+position = [0.0, 0.6, 5.6]
+span = 1.3
+chord = 0.7
+dihedral = 90.0
+incidence = 0.0
+zero_lift = 0.0
+stall = 18.0
+drag = 0.01
+aspect = 1.8

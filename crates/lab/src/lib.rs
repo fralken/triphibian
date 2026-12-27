@@ -7,4 +7,5 @@ pub mod boating;
 pub mod csv;
 pub mod driving;
 pub mod flying;
+pub mod hovering;
 pub mod scenario;
