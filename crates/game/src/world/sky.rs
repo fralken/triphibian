@@ -108,7 +108,8 @@ pub(crate) fn sky_colours(hour: f32) -> (LinearRgba, LinearRgba) {
     (linear(look.horizon), linear(look.zenith))
 }
 
-/// Latitudes and longitudes of the dome.
+/// The dome is a mesh like a globe: slices all the way round, and bands from straight below to
+/// straight above.
 const ROUND: usize = 32;
 const UP: usize = 17;
 

@@ -474,3 +474,131 @@ fn a_jet_step_is_cheap() {
     let limit = if cfg!(debug_assertions) { 3.0 } else { 0.3 };
     assert!(best < limit, "{best} ms");
 }
+
+/// The lowest wheel under the middle of the hull, in metres, and whether any touches.
+fn wheels(sim: &Simulation, id: VehicleId) -> (f64, bool) {
+    let wheels = &sim.telemetry(id).wheels;
+    let lowest = wheels.iter().map(|w| w.hub.y).fold(f64::MAX, f64::min);
+    (lowest, wheels.iter().any(|w| w.contact.is_some()))
+}
+
+#[test]
+fn the_wheels_fold_in_fast_flight_and_come_out_to_land() {
+    let (config, stall) = (config(), config().stall_speed());
+    let (mut sim, id) = jet(1000.0, 1.5 * stall);
+    let steady = |now: &Flight, wanted: f64| Controls {
+        throttle: ((wanted - now.speed) * 0.1 + 0.3).clamp(0.0, 1.0),
+        handbrake: ((now.speed - wanted) * 0.1).clamp(0.0, 1.0),
+        ..level_wings(now, 0.0)
+    };
+    // Between the two speeds nothing changes.
+    fly(
+        &mut sim,
+        id,
+        5.0,
+        |now, _| steady(now, 1.5 * stall),
+        |_, _| {},
+    );
+    let out = wheels(&sim, id).0;
+    assert!(out < -1.0, "folded too soon: {out}");
+    sim.set_velocity(id, DVec3::NEG_Z * 2.0 * stall);
+    fly(
+        &mut sim,
+        id,
+        6.0,
+        |now, _| steady(now, 2.0 * stall),
+        |_, _| {},
+    );
+    // Folded, each wheel is inside the hull.
+    let half = config.body.half_extents;
+    for wheel in &sim.telemetry(id).wheels {
+        let [x, y, z] = half;
+        let hub = wheel.hub.abs();
+        let inside = hub.x < x && hub.y + wheel.radius < y && hub.z + wheel.radius < z;
+        assert!(inside, "sticks out: {}", wheel.hub);
+    }
+    let mut out_at = None;
+    fly(
+        &mut sim,
+        id,
+        25.0,
+        // Slowed down at the same height.
+        |now, _| Controls {
+            pitch: (-now.climb * 0.1).clamp(-0.5, 0.5),
+            ..steady(now, 1.2 * stall)
+        },
+        |now, _| {
+            if now.speed < 1.4 * stall && out_at.is_none() {
+                out_at = Some(now.speed);
+            }
+        },
+    );
+    println!(
+        "stall {stall:.1} m/s; out below {:.1}",
+        out_at.unwrap_or(0.0)
+    );
+    let again = wheels(&sim, id).0;
+    assert!((again - out).abs() < 0.01, "still at {again}");
+}
+
+#[test]
+fn a_fast_run_keeps_its_wheels_and_a_belly_landing_is_left_in_peace() {
+    // Much faster than the speed at which they fold, and thrown up for a moment on the way.
+    let stall = config().stall_speed();
+    let (mut sim, id) = jet(0.0, 2.0 * stall);
+    let hold_down = |now: &Flight, _: f64| Controls {
+        pitch: (-0.5 - now.climb * 0.3).clamp(-1.0, 0.2),
+        ..level_wings(now, 0.3)
+    };
+    fly(&mut sim, id, 2.0, hold_down, |_, _| {});
+    assert!(wheels(&sim, id).1, "not on the runway");
+    let along = sim.state(id).velocity;
+    sim.set_velocity(id, along + DVec3::Y * 2.0);
+    let mut highest = 0.0_f64;
+    fly(&mut sim, id, 3.0, hold_down, |now, _| {
+        highest = highest.max(now.height);
+    });
+    let (lowest, touching) = wheels(&sim, id);
+    let now = flight(&sim, id);
+    println!(
+        "a bounce to {:.2} m at {:.0} m/s",
+        highest - config().ride_height(),
+        now.speed
+    );
+    assert!(highest > config().ride_height() + 0.15 && now.speed > 1.6 * stall);
+    assert!(touching && lowest < -0.6, "wheels at {lowest}");
+
+    // Folded, then flown onto its belly: it slides to a stop and is not thrown up again.
+    let (mut sim, id) = jet(40.0, 2.0 * stall);
+    let (mut touched, mut thrown) = (false, 0.0_f64);
+    let sink = |now: &Flight, time: f64| {
+        let wanted = if time < 5.0 {
+            0.0
+        } else {
+            -(now.height * 0.3).clamp(1.5, 6.0)
+        };
+        Controls {
+            pitch: ((wanted - now.climb) * 0.15).clamp(-0.5, 0.5),
+            ..level_wings(now, if now.height > 1.5 { 0.45 } else { 0.0 })
+        }
+    };
+    fly(&mut sim, id, 45.0, sink, |now, _| {
+        touched |= now.height < 0.8;
+        if touched {
+            thrown = thrown.max(now.height);
+        }
+    });
+    let now = flight(&sim, id);
+    println!(
+        "on its belly: {:.1} m/s after 45 s, thrown {thrown:.1} m up at most",
+        now.speed
+    );
+    assert!(touched && now.speed < 1.0, "{} m/s", now.speed);
+    assert!(thrown < 3.0 && !wheels(&sim, id).1, "{thrown} m");
+    // Put back on its wheels, it stands on them.
+    let ride = config().ride_height();
+    let place = sim.state(id).position.with_y(ride);
+    sim.place(id, place, DQuat::IDENTITY);
+    fly(&mut sim, id, 2.0, |_, _| Controls::default(), |_, _| {});
+    assert!(wheels(&sim, id).1 && (sim.state(id).position.y - ride).abs() < 0.1);
+}

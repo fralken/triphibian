@@ -86,8 +86,10 @@ load_sensitivity = 0.08
 reference_load = 13000.0
 rolling_resistance = 0.015
 
+# The wheels fold into the fuselage by themselves in fast flight: `folded` is where their centres go.
 [[gear]]
 position = [0.0, -0.5, -3.6]
+folded = [0.0, -0.17, -3.6]
 steered = true
 brake_torque = 0.0
 handbrake_torque = 0.0
@@ -102,6 +104,7 @@ bump_stop = 500000.0
 
 [[gear]]
 position = [-1.4, -0.5, 0.6]
+folded = [-0.22, -0.15, 0.6]
 steered = false
 brake_torque = 3200.0
 handbrake_torque = 3600.0
@@ -116,6 +119,7 @@ bump_stop = 500000.0
 
 [[gear]]
 position = [1.4, -0.5, 0.6]
+folded = [0.22, -0.15, 0.6]
 steered = false
 brake_torque = 3200.0
 handbrake_torque = 3600.0

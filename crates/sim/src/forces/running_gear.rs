@@ -265,7 +265,10 @@ impl ForceModel for RunningGear {
 
         for axle in &mut self.axles {
             let config = &axle.config;
-            let readings = [axle.wheels[0].sense(step), axle.wheels[1].sense(step)];
+            let readings = [0, 1].map(|side| {
+                let wheel = &axle.wheels[side];
+                wheel.sense(step, wheel.ground(step))
+            });
             // The anti-roll bar moves load to the wheel that is squeezed more.
             let roll = config.anti_roll * (readings[0].compression - readings[1].compression);
             // An open differential gives both wheels the same torque; a limited-slip one also

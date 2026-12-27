@@ -338,7 +338,10 @@ impl PlaneConfig {
             models.push(Box::new(Stabiliser::new(stabiliser, stall, centre_of_mass)));
         }
         if let (Some(steering), Some(wheel), Some(tyre)) = (self.steering, self.wheel, self.tyre) {
-            models.push(Box::new(Gear::new(&self.gear, steering, wheel, tyre)));
+            let stall = self.stall_speed();
+            models.push(Box::new(Gear::new(
+                &self.gear, steering, wheel, tyre, stall,
+            )));
         }
         models.extend(self.propulsion());
         models.push(Box::new(Drag::new(body.drag_area, centre_of_mass)));

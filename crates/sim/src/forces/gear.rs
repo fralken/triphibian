@@ -11,6 +11,14 @@ use crate::{
 
 /// Torque that slows a wheel spinning in the air, in N m: bearings and air.
 const BEARINGS: f64 = 1.5;
+/// Speeds, as multiples of that of the stall, above which wheels fold and below which they come out.
+/// The second is well above a sensible landing.
+const FOLD_ABOVE: f64 = 1.6;
+const UNFOLD_BELOW: f64 = 1.4;
+/// Seconds the wheels take to fold, and seconds without ground under them before they begin: a
+/// bounce on a fast run must not take them away.
+const FOLDING: f64 = 3.0;
+const CLEAR_FOR: f64 = 1.0;
 
 /// One leg with its wheel.
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -24,6 +32,10 @@ pub struct LegConfig {
     pub brake_torque: f64,
     /// Torque with the parking brake on, in N m.
     pub handbrake_torque: f64,
+    /// Where the centre of the wheel is when it is folded away, in hull coordinates. Without it the
+    /// leg stays out.
+    #[serde(default)]
+    pub folded: Option<[f64; 3]>,
     /// Spring and damper of the leg.
     pub suspension: SuspensionConfig,
 }
@@ -33,7 +45,9 @@ impl LegConfig {
     pub(crate) fn check(&self) -> Result<(), ConfigError> {
         self.suspension.check()?;
         require(&[(
-            finite(&self.position) && not_negative(&[self.brake_torque, self.handbrake_torque]),
+            finite(&self.position)
+                && finite(&self.folded.unwrap_or_default())
+                && not_negative(&[self.brake_torque, self.handbrake_torque]),
             "a leg of the gear needs a place, and no negative brakes",
         )])
     }
@@ -61,21 +75,71 @@ impl GroundSteeringConfig {
     }
 }
 
+/// Wheels that fold away by themselves in fast flight, and come out again when it slows down.
+///
+/// Folded, or on its way, a wheel feels no ground. With the ground where the legs should go they
+/// stay as they are, or they would throw up an aircraft that lies on its belly.
+struct Folding {
+    /// Speeds, in m/s, above which the wheels fold and below which they come out.
+    speeds: [f64; 2],
+    wanted: bool,
+    /// How far in they are: 0 out, 1 folded.
+    share: f64,
+    /// Seconds since there was ground under a leg.
+    clear: f64,
+}
+
+impl Folding {
+    fn new(stall_speed: f64) -> Self {
+        Self {
+            speeds: [FOLD_ABOVE, UNFOLD_BELOW].map(|k| k * stall_speed),
+            wanted: false,
+            share: 0.0,
+            clear: 0.0,
+        }
+    }
+
+    fn follow(&mut self, speed: f64, ground_near: bool, dt: f64) {
+        if ground_near {
+            self.clear = 0.0;
+            return;
+        }
+        self.clear += dt;
+        let [fast, slow] = self.speeds;
+        if speed < slow {
+            self.wanted = false;
+        } else if speed > fast && self.clear > CLEAR_FOR {
+            self.wanted = true;
+        }
+        let way = if self.wanted { dt } else { -dt } / FOLDING;
+        self.share = (self.share + way).clamp(0.0, 1.0);
+    }
+
+    fn reset(&mut self) {
+        self.wanted = false;
+        self.share = 0.0;
+        self.clear = 0.0;
+    }
+}
+
 /// The wheels under an aircraft.
 pub struct Gear {
     legs: Vec<(LegConfig, Wheel)>,
     steering: GroundSteeringConfig,
     steer: f64,
+    folding: Folding,
     centre: Option<MountId>,
 }
 
 impl Gear {
-    /// Builds the legs, with wheels all alike.
+    /// Builds the legs, with wheels all alike. `stall_speed` of the aircraft, in m/s, is what those
+    /// that fold go by.
     pub fn new(
         legs: &[LegConfig],
         steering: GroundSteeringConfig,
         wheel: WheelConfig,
         tyre: TyreConfig,
+        stall_speed: f64,
     ) -> Self {
         let legs = legs
             .iter()
@@ -88,6 +152,7 @@ impl Gear {
             legs,
             steering,
             steer: 0.0,
+            folding: Folding::new(stall_speed),
             centre: None,
         }
     }
@@ -111,8 +176,15 @@ impl ForceModel for Gear {
         let change = s.rate.to_radians() * step.dt;
         self.steer += (controls.steering * travel - self.steer).clamp(-change, change);
 
-        for (leg, wheel) in &mut self.legs {
-            let reading = wheel.sense(step);
+        let ground: Vec<_> = self.legs.iter().map(|(_, w)| w.ground(step)).collect();
+        let mut legs = self.legs.iter().zip(&ground);
+        let near = legs.any(|((leg, _), hit)| leg.folded.is_some() && hit.is_some());
+        self.folding.follow(speed, near, step.dt);
+        let share = self.folding.share;
+
+        for ((leg, wheel), hit) in self.legs.iter_mut().zip(ground) {
+            let folded = leg.folded.filter(|_| share > 0.0);
+            let reading = wheel.sense(step, hit.filter(|_| folded.is_none()));
             let load = wheel.spring_force(&reading);
             let torques = Torques {
                 drive: 0.0,
@@ -123,12 +195,18 @@ impl ForceModel for Gear {
             };
             let steer = if leg.steered { self.steer } else { 0.0 };
             wheel.roll(step, &reading, load, steer, torques);
+            if let (Some(place), Some(told)) = (folded, step.telemetry.wheels.last_mut()) {
+                // Slow at both ends of the way.
+                let eased = share * share * (3.0 - 2.0 * share);
+                told.hub = told.hub.lerp(DVec3::from_array(place), eased);
+            }
         }
         step.telemetry.braking = controls.brake > 0.0;
     }
 
     fn reset(&mut self) {
         self.steer = 0.0;
+        self.folding.reset();
         for (_, wheel) in &mut self.legs {
             wheel.reset();
         }

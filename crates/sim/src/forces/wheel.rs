@@ -149,17 +149,22 @@ impl Wheel {
         self.wheel.radius
     }
 
-    /// Looks for the ground along the strut.
-    pub fn sense(&self, step: &Step<'_>) -> Reading {
+    /// The ground within reach of the strut at its full length.
+    pub fn ground(&self, step: &Step<'_>) -> Option<GroundHit> {
         let state = step.body.mount(self.mount.expect("attached at spawn"));
         let down = state.rotation * DVec3::NEG_Y;
         let reach = self.suspension.rest_length + self.wheel.radius;
-        let hit = step
-            .ground
+        step.ground
             .cast(state.position, down, reach)
             // A wheel cannot stand on a surface seen nearly edge on, nor on the inside of a wall
             // that its strut has gone into because the bodywork in front of it was crushed.
-            .filter(|hit| hit.distance > 0.0 && down.dot(hit.normal) < -0.3);
+            .filter(|hit| hit.distance > 0.0 && down.dot(hit.normal) < -0.3)
+    }
+
+    /// How the strut is squeezed by the ground that was found under it, if any.
+    pub fn sense(&self, step: &Step<'_>, hit: Option<GroundHit>) -> Reading {
+        let state = step.body.mount(self.mount.expect("attached at spawn"));
+        let down = state.rotation * DVec3::NEG_Y;
         let (compression, rate) = match &hit {
             Some(hit) => {
                 let length = (hit.distance - self.wheel.radius).max(0.0);
