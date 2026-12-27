@@ -80,7 +80,7 @@ The sea is at height 0 everywhere, and coasts and seabed are part of the world f
 ground is below it, and `fluid` is water at a point under that level over such a place and air
 anywhere else (see [architecture.md](architecture.md#the-three-interfaces)). The world can carry
 waves, off by default in the library and 0.3 m in the game, and hulls float (see
-[water.md](water.md)). A vehicle that goes into the water stays there; `T` takes a car or a plane to the nearest dry
+[water.md](water.md)). A vehicle that goes into the water stays there; `T` takes a car, a plane or a helicopter to the nearest dry
 land, and a boat that is not in open water to the nearest. A car put back on its wheels (or, should it ever happen, one that has fallen through the ground) is tilted to
 follow the ground under its four wheels.
 

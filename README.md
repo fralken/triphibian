@@ -6,16 +6,16 @@ documented and tested.
 
 ## Status
 
-A car can be driven, and a light aeroplane or a jet flown, across a world without edges, made from a seed:
+A car can be driven, and a light aeroplane, a jet or a helicopter flown, across a world without edges, made from a seed:
 coasts, hills, mountains and airstrips, under a sky with a time of day, and with a wind if asked.
 Vehicles and worlds are text files: [make your own](docs/assets.md) without building anything.
 A motorboat can be taken out on a sea with waves, a seaplane takes off from it and an amphibious car drives into it
-and out again; any car or plane that reaches the water floats.
+and out again; any car, plane or helicopter that reaches the water floats.
 What hits a wall is dented, and stays so until it goes back to the start.
 Skid marks, smoke, dust, sparks, wing-tip trails, mist over the wing, wake, spray and sound follow
 from the physics.
 Suspension, tyres, drivetrain, wings and terrain are our own: [how the car works](docs/car.md),
-[how the airplane flies](docs/airplane.md), [the boat](docs/boat.md), [how the world is made](docs/world.md),
+[how the airplane flies](docs/airplane.md), [the helicopter](docs/helicopter.md), [the boat](docs/boat.md), [how the world is made](docs/world.md),
 [the physics underneath](docs/physics.md), [water and floating](docs/water.md),
 [bodywork that dents](docs/bodywork.md), [how it is tested](docs/testing.md).
 
@@ -92,6 +92,7 @@ cargo run --release -p triphibian-game -- --vehicle boat --world archipelago --w
 cargo run --release -p triphibian-game -- --world alps --seed 7 --time 18                 # mountains at sunset
 cargo run --release -p triphibian-game -- --vehicle seaplane --world archipelago           # off the water, among islands
 cargo run --release -p triphibian-game -- --vehicle amphibian --at 1262,2718,175          # on a beach, facing the sea
+cargo run --release -p triphibian-game -- --vehicle helicopter --world alps               # to land where nothing else can
 cargo run --release -p triphibian-game -- --vehicle offroader --world alps --at 300,-2000,-31  # up a slope of snow
 cargo run --release -p triphibian-game -- --world slalom --arrows                         # poles, with forces
 cargo run --release -p triphibian-game -- --vehicle my/truck.toml --at 5000,-2000,90      # your own, elsewhere
@@ -209,6 +210,23 @@ water if it is aground. [More](docs/airplane.md#on-floats).
 alike at every speed. The wheels fold and come out by themselves. To land, close the throttle and hold Space: without the
 air brake it hardly slows down. Below 250 km/h the wheels are on their way out; touch down at some 210. [More](docs/airplane.md#a-jet).
 
+## Flying the helicopter
+
+`--vehicle helicopter` lifts off from where it stands: hold W. Let go of everything and it stops over the ground and holds its height, in
+wind too. To land, hold S: it slows down by itself near the ground.
+
+| Action | Keyboard | Gamepad |
+|---|---|---|
+| climb, sink | W, S | right, left trigger |
+| forwards, backwards | Up, Down | left stick, forward and back |
+| sideways, or into a turn when fast | Left, Right | left stick, sideways |
+| turn on the spot | A, D | right stick, sideways |
+| back to the start | R | Select |
+| upright, where it is; from the water, to dry land | T | Y |
+| force arrows, sound, help, pause | F, M, H, P | Start for pause |
+
+It reaches 220 km/h, and from there takes 750 m to stop when let go; less with the stick pulled back. [More](docs/helicopter.md).
+
 ## Boating
 
 `--vehicle boat` puts a motorboat on the open water nearest to the start, which on some seeds is
@@ -226,8 +244,8 @@ nearly 2 km from the airstrip. More in [docs/boat.md](docs/boat.md).
 ## Camera
 
 The camera chases the vehicle: the car's follows the slope it is on, so on a hill you still look
-down on the roof, the aeroplane's follows the nose with the horizon level, and the boat's stays
-level and further back. To see the vehicle
+down on the roof, the aeroplane's follows the nose with the horizon level, and those of the boat and the helicopter
+stay level and further back. To see the vehicle
 from another side, look round it and then go back to the chase view.
 
 | Action | Keyboard and mouse | Gamepad |
@@ -237,7 +255,7 @@ from another side, look round it and then go back to the chase view.
 | back to the chase view | C | click the right stick |
 
 On a touchpad, press and drag for looking round: the left button is as good as the right one.
-While the right bumper is held, the right stick does not steer the rudder of the aeroplane.
+While the right bumper is held, the right stick does not steer the rudder of the aeroplane or turn the helicopter.
 
 ## Screen
 

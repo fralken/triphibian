@@ -9,7 +9,7 @@ the physics changes on purpose.
 | Kind | Where | What it protects |
 |---|---|---|
 | Unit tests | next to the code, in `mod tests` | one function or model at a time |
-| Scenario tests | `crates/sim/tests/` | a vehicle on a world: a car climbs a ramp, a plane stalls near the speed the formula gives, a boat does not capsize at full helm in waves, a seaplane takes off and lands among them, a jet stays within its loads at every speed and folds its wheels, an amphibious car goes into the sea and comes back up the beach, a harder crash leaves a deeper dent; a vehicle file with a wrong value is refused, in the same words for every kind |
+| Scenario tests | `crates/sim/tests/` | a vehicle on a world: a car climbs a ramp, a plane stalls near the speed the formula gives, a boat does not capsize at full helm in waves, a seaplane takes off and lands among them, a jet stays within its loads at every speed and folds its wheels, a helicopter let go stays over its spot and a simulated pilot holds it there with keys, an amphibious car goes into the sea and comes back up the beach, a harder crash leaves a deeper dent; a vehicle file with a wrong value is refused, in the same words for every kind |
 | Comparison with Rapier | `crates/miniphysics/tests/` | our small core against Rapier, on boxes |
 | Property tests | `crates/sim/src/forces/tyre.rs`, `crates/sim/tests/properties.rs`, `crates/environment/tests/properties.rs` | laws that hold for any input, tried on random ones |
 | Reference results | `crates/lab/tests/reference.rs` | the whole behaviour of every `lab` scenario, so that nothing moves by accident |
@@ -23,12 +23,13 @@ the waves, in `f32`, agrees with `water_level` within 1 cm at the start and 1000
 do not jump when the drawing origin moves; the floor only gets darker with depth. Wake, spray and
 sound are tested as functions of the state (ages and limits, how many drops or sparks, how loud), not as
 pictures. Dents are tested on the corners: nothing moves without a dent, a corner on a node moves as the node, and
-parts that touch still do. How they look and sound is judged by hand. Three ignored tests write the sounds of the boat,
-of the jet and of a few crashes to a file to listen to:
+parts that touch still do. How they look and sound is judged by hand. Four ignored tests write the sounds of the boat,
+of the jet, of the helicopter and of a few crashes to a file to listen to:
 
 ```sh
 SAMPLE=/tmp/boat.wav cargo test --release -p triphibian-game -- sample_of_a_boat --ignored
 SAMPLE=/tmp/jet.wav cargo test --release -p triphibian-game -- sample_of_a_jet --ignored
+SAMPLE=/tmp/helicopter.wav cargo test --release -p triphibian-game -- sample_of_a_helicopter --ignored
 SAMPLE=/tmp/crash.wav cargo test --release -p triphibian-game -- sample_of_accidents --ignored
 ```
 
@@ -44,10 +45,10 @@ How a new vehicle or world looks and drives is judged by hand.
 ## Reference results
 
 The `lab` has a scenario for every situation the vehicles have been tuned on (free fall, slope,
-tumble, ramp, five of the car, take-off and glide of the plane, take-off of the seaplane and of the jet, a box floating on a calm sea and on
+tumble, ramp, five of the car, take-off and glide of the plane, take-off of the seaplane and of the jet, a climb and a stop of the helicopter, a box floating on a calm sea and on
 waves, a run, a turn and a run over waves of the boat), and three crashes of the car with bodywork
 that dents: into a wall, into a pole and on its roof. In all the others the hull is rigid.
-`crates/lab/reference/` keeps one CSV for each scenario and engine that can run it, 24 in all,
+`crates/lab/reference/` keeps one CSV for each scenario and engine that can run it, 25 in all,
 recorded with the standard vehicles.
 
 `cargo test -p triphibian-lab --test reference` runs every scenario again and compares it with its
@@ -99,6 +100,7 @@ difference under about a third is noise on this machine.
 | One physics step, car with bodywork that dents | 0.21 ms | 0.4 ms | by hand |
 | The same car lying on its roof, some 500 contacts | 1.24 ms | 2 ms, a known exception | by hand |
 | One physics step, plane, the same | 63 µs | 1 ms | `a_plane_step_is_cheap` |
+| One physics step, helicopter, rigid | 10 to 20 µs, 0.19 ms with bodywork | 0.1 ms, 0.4 ms with bodywork | `a_step_is_cheap` for the rigid one; the other by hand |
 | One physics step, car afloat on waves | 114 µs | 1 ms | by hand |
 | One physics step, boat at full throttle on waves | 145 µs | 1 ms | by hand |
 | One physics step, seaplane, floats and fuselage in the water | 56 µs, 0.25 ms with bodywork | 0.2 ms, 0.5 ms with bodywork | by hand, not in `cargo bench` |

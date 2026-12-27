@@ -1,7 +1,7 @@
 # Water: waves and floating
 
 The sea moves, hulls float on it, and the game draws the same waves the hulls feel. A vehicle that
-reaches the water stays there; `T` takes a car or a plane with wheels to the nearest dry land (see
+reaches the water stays there; `T` takes a car, a helicopter or a plane with wheels to the nearest dry land (see
 [world.md](world.md#places-to-go)), and a boat or a seaplane back to open water.
 
 ## Waves

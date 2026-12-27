@@ -1,9 +1,9 @@
 # Architecture
 
 The three interfaces, the simulation loop, hulls that can be dented,
-the generated world with its wind and waves, the car, the airplane, the boat, the lab and the game
+the generated world with its wind and waves, the car, the airplane, the helicopter, the boat, the lab and the game
 exist: see [physics.md](physics.md), [car.md](car.md), [airplane.md](airplane.md),
-[boat.md](boat.md), [water.md](water.md), [bodywork.md](bodywork.md) and [world.md](world.md).
+[helicopter.md](helicopter.md), [boat.md](boat.md), [water.md](water.md), [bodywork.md](bodywork.md) and [world.md](world.md).
 Vehicles and worlds are described in files: see [assets.md](assets.md). What could come next is in the [plan](plan.md).
 
 ## Crates
@@ -47,9 +47,9 @@ sim/src/
   shell, impact, telemetry             bodywork, and what a step reports
   controls, error
   forces/      tyre, wheel, drivetrain, running_gear, gear, foil, propeller, jet, outboard, floating, drag, air_brake,
-               stabiliser
-  vehicles/    car, plane, boat        what the file of each says, and which forces it is made of
-               hull, floats, vehicle   the hull, a pair of floats, the choice between the three
+               stabiliser, rotor, hold
+  vehicles/    car, plane, boat, helicopter   what the file of each says, and which forces it is made of
+               hull, floats, vehicle   the hull, a pair of floats, the choice between the four
 ```
 
 A vehicle is put together from forces that do not know it, so `vehicles` uses `forces` and never the
@@ -95,7 +95,7 @@ sequenceDiagram
 A force model never calls another one. What they do to each other goes through the motion of the hull, one step later.
 
 There is one exception, for driver aids: the `controls` in `Step` are handed on from each model to the next, so one that comes first can change
-what the others see. The stabiliser of the jet does ([decision 0018](decisions/0018-a-jet-is-a-plane-with-an-aid.md)). `Simulation::controls` stays what
+what the others see. The stabiliser of the jet and the aid of the helicopter do ([decision 0018](decisions/0018-a-jet-is-a-plane-with-an-aid.md)). `Simulation::controls` stays what
 was asked for, and `Simulation::moved` is what came out, by which control surfaces are drawn.
 
 ### Inside the game
@@ -189,7 +189,7 @@ flowchart TB
 
 The controls and the help go by the kind of vehicle.
 The rest asks `VehicleConfig` what it has: `afloat()` (does it live on the water), `has_wheels()`, `outboard()`,
-`hulls()`. A vehicle that mixes parts then needs no case of its own.
+`hulls()`; and `Physics::flies()` says whether it is at home in the air. A vehicle that mixes parts then needs no case of its own.
 
 ### Inside the lab
 
@@ -202,11 +202,13 @@ flowchart LR
     run --> driving["driving"]
     run --> flying["flying"]
     run --> boating["boating"]
+    run --> hovering["hovering"]
     run --> boxes["run_rapier<br/>boxes: fall, slope, float"]
     run -- "--engine mini" --> small["run_mini<br/>boxes: fall, slope, tumble"]
     driving --> sim(["sim: Simulation"])
     flying --> sim
     boating --> sim
+    hovering --> sim
     boxes --> sim
     small --> mini(["miniphysics"])
     main --> csv["csv::write"]
@@ -214,7 +216,7 @@ flowchart LR
     test -. "compares" .-> kept[/"reference/*.csv"/]
 ```
 
-`driving`, `flying` and `boating` each set the scene, drive by a script, so many seconds of throttle and then the brake, and
+`driving`, `flying`, `boating` and `hovering` each set the scene, drive by a script, so many seconds of throttle and then the brake, and
 return one `Sample` for each step. The test keeps one in 60 and fails if any has moved
 ([testing.md](testing.md)).
 
@@ -271,7 +273,7 @@ where there is none; there is water exactly where the ground is below that surfa
 water if it is below the level over such a place. `fluid` returns water (`Medium::Water`, the
 density of sea water, the motion of the waves) for a point in water and air, with the wind, for any
 other. `highest_water` is the height no surface passes: anything above it asks nothing more, so a
-vehicle in the air pays nothing for the sea. Models made for air (`Drag`, `AirBrake`, the air `Propeller`, `Jet`) do nothing in water; the drag of a hull in water is that of its faces (`Floating`), and a
+vehicle in the air pays nothing for the sea. Models made for air (`Drag`, `AirBrake`, the air `Propeller`, `Jet`, `Rotor`) do nothing in water; the drag of a hull in water is that of its faces (`Floating`), and a
 propeller under water is the `Outboard`. A `Foil` works in either:
 over the surface it takes the density of air and under it that of water, and where the surface cuts
 the strip, the mean of the two weighted by the share of the span that is wet, so the force does not
@@ -309,6 +311,7 @@ pictures and sound:
 | wheel | contact point and normal, surface, load, slip, spin | skid marks, tyre smoke, dust, squeal |
 | foil | tip positions, force, lift, angle of attack, stall | wing-tip trails, mist over the wing, shaking of the view, stall warning |
 | engine, propeller | speed, thrust; a car with a propeller has two, that of the wheels first | engine sound, propeller disc |
+| rotor | speed, lean of the disc, thrust | rotor as drawn, beat of the blades, instruments |
 | impacts | for each thing touched: point, normal, sum and strongest value of the push, sliding speed, surface, since last taken | sparks, dust, crunch, scrape |
 | dents | how far each node of the bodywork has moved, and a counter of the changes | bending the parts drawn on the hull |
 | hull in water | wet part of each cell, how much of it, force, push of the faces | wake, rush of water |

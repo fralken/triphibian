@@ -15,7 +15,7 @@ Educational, production-quality simulator of vehicles on land, air and water, in
 - The simulation never draws: effects and sound live in `crates/game` and read telemetry.
 - In `crates/sim`, `vehicles` uses `forces` and never the other way round. Where files go is in `docs/architecture.md`.
 - A kind of vehicle may have parts of another: ask `VehicleConfig` what it has (`afloat`, `has_wheels`, `outboard`,
-  `hulls`), not which kind it is (`docs/decisions/0017-parts-of-other-kinds.md`).
+  `hulls`), not which kind it is (`docs/decisions/0017-parts-of-other-kinds.md`). Kinds are car, plane, boat and helicopter.
 - No `unsafe` code. Library crates warn on missing documentation.
 - Run `scripts/check.sh` before calling a change done.
 - Notes, documentation and decision records carry no calendar dates: the history in git has them.
@@ -43,6 +43,8 @@ must be buried below the ground (use `Obstacle::ramp`).
 - Mass, centre of mass and inertia of an aircraft come from the file, not from its collision boxes.
 - A driver aid is a force model that comes first and changes `step.controls`; control surfaces are drawn from
   `Simulation::moved`, not from `controls` (`docs/decisions/0018-a-jet-is-a-plane-with-an-aid.md`).
+- A helicopter's `throttle` is a lever with its middle at 0.5, which holds the height. Its rotor is a disc, not blades, and the
+  gains of its aid follow from mass and inertia: do not tune them for one machine (`docs/helicopter.md`).
 - Anything drawn in the air that stays in place (trails, mist) must handle `OriginMoved`.
 
 ## Bodywork

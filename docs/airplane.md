@@ -242,7 +242,7 @@ generated world ([world.md](world.md)) it is a steady breeze with gusts, off by 
 
 ## No driver aids
 
-The car gets help (steering limited at speed, traction control). The aircraft gets none, but for the [jet](#the-stabiliser): no
+The car gets help (steering limited at speed, traction control). The aeroplane gets none, but for the [jet](#the-stabiliser): no
 auto-levelling, no stall limiter. Pitch, roll and yaw are the surfaces' own, so a stall is a stall,
 and an aircraft left alone in a turn goes on turning. What makes it flyable with keys is gentler:
 a key moves the stick gradually (as steering keys do, over `--steer-time`), and the throttle is a

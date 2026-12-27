@@ -3,7 +3,7 @@
 //! The blades themselves are not followed: they would turn some ten degrees in a step. A disc whose
 //! push comes from the pitch of its blades and from the air drawn through it still behaves as a
 //! rotor does: it lifts more near the ground and with some speed, leans back as it moves forwards,
-//! and goes on turning by itself on the way down without an engine. See `docs/plan.md`.
+//! and goes on turning by itself on the way down without an engine. See `docs/helicopter.md`.
 
 use std::f64::consts::{PI, TAU};
 

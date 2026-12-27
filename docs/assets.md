@@ -17,16 +17,16 @@ They are in [`assets/vehicles`](../assets/vehicles) and [`assets/worlds`](../ass
 
 | Vehicles | Worlds |
 |---|---|
-| `car`, `van`, `offroader`, `amphibian`; `plane`, `biplane`, `seaplane`, `jet`; `boat`, `trawler` | generated: `endless`, `archipelago`, `desert`, `alps`; flat: `proving`, `slalom` |
+| `car`, `van`, `offroader`, `amphibian`; `plane`, `biplane`, `seaplane`, `jet`; `helicopter`; `boat`, `trawler` | generated: `endless`, `archipelago`, `desert`, `alps`; flat: `proving`, `slalom` |
 
 `--vehicle` and `--world` take a **name** or a **path**:
 
 - A name, such as `van`, is `vehicles/van.toml` in the folder of the assets: `assets` in the current
-  directory, or the one given with `--assets`. If there is no such file, `car`, `plane`, `boat`, `endless` and
+  directory, or the one given with `--assets`. If there is no such file, `car`, `plane`, `helicopter`, `boat`, `endless` and
   `proving` are also part of the program, which therefore runs by itself too.
 - Anything with a folder or `.toml` in it is the path of a file.
 
-Without an `X.look.toml` the game uses the shipped look: that of the car, plane, seaplane, jet or boat for a vehicle,
+Without an `X.look.toml` the game uses the shipped look: that of the car, plane, seaplane, jet, helicopter or boat for a vehicle,
 that of `endless` for a world.
 
 **Mistakes are refused**, with the file, the place and the key: a key that does not exist, a paint that is not
@@ -43,11 +43,12 @@ forwards. Colours are `[red, green, blue]` from 0 to 1, in sRGB unless said othe
 
 ### The physics
 
-A file is a car, a plane or a boat, and its keys say which: with `[[axles]]` it is a car, else with an `[outboard]` a boat,
-else with `[[surfaces]]` a plane. Except for the parts below, all keys are needed, so **start from a
+A file is a car, a boat, a helicopter or a plane, and its keys say which: with `[[axles]]` it is a car, else with an `[outboard]` a boat,
+else with a `[rotor]` a helicopter, else with `[[surfaces]]` a plane. Except for the parts below, all keys are needed, so **start from a
 copy** of the shipped file closest to what you want: [car.toml](../assets/vehicles/car.toml),
-[plane.toml](../assets/vehicles/plane.toml) or [boat.toml](../assets/vehicles/boat.toml). What the
-numbers do is in [car.md](car.md), [airplane.md](airplane.md), [boat.md](boat.md) and, for
+[plane.toml](../assets/vehicles/plane.toml), [helicopter.toml](../assets/vehicles/helicopter.toml) or
+[boat.toml](../assets/vehicles/boat.toml). What the numbers do is in [car.md](car.md), [airplane.md](airplane.md),
+[helicopter.md](helicopter.md), [boat.md](boat.md) and, for
 `[buoyancy]`, [water.md](water.md).
 
 **Parts of another kind.** Two tables turn a vehicle into one that is also something else:
@@ -81,6 +82,18 @@ The keys of `[floats]`, all needed, in metres and degrees; the shape is explaine
 
 In a `[[gear]]` table the optional `folded = [x, y, z]` is where the middle of the wheel goes in fast flight. Choose a place where the whole wheel
 is inside the fuselage. Without it the leg stays out.
+
+**A helicopter.** These tables are its own, beside `[body]`, which is that of a plane. What they do is in [helicopter.md](helicopter.md):
+
+| Table | Keys, all needed |
+|---|---|
+| `[rotor]` | `position` of the middle of the disc, over the centre of mass; `radius`; `solidity`, the share of the disc that blades cover; `rpm`; `inertia` about the mast; `power` of the engine (W); `collective`, the pitch of the blades with the lever down and up, to 30; `cyclic`, how far the stick leans the disc; `stiffness` (N m for each radian it leans: near 0 the helicopter turns over easily) |
+| `[tail_rotor]` | `position`, behind the cabin; `thrust`, the most it pushes to either side (N) |
+| `[boom]` | `height` of its middle, `width`, `depth`; it goes from the cabin to the tail rotor |
+| `[skids]` | `track`, from the middle to each; `bottom`, under the cabin; `length` |
+| `[hold]`, optional | the aid: `tilt` with the stick at its end, ahead and across, up to 60; `climb` and `sink` (m/s); `turn` (degrees per second); `strength` (1 is usual). Without it the controls move the rotors directly, which is very hard to fly |
+
+`[[surfaces]]`, for tailplane and fin, `[buoyancy]` and `[shell]` are optional. No surface of a helicopter can be moved by the stick.
 
 An upright rudder cannot be `mirrored`, as its mirror image would steer the other way: write it twice, as
 `seaplane.toml` does with those in the water.
@@ -147,14 +160,15 @@ simulation does not work that out, so the file says it, with a lower `aspect` fo
 | `[[parts]]` | the pieces, below |
 | `[wheels]` | `width`, and the paints `tyre`, `cap`, `spokes`; needed with wheels |
 | `[floats]` | `paint`; needed with floats |
-| `[struts]` | legs of a landing gear and of floats: `paint`, `size` (width and depth), `inset`, `rise`; planes only |
+| `[struts]` | legs of a landing gear, of floats and of skids: `paint`, `size` (width and depth), `inset`, `rise`; planes and helicopters only. The top of a leg must be inside the body drawn there |
+| `[helicopter]` | `blades` (2 to 8), `tail_radius`, and the paints `blade`, `hub`, `boom`, `skids`; needed with a helicopter |
 | `[surfaces]` | wings and tail: `paint`, `moving`, `hinged`, `wing_thickness`, `tail_thickness`, optional `tip_lights` (left, right); not for cars |
 | `[air_brake]` | `paint`; needed with an air brake |
 | `[camera]` | `behind` (7.5), `above` (2.8), `follow_slope` (true) |
 | `[sound]` | `pitch` of the engine (1, that of the car) |
 | `[wake]` | `width` as a share of the hull (0.7) |
 
-**What the physics knows is not repeated.** Wheels, floats, legs, wings, tail, engine, propeller and the plan of a
+**What the physics knows is not repeated.** Wheels, floats, skids, legs, wings, tail, engine, propeller, rotors and the plan of a
 bow are drawn where the physics file has them. So the two files cannot disagree, and moving an axle
 moves the wheels that are seen.
 
@@ -168,7 +182,7 @@ Every part has a `shape`, a `paint` and, if needed:
 |---|---|
 | `at` | where its middle is; for a frustum also the middle of its height. `[0, 0, 0]` if left out |
 | `mirrored` | `true` draws it again on the other side |
-| `mount` | what it moves with: `"hull"`; `"engine"`, whose place is the origin of the part and which turns with the helm if it is an outboard; `"propeller"`, which spins. A car has the last two only with an `[outboard]`, and a jet has no `"propeller"` |
+| `mount` | what it moves with: `"hull"`; `"engine"`, whose place is the origin of the part and which turns with the helm if it is an outboard; `"propeller"`, which spins. A car has the last two only with an `[outboard]`, a jet has no `"propeller"`, and a helicopter neither |
 
 | `shape` | Keys | What it is |
 |---|---|---|
@@ -333,7 +347,7 @@ post = [0.95, 0.42, 0.08]
 
 ## What stays in the code
 
-- The laws of force, and the three kinds of vehicle with their controls and instruments.
+- The laws of force, and the four kinds of vehicle with their controls and instruments.
 - The basic shapes, and what moves and how.
 - How a generated world is computed, the size of its runways, the colours of the sky.
 - Files are read when the game starts: to see a change, start it again.

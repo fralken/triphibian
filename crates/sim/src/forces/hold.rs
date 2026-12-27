@@ -4,7 +4,7 @@
 //! is beyond anyone. With this aid the stick asks for a tilt, the lever for a climb and the pedals
 //! for a rate of turning; let go, the helicopter stops over the ground and keeps its height. Like
 //! [`Stabiliser`](crate::Stabiliser) it pushes nothing itself: it changes the controls that the
-//! models after it see.
+//! models after it see. See `docs/helicopter.md`.
 
 use glam::DVec3;
 use serde::Deserialize;
