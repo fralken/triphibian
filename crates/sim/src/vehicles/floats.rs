@@ -1,9 +1,10 @@
-//! The two floats of a seaplane, side by side under the fuselage.
+//! Two floats side by side under a vehicle: a seaplane, or a helicopter that lands on water.
 //!
 //! The bottom of each is cut across at a step, a little behind the centre of mass. In front of the
 //! step it rises gently forwards; behind it the bottom starts higher and rises towards the back. At
 //! speed the plane slides on the front part alone while the back is dry, so that there is little
-//! friction and nothing holds the tail up. A float with a straight bottom never gets that far.
+//! friction and nothing holds the tail up. A float with a straight bottom never gets that far: it is
+//! enough for a helicopter, which does not need speed to take off. Steps and angles of 0 make one.
 
 use glam::{DQuat, DVec3};
 use serde::Deserialize;
@@ -106,7 +107,7 @@ impl FloatsConfig {
             ),
             (
                 self.draught(mass) < self.height,
-                "a seaplane must float: it is too heavy for its floats",
+                "the vehicle is too heavy for its floats",
             ),
         ])
     }

@@ -1,10 +1,10 @@
 //! What a helicopter has of its own, drawn from the physics: rotors that turn, the main one leaning
-//! as it flies, the boom, and the runners it stands on.
+//! as it flies, the boom, and the runners it may stand on.
 
 use std::f32::consts::{FRAC_PI_2, TAU};
 
 use bevy::{light::NotShadowCaster, prelude::*};
-use triphibian_sim::{HelicopterConfig, VehicleConfig};
+use triphibian_sim::{HelicopterConfig, SkidsConfig, VehicleConfig};
 
 use super::parts::Paints;
 use super::shape::{self, Planform, Profile, Section};
@@ -128,8 +128,8 @@ fn boom(config: &HelicopterConfig) -> Mesh {
 }
 
 /// A runner about its own middle, its tips rounded off.
-fn runner(config: &HelicopterConfig) -> Mesh {
-    let half = config.skids.length as f32 / 2.0;
+fn runner(skids: &SkidsConfig) -> Mesh {
+    let half = skids.length as f32 / 2.0;
     let sections = [
         Section::new(-half, 0.4 * TUBE, 0.4 * TUBE, 0.0),
         Section::new(TUBE - half, TUBE, TUBE, 0.0),
@@ -140,8 +140,7 @@ fn runner(config: &HelicopterConfig) -> Mesh {
 }
 
 /// Middle of the runner on one side.
-pub(super) fn runner_at(config: &HelicopterConfig, side: f32) -> Vec3 {
-    let skids = &config.skids;
+pub(super) fn runner_at(skids: &SkidsConfig, side: f32) -> Vec3 {
     Vec3::new(side * skids.track as f32, skids.bottom as f32 + TUBE, 0.0)
 }
 
@@ -204,12 +203,15 @@ pub(super) fn spawn(
         MeshMaterial3d(paints.get(&look.boom)),
         ChildOf(hull),
     ));
-    let runner = meshes.add(runner(config));
+    let (Some(skids), Some(paint)) = (&config.skids, &look.skids) else {
+        return;
+    };
+    let runner = meshes.add(runner(skids));
     for side in [1.0, -1.0] {
         commands.spawn((
             Mesh3d(runner.clone()),
-            MeshMaterial3d(paints.get(&look.skids)),
-            Transform::from_translation(runner_at(config, side)),
+            MeshMaterial3d(paints.get(paint)),
+            Transform::from_translation(runner_at(skids, side)),
             ChildOf(hull),
         ));
     }
@@ -308,11 +310,12 @@ mod tests {
     #[test]
     fn skids_and_boom_are_drawn_where_they_collide() {
         let config = HelicopterConfig::standard();
-        let lowest = corners(&runner(&config))
+        let skids = config.skids.expect("skids");
+        let lowest = corners(&runner(&skids))
             .iter()
-            .map(|p| (*p + runner_at(&config, 1.0)).y)
+            .map(|p| (*p + runner_at(&skids, 1.0)).y)
             .fold(f32::MAX, f32::min);
-        assert!((lowest - config.skids.bottom as f32).abs() < 1e-3);
+        assert!((lowest - skids.bottom as f32).abs() < 1e-3);
         let boom = corners(&boom(&config));
         let back = boom.iter().map(|p| p.z).fold(f32::MIN, f32::max);
         let wide = boom.iter().map(|p| p.x.abs()).fold(0.0, f32::max);

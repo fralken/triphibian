@@ -641,10 +641,20 @@ fn seaplane() -> VehicleConfig {
     VehicleConfig::from_toml(text).expect("a sound file")
 }
 
+fn seacopter() -> VehicleConfig {
+    let text = include_str!("../../../../assets/vehicles/seacopter.toml");
+    VehicleConfig::from_toml(text).expect("a sound file")
+}
+
 #[test]
-fn a_seaplane_starts_afloat_and_t_brings_it_back_from_a_beach() {
+fn what_is_on_floats_starts_afloat_and_t_brings_it_back_from_a_beach() {
+    starts_afloat_and_comes_back(seaplane());
+    starts_afloat_and_comes_back(seacopter());
+}
+
+fn starts_afloat_and_comes_back(vehicle: VehicleConfig) {
     let world = Arc::new(EndlessWorld::new(42));
-    let mut physics = Physics::new(seaplane(), &Scene::Endless(world.clone()), None, None);
+    let mut physics = Physics::new(vehicle, &Scene::Endless(world.clone()), None, None);
     let afloat = |physics: &mut Physics| {
         drive(physics, 0.0, 5.0, |_| {});
         let at = physics.state().position;
@@ -791,4 +801,16 @@ fn an_aircraft_starts_in_the_air_well_above_its_stall() {
             assert!(physics.flight().stall == 0.0);
         });
     }
+}
+
+#[test]
+fn a_helicopter_on_floats_is_in_the_air_only_once_it_has_left_the_water() {
+    let world = Scene::Endless(Arc::new(EndlessWorld::new(42)));
+    let mut physics = Physics::new(seacopter(), &world, None, None);
+    // The middle of the lever leaves it on the water.
+    drive(&mut physics, 0.5, 3.0, |physics| {
+        assert!(!physics.flight().airborne);
+    });
+    drive(&mut physics, 1.0, 4.0, |_| {});
+    assert!(physics.flight().airborne && physics.telemetry().water.is_empty());
 }

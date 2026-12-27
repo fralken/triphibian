@@ -31,6 +31,6 @@ a boat's propeller. Controls, instruments and camera go by kind.
 
 ## Consequences
 - The files, the behaviour and the references that existed did not change.
-- One pair of equal floats is all that can be described.
+- One pair of equal floats is all that can be described. A helicopter takes the same table, in place of its skids.
 - That the water leaves the step is stated, not computed: it does so at any speed.
 - The engine of a plane is built in one place (`PlaneConfig::propulsion`), where another kind of engine can go.

@@ -434,9 +434,8 @@ impl Physics {
         }
         // With no wheel to ask, by how high the lowest corner of its hulls is.
         // The skids of a helicopter reach further down.
-        let legs = self
-            .helicopter()
-            .map_or(0.0, |h| h.ride_height() - h.body.half_extents[1]);
+        let skids = self.helicopter().and_then(|h| Some((h, h.skids?)));
+        let legs = skids.map_or(0.0, |(h, skids)| -skids.bottom - h.body.half_extents[1]);
         !telemetry.engines.is_empty() && self.clearance() > legs + CLEAR
     }
 

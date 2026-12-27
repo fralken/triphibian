@@ -669,3 +669,115 @@ fn a_step_is_cheap() {
     let limit = if cfg!(debug_assertions) { 1.0 } else { 0.1 };
     assert!(best < limit, "{best} ms");
 }
+
+fn seacopter() -> HelicopterConfig {
+    let text = include_str!("../../../assets/vehicles/seacopter.toml");
+    HelicopterConfig::from_toml(text).expect("a sound file")
+}
+
+/// Open sea with waves of this height.
+fn sea(waves: f64) -> SeaWorld {
+    SeaWorld {
+        depth: 20.0,
+        waves: Waves::new(42, waves, DVec3::X),
+    }
+}
+
+/// How far it leans in any direction, in degrees.
+fn lean(seen: &Seen) -> f64 {
+    seen.pitch.abs().max(seen.bank.abs())
+}
+
+#[test]
+fn on_floats_it_rests_on_the_sea_and_leaves_it_when_asked() {
+    for (waves, most) in [(0.0, 3.0), (0.3, 10.0), (1.0, 15.0)] {
+        let mut trial = Trial::new(sea(waves), &seacopter(), 0.0);
+        let (mut leant, mut top) = (0.0_f64, 0.0_f64);
+        let end = trial.fly(
+            40.0,
+            |_, _| let_go(),
+            |seen, _| {
+                leant = leant.max(lean(seen));
+                top = top.max(seen.at.y);
+            },
+        );
+        println!(
+            "waves {waves}: {:.1} m away after 40 s, leans {leant:.1}, {top:.2} m up at most",
+            end.drift()
+        );
+        assert!(leant < most && top < 0.8 * waves + 0.1, "{leant} {top}");
+        // The tail rotor pushes it aside, slowly, and does not turn it.
+        assert!(end.drift() < 25.0 && end.heading.abs() < 5.0, "{end:?}");
+
+        let up = trial.fly(5.0, |_, _| controls(1.0, 0.0, 0.0, 0.0), |_, _| {});
+        assert!(up.at.y > 25.0 && lean(&up) < 10.0, "{up:?}");
+    }
+}
+
+#[test]
+fn on_floats_it_lands_on_the_sea_and_on_the_ground() {
+    for waves in [0.0, 0.3, 1.0] {
+        for ahead in [0.0, -0.3] {
+            let mut trial = Trial::new(sea(waves), &seacopter(), 40.0);
+            let (mut leant, mut before, mut touched) = (0.0_f64, 0.0, None);
+            let end = trial.fly(
+                40.0,
+                |_, time| controls(-1.0, if time < 20.0 { ahead } else { 0.0 }, 0.0, 0.0),
+                |seen, _| {
+                    leant = leant.max(lean(seen));
+                    if touched.is_none() && seen.at.y < 0.2 {
+                        touched = Some((before, seen.speed()));
+                    }
+                    before = seen.velocity.y;
+                },
+            );
+            println!(
+                "waves {waves}, stick {ahead}: touches at {touched:.2?}, leans {leant:.1}, then {end:.2?}"
+            );
+            assert!(touched.expect("it lands").0 > -1.2);
+            assert!(leant < 20.0 && lean(&end) < 10.0, "{leant} {end:?}");
+            assert!(end.at.y.abs() < waves + 0.1 && end.speed() < 1.0, "{end:?}");
+        }
+    }
+    for slope in [0.0, 0.1, 0.2] {
+        let mut trial = Trial::new(Place { slope, ..CALM }, &seacopter(), 30.0);
+        let end = trial.fly(30.0, |_, _| controls(-1.0, 0.0, 0.0, 0.0), |_, _| {});
+        println!("on a slope of {slope}: {end:.2?}");
+        assert!(end.velocity.length() < 0.05, "{end:?}");
+        assert!(
+            (end.bank + slope.atan().to_degrees()).abs() < 2.0 && end.pitch.abs() < 2.0,
+            "{end:?}"
+        );
+    }
+}
+
+/// Larger, with other rotors, and with the same aid.
+#[test]
+fn the_one_on_floats_flies_like_the_other() {
+    let mut trial = Trial::new(WINDY, &seacopter(), 60.0);
+    let mut away = 0.0_f64;
+    trial.fly(
+        30.0,
+        |_, _| let_go(),
+        |seen, _| away = away.max(seen.drift()),
+    );
+    assert!(away < 3.0, "{away}");
+
+    let mut trial = Trial::new(CALM, &seacopter(), 60.0);
+    let (mut low, mut high) = (f64::MAX, f64::MIN);
+    let end = trial.fly(
+        40.0,
+        |_, _| controls(0.0, -1.0, 0.0, 0.0),
+        |seen, _| {
+            low = low.min(seen.at.y);
+            high = high.max(seen.at.y);
+        },
+    );
+    let fast = end.speed() * 3.6;
+    println!(
+        "let go in wind: {away:.1} m away; forwards: {fast:.0} km/h, {low:.0} to {high:.0} m up"
+    );
+    assert!((200.0..235.0).contains(&fast) && low > 55.0 && high < 65.0);
+    let stopped = trial.fly(35.0, |_, _| let_go(), |_, _| {});
+    assert!(stopped.speed() < 0.5, "{stopped:?}");
+}

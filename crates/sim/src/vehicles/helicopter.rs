@@ -1,4 +1,4 @@
-//! Helicopters described in text files: a cabin, two rotors, a boom with a tail, and skids.
+//! Helicopters described in text files: a cabin, two rotors, a boom with a tail, and skids or floats.
 
 use std::f64::consts::FRAC_PI_4;
 
@@ -7,9 +7,9 @@ use serde::Deserialize;
 
 use crate::error::{finite, positive, require};
 use crate::{
-    BuoyancyConfig, ConfigError, Drag, Floating, Foil, FoilSpec, ForceModel, Held, Hold,
-    HoldConfig, HullPart, PlaneBodyConfig, Rotor, RotorConfig, ShellConfig, SurfaceConfig,
-    TailRotorConfig, VehicleSpec,
+    BuoyancyConfig, ConfigError, Drag, FloatPiece, Floating, FloatsConfig, Foil, FoilSpec,
+    ForceModel, Held, Hold, HoldConfig, HullPart, PlaneBodyConfig, Rotor, RotorConfig, ShellConfig,
+    SurfaceConfig, TailRotorConfig, VehicleSpec,
 };
 
 /// The helicopter shipped with the simulator, also used by the tests.
@@ -57,8 +57,12 @@ pub struct HelicopterConfig {
     pub tail_rotor: TailRotorConfig,
     /// The beam between them.
     pub boom: BoomConfig,
-    /// What it stands on.
-    pub skids: SkidsConfig,
+    /// What it stands on, unless it has floats.
+    #[serde(default)]
+    pub skids: Option<SkidsConfig>,
+    /// Floats in place of the skids: it then lives on the water.
+    #[serde(default)]
+    pub floats: Option<FloatsConfig>,
     /// An aid that keeps it steady. Without it the controls move the rotors themselves, and hardly
     /// anyone could fly it.
     #[serde(default)]
@@ -111,9 +115,15 @@ impl HelicopterConfig {
                 "the boom needs a height and a positive size",
             ),
             (
-                positive(&[self.skids.track, self.skids.length])
-                    && self.skids.bottom.is_finite()
-                    && self.skids.bottom < -half_height,
+                self.skids.is_some() != self.floats.is_some(),
+                "a helicopter stands on [skids] or on [floats]: one of the two",
+            ),
+            (
+                self.skids.is_none_or(|skids| {
+                    positive(&[skids.track, skids.length])
+                        && skids.bottom.is_finite()
+                        && skids.bottom < -half_height
+                }),
                 "the skids need a positive track and length, and a bottom under the cabin",
             ),
             (
@@ -123,6 +133,9 @@ impl HelicopterConfig {
         ])?;
         if let Some(buoyancy) = &self.buoyancy {
             buoyancy.check(half_length)?;
+        }
+        if let Some(floats) = &self.floats {
+            floats.check(body.mass)?;
         }
         self.shell.map_or(Ok(()), |shell| {
             shell.check(
@@ -139,30 +152,58 @@ impl HelicopterConfig {
         SurfaceConfig::strips(&self.surfaces, |_, _| 0.0)
     }
 
-    /// Half the distance between the skids, and half their length.
+    /// Half the distance between the skids or floats, and half their length.
     pub fn footprint(&self) -> (f64, f64) {
-        (self.skids.track, self.skids.length / 2.0)
+        let skids = self.skids.map(|s| (s.track, s.length / 2.0));
+        let floats = || self.floats.map(|f| (f.track, (f.back - f.front) / 2.0));
+        skids.or_else(floats).unwrap_or_default()
     }
 
-    /// Height of the centre of the cabin above level ground, at rest.
+    /// Height of the lowest part of skids or floats, in hull coordinates.
+    fn bottom(&self) -> f64 {
+        let skids = self.skids.map(|skids| skids.bottom);
+        skids
+            .or_else(|| self.floats.map(|floats| floats.bottom))
+            .unwrap_or(-self.body.half_extents[1])
+    }
+
+    /// Height of the centre of the cabin above level ground, or above calm water with floats, at
+    /// rest.
     pub fn ride_height(&self) -> f64 {
-        -self.skids.bottom
+        let draught = self.floats.map_or(0.0, |f| f.draught(self.body.mass));
+        -self.bottom() - draught
     }
 
-    /// What is solid besides the cabin: skids, boom, tail, and the disc of the rotor.
+    /// All that keeps the helicopter on the water, if anything does.
+    fn floating(&self) -> Option<Floating> {
+        let cabin = self.buoyancy.map(|config| FloatPiece {
+            centre: DVec3::ZERO,
+            half_extents: DVec3::from_array(self.body.half_extents),
+            tilt: 0.0,
+            config,
+            behind_step: false,
+        });
+        let floats = self.floats.iter().flat_map(FloatsConfig::pieces);
+        let pieces: Vec<FloatPiece> = floats.chain(cabin).collect();
+        (!pieces.is_empty()).then(|| Floating::joined(pieces))
+    }
+
+    /// What is solid besides the cabin: skids or floats, boom, tail, and the disc of the rotor.
     fn parts(&self) -> Vec<HullPart> {
         let level = |half_extents: DVec3, position: DVec3| HullPart {
             half_extents,
             position,
             rotation: DQuat::IDENTITY,
         };
-        let skids = self.skids;
-        let skid = |side: f64| {
-            level(
-                DVec3::new(THIN, THIN, skids.length / 2.0),
-                DVec3::new(side * skids.track, skids.bottom + THIN, 0.0),
-            )
-        };
+        let skids = self.skids.iter().flat_map(|skids| {
+            [1.0, -1.0].map(|side| {
+                level(
+                    DVec3::new(THIN, THIN, skids.length / 2.0),
+                    DVec3::new(side * skids.track, skids.bottom + THIN, 0.0),
+                )
+            })
+        });
+        let floats = self.floats.iter().flat_map(FloatsConfig::parts);
         let (from, to) = (self.body.half_extents[2], self.tail_rotor.position[2]);
         let boom = level(
             DVec3::new(self.boom.width, self.boom.depth, to - from) / 2.0,
@@ -181,13 +222,15 @@ impl HelicopterConfig {
             position: strip.position + DVec3::Z * (strip.chord / 4.0),
             rotation: DQuat::from_mat3(&DMat3::from_cols(strip.across(), strip.normal, DVec3::Z)),
         });
-        [skid(1.0), skid(-1.0), boom, disc(0.0), disc(FRAC_PI_4)]
-            .into_iter()
+        skids
+            .chain(floats)
+            .chain([boom, disc(0.0), disc(FRAC_PI_4)])
             .chain(tail)
             .collect()
     }
 
-    /// The helicopter standing on `ground`, turned by `rotation`. It heads towards -z when unturned.
+    /// The helicopter standing on `ground`, turned by `rotation`; with floats `ground` is a point of
+    /// the water surface. It heads towards -z when unturned.
     pub fn vehicle(&self, ground: DVec3, rotation: DQuat) -> VehicleSpec {
         let body = &self.body;
         let centre_of_mass = DVec3::from_array(body.centre_of_mass);
@@ -200,7 +243,7 @@ impl HelicopterConfig {
                 mass: body.mass,
                 inertia,
                 centre_of_mass,
-                bottom: self.skids.bottom,
+                bottom: self.bottom(),
             };
             models.push(Box::new(Hold::new(
                 hold,
@@ -214,8 +257,8 @@ impl HelicopterConfig {
         for strip in self.strips() {
             models.push(Box::new(Foil::new(strip)));
         }
-        if let Some(buoyancy) = &self.buoyancy {
-            models.push(Box::new(Floating::new(half_extents, buoyancy)));
+        if let Some(floating) = self.floating() {
+            models.push(Box::new(floating));
         }
         VehicleSpec {
             centre_of_mass,

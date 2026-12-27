@@ -19,6 +19,8 @@ pub const SEAPLANE: &str = include_str!("../../../../assets/vehicles/seaplane.lo
 /// For any aircraft with a jet.
 pub const JET: &str = include_str!("../../../../assets/vehicles/jet.look.toml");
 pub const HELICOPTER: &str = include_str!("../../../../assets/vehicles/helicopter.look.toml");
+/// For any helicopter on floats.
+pub const SEACOPTER: &str = include_str!("../../../../assets/vehicles/seacopter.look.toml");
 pub const BOAT: &str = include_str!("../../../../assets/vehicles/boat.look.toml");
 
 /// Why the look of a vehicle was refused.
@@ -213,11 +215,12 @@ pub struct HelicopterLook {
     pub blades: usize,
     /// Radius of the tail rotor, in metres: the physics only has its push.
     pub tail_radius: f32,
-    /// Paints of the blades and hubs of both rotors, of the boom and of the skids.
+    /// Paints of the blades and hubs of both rotors, of the boom and of the skids, if it has them.
     pub blade: String,
     pub hub: String,
     pub boom: String,
-    pub skids: String,
+    #[serde(default)]
+    pub skids: Option<String>,
 }
 
 /// The plates of an air brake, whose place and size are those of the physics.
@@ -373,6 +376,7 @@ impl VehicleLook {
             VehicleConfig::Plane(plane) if plane.jet.is_some() => JET,
             VehicleConfig::Plane(_) => PLANE,
             VehicleConfig::Boat(_) => BOAT,
+            VehicleConfig::Helicopter(own) if own.floats.is_some() => SEACOPTER,
             VehicleConfig::Helicopter(_) => HELICOPTER,
         };
         Self::from_toml(text, vehicle)
@@ -432,8 +436,7 @@ impl VehicleLook {
                 }
             }
         }
-        let has_floats = matches!(vehicle, VehicleConfig::Plane(plane) if plane.floats.is_some());
-        match (&self.floats, has_floats) {
+        match (&self.floats, vehicle.floats().is_some()) {
             (None, true) => return refuse("a vehicle with floats needs a [floats] table"),
             (Some(_), false) => return refuse("floats: the vehicle has none"),
             (None, false) => {}
@@ -450,24 +453,31 @@ impl VehicleLook {
                 .has(&plates.paint)
                 .map_err(|e| within("air_brake", &e))?,
         }
-        let rotors = matches!(vehicle, VehicleConfig::Helicopter(_));
+        let rotors = match vehicle {
+            VehicleConfig::Helicopter(helicopter) => Some(helicopter),
+            _ => None,
+        };
         match (&self.helicopter, rotors) {
-            (None, true) => return refuse("a helicopter needs a [helicopter] table"),
-            (Some(_), false) => return refuse("helicopter: the vehicle is not one"),
-            (None, false) => {}
-            (Some(own), true) => {
+            (None, Some(_)) => return refuse("a helicopter needs a [helicopter] table"),
+            (Some(_), None) => return refuse("helicopter: the vehicle is not one"),
+            (None, None) => {}
+            (Some(own), Some(config)) => {
                 if !(2..=8).contains(&own.blades) || !positive(&[own.tail_radius]) {
                     return refuse(
                         "helicopter: blades go from 2 to 8, and tail_radius must be positive",
                     );
                 }
-                for paint in [&own.blade, &own.hub, &own.boom, &own.skids] {
+                if own.skids.is_some() != config.skids.is_some() {
+                    return refuse("helicopter: skids is the paint of [skids], and goes with them");
+                }
+                let paints = [&own.blade, &own.hub, &own.boom];
+                for paint in paints.into_iter().chain(&own.skids) {
                     self.has(paint).map_err(|e| within("helicopter", &e))?;
                 }
             }
         }
         if let Some(struts) = &self.struts {
-            if !rotors && !matches!(vehicle, VehicleConfig::Plane(_)) {
+            if rotors.is_none() && !matches!(vehicle, VehicleConfig::Plane(_)) {
                 return refuse("struts: only an aircraft has them");
             }
             if !positive(&struts.size) || !finite(&[struts.inset, struts.rise]) {
@@ -682,6 +692,11 @@ mod tests {
         VehicleConfig::Boat(BoatConfig::standard())
     }
 
+    fn seacopter() -> VehicleConfig {
+        let text = include_str!("../../../../assets/vehicles/seacopter.toml");
+        VehicleConfig::from_toml(text).expect("a sound file")
+    }
+
     fn seaplane() -> VehicleConfig {
         let text = include_str!("../../../../assets/vehicles/seaplane.toml");
         VehicleConfig::from_toml(text).expect("a sound file")
@@ -711,6 +726,12 @@ mod tests {
         assert!(said(&many, &helicopter()).contains("blades"));
         let wrong = HELICOPTER.replace("boom = \"body\"", "boom = \"bodi\"");
         assert!(said(&wrong, &helicopter()).contains("bodi"));
+        // With floats there are no skids to paint, and without a paint they cannot be drawn.
+        let bare = HELICOPTER.replace("skids = \"grey\"\n", "");
+        assert!(said(&bare, &helicopter()).contains("skids"));
+        let painted = SEACOPTER.replace("boom = \"body\"", "boom = \"body\"\nskids = \"grey\"");
+        assert!(said(&painted, &seacopter()).contains("skids"));
+        assert!(said(HELICOPTER, &seacopter()).contains("[floats]"));
     }
 
     #[test]
@@ -762,7 +783,15 @@ mod tests {
     #[test]
     fn the_shipped_looks_are_valid_and_drawn_for_the_shipped_hulls() {
         let plane = VehicleConfig::Plane(PlaneConfig::standard());
-        for vehicle in [car(), plane, boat(), seaplane(), jet(), helicopter()] {
+        for vehicle in [
+            car(),
+            plane,
+            boat(),
+            seaplane(),
+            jet(),
+            helicopter(),
+            seacopter(),
+        ] {
             let look = VehicleLook::standard(&vehicle).expect("a sound look");
             assert_eq!(look.scale, Vec3::ONE);
         }

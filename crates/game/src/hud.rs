@@ -151,6 +151,8 @@ fn help(physics: &Physics) -> String {
             "Space    wheel brakes",
             "Space    air brake and wheel brakes",
         )
+    } else if physics.config.afloat() {
+        text.replace("upright, on dry land", "upright, or out to open water")
     } else {
         text.to_owned()
     }

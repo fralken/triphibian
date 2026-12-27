@@ -1,0 +1,188 @@
+# How the helicopter of seacopter.toml is drawn. Metres, in the coordinates of the hull: the origin is the
+# centre of the cabin, x right, y up, -z forwards. Rotors, boom, floats and tail come from the physics.
+
+drawn_for = [0.8, 0.8, 1.8]
+
+[paints.body]
+colour = [0.85, 0.2, 0.05]
+roughness = 0.35
+metallic = 0.1
+
+[paints.white]
+colour = [0.9, 0.9, 0.88]
+roughness = 0.4
+
+[paints.floats]
+colour = [0.95, 0.72, 0.1]
+roughness = 0.55
+
+[paints.glass]
+colour = [0.1, 0.16, 0.22]
+roughness = 0.1
+metallic = 0.6
+
+[paints.grey]
+colour = [0.3, 0.31, 0.33]
+roughness = 0.5
+metallic = 0.5
+
+[paints.dark]
+colour = [0.05, 0.05, 0.06]
+roughness = 0.7
+
+[paints.left_light]
+colour = [0.6, 0.0, 0.0]
+glow = [4.0, 0.0, 0.0]
+
+[paints.right_light]
+colour = [0.0, 0.5, 0.0]
+glow = [0.0, 3.0, 0.0]
+
+[paints.beacon]
+colour = [0.6, 0.02, 0.02]
+glow = [5.0, 0.1, 0.05]
+
+# The cabin, through cross sections: [z, half width, half height, y of the middle]. A long, tall room
+# for people and stretchers, with a short nose.
+[[parts]]
+shape = "loft"
+paint = "body"
+roundness = 0.65
+sides = 28
+sections = [
+    [-1.8, 0.22, 0.12, -0.42],
+    [-1.62, 0.5, 0.27, -0.44],
+    [-1.25, 0.7, 0.36, -0.42],
+    [-0.75, 0.78, 0.5, -0.29],
+    [-0.45, 0.8, 0.69, -0.1],
+    [0.9, 0.8, 0.7, -0.09],
+    [1.35, 0.62, 0.52, 0.08],
+    [1.8, 0.24, 0.24, 0.32],
+]
+
+# The windscreen, over the nose and up to the roof.
+[[parts]]
+shape = "loft"
+paint = "glass"
+roundness = 0.7
+sides = 28
+sections = [
+    [-1.66, 0.3, 0.12, -0.28],
+    [-1.4, 0.56, 0.36, -0.16],
+    [-1.0, 0.7, 0.57, -0.04],
+    [-0.6, 0.755, 0.66, -0.05],
+    [-0.4, 0.76, 0.66, -0.07],
+]
+
+# The door windows, and one in the cabin behind them.
+[[parts]]
+shape = "box"
+paint = "glass"
+size = [0.02, 0.4, 0.5]
+at = [0.793, 0.17, 0.0]
+mirrored = true
+
+[[parts]]
+shape = "box"
+paint = "glass"
+size = [0.02, 0.4, 0.42]
+at = [0.793, 0.17, 0.6]
+mirrored = true
+
+# A white band along each side.
+[[parts]]
+shape = "loft"
+paint = "white"
+roundness = 0.65
+sides = 28
+sections = [
+    [-1.25, 0.708, 0.08, -0.4],
+    [-0.75, 0.785, 0.08, -0.36],
+    [-0.45, 0.8, 0.08, -0.33],
+    [0.9, 0.8, 0.08, -0.33],
+    [1.35, 0.64, 0.07, -0.1],
+]
+
+# The engine on the roof, and the fairing of the mast. The top of the first is that of the hull box.
+[[parts]]
+shape = "loft"
+paint = "white"
+roundness = 0.6
+sides = 24
+sections = [
+    [-0.65, 0.2, 0.08, 0.6],
+    [-0.2, 0.38, 0.17, 0.63],
+    [0.9, 0.4, 0.2, 0.58],
+    [1.5, 0.2, 0.14, 0.46],
+]
+
+[[parts]]
+shape = "frustum"
+paint = "white"
+bottom = [0.42, 0.85]
+top = [0.18, 0.26]
+height = 0.36
+shift = 0.0
+at = [0.0, 0.94, 0.0]
+
+# The mast, up to the hub.
+[[parts]]
+shape = "box"
+paint = "grey"
+size = [0.1, 0.45, 0.1]
+at = [0.0, 1.27, 0.0]
+
+# The exhausts.
+[[parts]]
+shape = "loft"
+paint = "dark"
+roundness = 1.0
+sides = 12
+at = [0.26, 0.58, 0.0]
+mirrored = true
+sections = [
+    [1.1, 0.07, 0.07, 0.0],
+    [1.55, 0.07, 0.07, 0.0],
+]
+
+[[parts]]
+shape = "box"
+paint = "beacon"
+size = [0.07, 0.06, 0.07]
+at = [0.0, -0.79, 0.3]
+
+# The rest, drawn from the physics: rotors, boom and floats. There are no skids to paint.
+[helicopter]
+blades = 3
+tail_radius = 0.85
+blade = "dark"
+hub = "grey"
+boom = "body"
+
+[floats]
+paint = "floats"
+
+# The legs of the floats: from this far to the side, this far over the bottom of the cabin.
+[struts]
+paint = "grey"
+size = [0.07, 0.07]
+inset = 0.5
+rise = 0.3
+
+# Tailplane and fin, drawn from the strips of the physics.
+[surfaces]
+paint = "white"
+moving = "white"
+hinged = 0.3
+wing_thickness = 0.12
+tail_thickness = 0.1
+tip_lights = ["left_light", "right_light"]
+
+[camera]
+behind = 14.5
+above = 4.2
+follow_slope = false
+
+# Larger engines sound lower.
+[sound]
+pitch = 0.85

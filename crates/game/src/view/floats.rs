@@ -1,4 +1,4 @@
-//! The floats of a seaplane, drawn from the shape the simulation gives them.
+//! The floats of a seaplane or a helicopter, drawn from the shape the simulation gives them.
 
 use bevy::prelude::*;
 use triphibian_sim::{FloatPiece, VehicleConfig};
@@ -30,10 +30,7 @@ pub(super) fn spawn(
     vehicle: &VehicleConfig,
     hull: Entity,
 ) {
-    let VehicleConfig::Plane(plane) = vehicle else {
-        return;
-    };
-    for piece in plane.floats.iter().flat_map(|floats| floats.pieces()) {
+    for piece in vehicle.floats().iter().flat_map(|floats| floats.pieces()) {
         let (mesh, placed) = half(&piece);
         commands.spawn((
             Mesh3d(meshes.add(mesh)),
@@ -46,16 +43,22 @@ pub(super) fn spawn(
 
 #[cfg(test)]
 mod tests {
+    use triphibian_sim::FloatsConfig;
+
     use super::*;
 
     #[test]
     fn a_float_is_drawn_where_it_collides_and_its_bottom_is_that_of_the_physics() {
-        let text = include_str!("../../../../assets/vehicles/seaplane.toml");
-        let vehicle = VehicleConfig::from_toml(text).expect("a sound file");
-        let VehicleConfig::Plane(plane) = &vehicle else {
-            panic!("it has wings");
-        };
-        let floats = plane.floats.expect("floats");
+        for text in [
+            include_str!("../../../../assets/vehicles/seaplane.toml"),
+            include_str!("../../../../assets/vehicles/seacopter.toml"),
+        ] {
+            let vehicle = VehicleConfig::from_toml(text).expect("a sound file");
+            drawn_as_it_collides(vehicle.floats().expect("floats"));
+        }
+    }
+
+    fn drawn_as_it_collides(floats: &FloatsConfig) {
         let mut lowest = f32::MAX;
         for piece in floats.pieces() {
             let (mesh, placed) = half(&piece);

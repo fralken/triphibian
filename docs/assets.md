@@ -17,7 +17,7 @@ They are in [`assets/vehicles`](../assets/vehicles) and [`assets/worlds`](../ass
 
 | Vehicles | Worlds |
 |---|---|
-| `car`, `van`, `offroader`, `amphibian`; `plane`, `biplane`, `seaplane`, `jet`; `helicopter`; `boat`, `trawler` | generated: `endless`, `archipelago`, `desert`, `alps`; flat: `proving`, `slalom` |
+| `car`, `van`, `offroader`, `amphibian`; `plane`, `biplane`, `seaplane`, `jet`; `helicopter`, `seacopter`; `boat`, `trawler` | generated: `endless`, `archipelago`, `desert`, `alps`; flat: `proving`, `slalom` |
 
 `--vehicle` and `--world` take a **name** or a **path**:
 
@@ -26,7 +26,7 @@ They are in [`assets/vehicles`](../assets/vehicles) and [`assets/worlds`](../ass
   `proving` are also part of the program, which therefore runs by itself too.
 - Anything with a folder or `.toml` in it is the path of a file.
 
-Without an `X.look.toml` the game uses the shipped look: that of the car, plane, seaplane, jet, helicopter or boat for a vehicle,
+Without an `X.look.toml` the game uses the shipped look: that of the car, plane, seaplane, jet, helicopter, seacopter or boat for a vehicle,
 that of `endless` for a world.
 
 **Mistakes are refused**, with the file, the place and the key: a key that does not exist, a paint that is not
@@ -55,7 +55,7 @@ copy** of the shipped file closest to what you want: [car.toml](../assets/vehicl
 
 | Table | In | What it does |
 |---|---|---|
-| `[floats]` | a plane | two floats with a step. With them the wheels (`[[gear]]`, `[steering]`, `[wheel]` and `[tyre]`, all four together) can be left out, and the plane then starts on the water |
+| `[floats]` | a plane or a helicopter | two floats. A helicopter has them in place of its `[skids]`, and then lives on the water. In a plane the wheels (`[[gear]]`, `[steering]`, `[wheel]` and `[tyre]`, all four together) can be left out, and the plane then starts on the water |
 | `[outboard]` | a car with `[buoyancy]` | the propeller of a boat, on the same pedals and steering as the wheels |
 
 The keys of `[floats]`, all needed, in metres and degrees; the shape is explained in [water.md](water.md#floats-and-their-step):
@@ -66,7 +66,7 @@ The keys of `[floats]`, all needed, in metres and degrees; the shape is explaine
 | `bottom`, `step` | height of the bottom at the step, and where the step is along `z`: a little behind the centre of mass |
 | `front`, `back` | the two ends, along `z` |
 | `width`, `height` | of each float |
-| `step_height` | how much higher the bottom starts behind the step |
+| `step_height` | how much higher the bottom starts behind the step. A plane needs one to take off; a helicopter does not, and with 0 here and in both angles the bottom is flat |
 | `front_angle`, `back_angle` | how much it rises forwards and backwards from the step, 0 to 15 |
 | `share`, `damping`, `deadrise`, `skin`, `bow` | as in `[buoyancy]` |
 | `cells` | as in `[buoyancy]`, for each half of a float |
@@ -90,7 +90,7 @@ is inside the fuselage. Without it the leg stays out.
 | `[rotor]` | `position` of the middle of the disc, over the centre of mass; `radius`; `solidity`, the share of the disc that blades cover; `rpm`; `inertia` about the mast; `power` of the engine (W); `collective`, the pitch of the blades with the lever down and up, to 30; `cyclic`, how far the stick leans the disc; `stiffness` (N m for each radian it leans: near 0 the helicopter turns over easily) |
 | `[tail_rotor]` | `position`, behind the cabin; `thrust`, the most it pushes to either side (N) |
 | `[boom]` | `height` of its middle, `width`, `depth`; it goes from the cabin to the tail rotor |
-| `[skids]` | `track`, from the middle to each; `bottom`, under the cabin; `length` |
+| `[skids]`, unless it has `[floats]` | `track`, from the middle to each; `bottom`, under the cabin; `length` |
 | `[hold]`, optional | the aid: `tilt` with the stick at its end, ahead and across, up to 60; `climb` and `sink` (m/s); `turn` (degrees per second); `strength` (1 is usual). Without it the controls move the rotors directly, which is very hard to fly |
 
 `[[surfaces]]`, for tailplane and fin, `[buoyancy]` and `[shell]` are optional. No surface of a helicopter can be moved by the stick.
@@ -145,6 +145,7 @@ Beside the first vehicle of each kind there are others that are nothing but file
 | [biplane](../assets/vehicles/biplane.toml), [look](../assets/vehicles/biplane.look.toml) | `plane` | a second wing is two more `[[surfaces]]`; lighter and shorter, it takes off sooner and rolls more than twice as fast |
 | [trawler](../assets/vehicles/trawler.toml), [look](../assets/vehicles/trawler.look.toml) | `boat` | more than five times as heavy, with a hull box up to the roof of the wheelhouse; it pushes through the water at 17 km/h where the motorboat planes at 60 |
 | [amphibian](../assets/vehicles/amphibian.toml), [look](../assets/vehicles/amphibian.look.toml) | `car` | floats higher, with a V bottom and a bow, and has an `[outboard]`: [a car that swims](car.md#a-car-that-swims) |
+| [seacopter](../assets/vehicles/seacopter.toml), [look](../assets/vehicles/seacopter.look.toml) | `helicopter` | `[floats]` instead of skids; larger, with three blades and nearly half as much power again: [on floats](helicopter.md#on-floats) |
 | [seaplane](../assets/vehicles/seaplane.toml), [look](../assets/vehicles/seaplane.look.toml) | `plane` | `[floats]` instead of wheels, a stronger engine, two rudders in the water: [on floats](airplane.md#on-floats) |
 | [jet](../assets/vehicles/jet.toml), [look](../assets/vehicles/jet.look.toml) | `plane` | `[jet]` instead of the propeller, `[stabiliser]`, `[air_brake]` and wheels that fold; nearly four times as heavy and as fast: [a jet](airplane.md#a-jet) |
 
@@ -161,7 +162,7 @@ simulation does not work that out, so the file says it, with a lower `aspect` fo
 | `[wheels]` | `width`, and the paints `tyre`, `cap`, `spokes`; needed with wheels |
 | `[floats]` | `paint`; needed with floats |
 | `[struts]` | legs of a landing gear, of floats and of skids: `paint`, `size` (width and depth), `inset`, `rise`; planes and helicopters only. The top of a leg must be inside the body drawn there |
-| `[helicopter]` | `blades` (2 to 8), `tail_radius`, and the paints `blade`, `hub`, `boom`, `skids`; needed with a helicopter |
+| `[helicopter]` | `blades` (2 to 8), `tail_radius`, and the paints `blade`, `hub`, `boom` and, if it has them, `skids`; needed with a helicopter |
 | `[surfaces]` | wings and tail: `paint`, `moving`, `hinged`, `wing_thickness`, `tail_thickness`, optional `tip_lights` (left, right); not for cars |
 | `[air_brake]` | `paint`; needed with an air brake |
 | `[camera]` | `behind` (7.5), `above` (2.8), `follow_slope` (true) |
@@ -259,7 +260,7 @@ clear = 9.0            # see the bed further down
 cargo run --release -p triphibian-game -- --world islands --vehicle boat
 ```
 
-A boat or a seaplane needs open water within 30 km of the start, or the game refuses to begin.
+A boat, or anything on floats, needs open water within 30 km of the start, or the game refuses to begin.
 
 ### The look of a world
 

@@ -72,11 +72,11 @@ data, that was written once for every vehicle. The numbers were kept.
 - **M9b.** Another engine for a plane, an aid that turns the stick into a rate of turning, an air brake, wheels that fold by
   themselves; no ground built for a vehicle high above it; ground drawn further from high up. The tiles kept up at 750 km/h as they were.
 - **M9c.** A fourth kind of vehicle; a rotor as a disc, with ground effect and a descent without an engine that follows by itself; an aid that
-  stops over the spot when the keys are let go, chosen by giving a simulated pilot four levels of help.
+  stops over the spot when the keys are let go, chosen by giving a simulated pilot four levels of help. A larger one on floats.
 
 ## M9. Extensions to choose from
 
-- **Vehicles:** a flying boat with one central hull; for the helicopter, floats, loads on a rope and dust under the rotor.
+- **Vehicles:** a flying boat with one central hull; for the helicopter, loads on a rope and dust under the rotor.
 - **Bodywork:** damage that changes the driving and the flying, with wheels and wings that bend in the physics and
   so in the drawing; parts that come off, which needs meshes that can split; a cabin that dents.
 - **World:** lakes and rivers (rivers are hard in a world without edges), gusts, downhill courses with a start and a

@@ -388,6 +388,7 @@ mod tests {
                 include_str!("../../../../assets/vehicles/jet.look.toml"),
             ),
         ];
+        // Not those of helicopters: the mast stands out of the box.
         for (physics, look) in files {
             let vehicle = VehicleConfig::from_toml(physics).expect("a sound file");
             let look = VehicleLook::from_toml(look, &vehicle).expect("a sound look");

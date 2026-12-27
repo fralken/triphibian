@@ -46,7 +46,7 @@ Without options: the car, on the home airstrip of the generated world of seed 42
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--vehicle <name or path>` | `car` | `car`, `van`, `offroader`, `amphibian`, `plane`, `biplane`, `jet`, `seaplane`, `helicopter`, `boat`, `trawler`, or a [file of your own](docs/assets.md#vehicles) |
+| `--vehicle <name or path>` | `car` | `car`, `van`, `offroader`, `amphibian`, `plane`, `biplane`, `jet`, `seaplane`, `helicopter`, `seacopter`, `boat`, `trawler`, or a [file of your own](docs/assets.md#vehicles) |
 | `--world <name or path>` | `endless` | generated: `endless`, `archipelago`, `desert`, `alps`; flat, with obstacles: `proving`, `slalom`; or a [file of your own](docs/assets.md#worlds) |
 | `--seed <number>` | 42 | which generated world: the same number always gives the same one |
 | `--assets <folder>` | `assets` | where the names of vehicles and worlds are looked up |
@@ -56,7 +56,7 @@ Without options: the car, on the home airstrip of the generated world of seed 42
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--at <x,z>` or `<x,z,heading>` | the usual start | place in metres, x to the east and z to the south; heading in degrees to the left of north, so `90` is west and `-90` east. A boat or a seaplane starts in the nearest open water |
+| `--at <x,z>` or `<x,z,heading>` | the usual start | place in metres, x to the east and z to the south; heading in degrees to the left of north, so `90` is west and `-90` east. A boat, a seaplane or a seacopter starts in the nearest open water |
 | `--altitude <metres>` | on the ground | start this high above the ground or the sea. A plane starts flying, at 45 m/s or, if it needs more, well above its stall; a helicopter stands still in the air; anything else falls |
 
 **Weather and time**
@@ -226,6 +226,9 @@ wind too. To land, hold S: it slows down by itself near the ground.
 | force arrows, sound, help, pause | F, M, H, P | Start for pause |
 
 It reaches 220 km/h, and from there takes 750 m to stop when let go; less with the stick pulled back. [More](docs/helicopter.md).
+
+`--vehicle seacopter` is a larger one on floats. It starts on the open sea, lands on the water or anywhere else, and `T` puts it
+upright or, if it is aground, back on the water. [More](docs/helicopter.md#on-floats).
 
 ## Boating
 

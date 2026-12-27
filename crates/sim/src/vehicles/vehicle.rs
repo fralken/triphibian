@@ -3,7 +3,7 @@
 use glam::{DQuat, DVec3};
 
 use crate::{
-    BoatConfig, BowConfig, BuoyancyConfig, CarConfig, ConfigError, HelicopterConfig,
+    BoatConfig, BowConfig, BuoyancyConfig, CarConfig, ConfigError, FloatsConfig, HelicopterConfig,
     OutboardConfig, PlaneConfig, ShellConfig, VehicleSpec,
 };
 
@@ -94,12 +94,22 @@ impl VehicleConfig {
         }
     }
 
-    /// Whether the vehicle lives on the water and has nothing to stand on land with.
+    /// Whether the vehicle lives on the water: it has neither wheels nor skids.
     pub fn afloat(&self) -> bool {
         match self {
-            Self::Car(_) | Self::Helicopter(_) => false,
+            Self::Car(_) => false,
             Self::Plane(plane) => plane.gear.is_empty(),
             Self::Boat(_) => true,
+            Self::Helicopter(helicopter) => helicopter.floats.is_some(),
+        }
+    }
+
+    /// The pair of floats under the vehicle, if it has them.
+    pub fn floats(&self) -> Option<&FloatsConfig> {
+        match self {
+            Self::Car(_) | Self::Boat(_) => None,
+            Self::Plane(plane) => plane.floats.as_ref(),
+            Self::Helicopter(helicopter) => helicopter.floats.as_ref(),
         }
     }
 
@@ -121,16 +131,14 @@ impl VehicleConfig {
         }
     }
 
-    /// The hulls that the vehicle rides the water on: the floats of a seaplane, or else the hull.
+    /// The hulls that the vehicle rides the water on: its floats, or else the hull.
     pub fn hulls(&self) -> Vec<HullShape> {
+        if let Some(floats) = self.floats() {
+            return floats.outlines().to_vec();
+        }
         let buoyancy: Option<&BuoyancyConfig> = match self {
             Self::Car(car) => car.buoyancy.as_ref(),
-            Self::Plane(plane) => {
-                if let Some(floats) = &plane.floats {
-                    return floats.outlines().to_vec();
-                }
-                plane.buoyancy.as_ref()
-            }
+            Self::Plane(plane) => plane.buoyancy.as_ref(),
             Self::Boat(boat) => Some(&boat.buoyancy),
             Self::Helicopter(helicopter) => helicopter.buoyancy.as_ref(),
         };

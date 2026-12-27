@@ -17,6 +17,7 @@ pilot with keys needed 465 presses a minute to hold it over a spot, and crashed 
   and keeps height and heading. It is a table of the file, `[hold]`, and a force model that comes first, as in decision 0018.
 - **Gains come from the mass and inertia in the file**, so that another helicopter needs no tuning.
 - **No new keys.** W and S climb and sink, and spring back to the middle; `Controls::throttle` at 0.5 holds the height.
+- **It stands on skids or on floats**, one of the two; the floats are the table of the seaplane, as in decision 0017.
 - **Skids are solid boxes without springs**, and the rotor is solid too: what is drawn must be what touches.
 
 ## Alternatives
@@ -31,4 +32,4 @@ pilot with keys needed 465 presses a minute to hold it over a spot, and crashed 
 - The files, the behaviour and the references that existed did not change.
 - Code that asks for the kind must name the fourth one: the compiler shows every place.
 - `flies()` says whether a vehicle is at home in the air; `is_plane()` stays for what only wings have.
-- Left out: engine failure, blades that break, a rotor in its own wash, coupling of the axes, dust under the rotor, floats, loads on a rope.
+- Left out: engine failure, blades that break, a rotor in its own wash, coupling of the axes, dust under the rotor, loads on a rope.

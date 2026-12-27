@@ -2,7 +2,8 @@
 
 A helicopter is held up by one large rotor and steered by leaning it. It can stand still in the air, which no other vehicle here
 can, and without help it falls over within seconds. This page explains the rotor, the aid that makes it
-flyable from a keyboard, and what was measured. All its numbers are in [`helicopter.toml`](../assets/vehicles/helicopter.toml).
+flyable from a keyboard, and what was measured. All its numbers are in [`helicopter.toml`](../assets/vehicles/helicopter.toml). There is
+also one [on floats](#on-floats).
 
 ## Flying it
 
@@ -30,7 +31,7 @@ instead of letting go. The controls are in the [README](../README.md#flying-the-
 | `Foil` | tailplane and fin, the same strips as on a [plane](airplane.md) |
 | `Drag`, `Floating` | the air on the cabin, the [water](water.md) under it |
 
-There are no wheels. The skids are two solid boxes without springs. The boom is one more box, and the rotor two thin
+There are no wheels. The skids, in place of which there may be [floats](#on-floats), are two solid boxes without springs. The boom is one more box, and the rotor two thin
 ones, crossed, so that it hits what it reaches. The cabin can be [dented](bodywork.md).
 
 ## The rotor
@@ -113,6 +114,29 @@ turn asked            → tail rotor     the same way; when fast, the rate that 
 
 Like the stabiliser of the jet it is a force model that comes first ([decision 0019](decisions/0019-a-helicopter-is-a-fourth-kind.md)). To fly without it, delete the `[hold]` table: the lever then sets the
 pitch of the blades, and springs back to the middle too.
+
+## On floats
+
+[`seacopter.toml`](../assets/vehicles/seacopter.toml) is a larger helicopter with three blades, of 1400 kg and 320 kW, on two floats instead of
+skids. A helicopter has one or the other. Like a [seaplane](airplane.md#on-floats), one on floats **lives on the water**: it starts there, and `T`
+takes it back there if it is aground. It can still land anywhere.
+
+```sh
+cargo run --release -p triphibian-game -- --vehicle seacopter --world archipelago
+```
+
+The floats are those of the seaplane without their step: a helicopter needs no speed to leave the water. Their bottom
+is flat from end to end, so that it also stands level on land. The aid is the same, with the same strength.
+
+| Check | Calm | Waves of 0.3 m | Waves of 1 m |
+|---|---|---|---|
+| afloat for 40 s, nothing touched: leans at most | 1.3° | 5.2° | 9.4° |
+| and drifts, pushed by the tail rotor | 16 m | 15 m | 15 m |
+| S held to the water: touches at | 0.81 m/s | 0.61 m/s | 0.37 m/s |
+| the same still moving at 6 m/s: leans at most | 12° | 14° | 12° |
+
+It takes off again from all of these, stands on slopes of 0.2, and flies like the other: 222 km/h, and within 1.4 m of a spot for 30 s
+in wind. On the water the arrows and A and D do nothing until it climbs, so to turn it, lift off a little.
 
 ## Measured
 

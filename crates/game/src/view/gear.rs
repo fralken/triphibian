@@ -37,24 +37,12 @@ pub(super) fn spawn(
             ChildOf(hull),
         ));
     };
-    if let VehicleConfig::Helicopter(config) = vehicle {
-        for (from, to) in skid_legs(config, look) {
-            fixed(from, to);
-        }
+    for (from, to) in fixed_legs(vehicle, look) {
+        fixed(from, to);
     }
     let VehicleConfig::Plane(config) = vehicle else {
         return;
     };
-    if let Some(floats) = &config.floats {
-        let half = Vec3::from_array(config.body.half_extents.map(|v| v as f32));
-        for side in [1.0, -1.0] {
-            for z in [-AT * half.z, AT * half.z] {
-                let from = Vec3::new(side * look.inset, look.rise - half.y, z);
-                let to = deck(floats, f64::from(side), f64::from(z)).as_vec3();
-                fixed(from, to);
-            }
-        }
-    }
     for (wheel, leg) in config.gear.iter().enumerate() {
         let [x, y, z] = leg.position.map(|v| v as f32);
         // The leg leaves the fuselage a little above and inside the point where it is mounted.
@@ -69,8 +57,33 @@ pub(super) fn spawn(
     }
 }
 
-/// The legs of the skids, each from inside the cabin to its runner.
+/// The legs that hold floats or skids, each from inside the body to what it holds.
+fn fixed_legs(vehicle: &VehicleConfig, look: &StrutsLook) -> Vec<(Vec3, Vec3)> {
+    if let Some(floats) = vehicle.floats() {
+        let half = Vec3::from_array(vehicle.half_extents().map(|v| v as f32));
+        let leg = |side: f32, z: f32| {
+            let from = Vec3::new(side * look.inset, look.rise - half.y, z);
+            (from, deck(floats, f64::from(side), f64::from(z)).as_vec3())
+        };
+        let (front, back) = (-AT * half.z, AT * half.z);
+        return vec![
+            leg(1.0, front),
+            leg(1.0, back),
+            leg(-1.0, front),
+            leg(-1.0, back),
+        ];
+    }
+    match vehicle {
+        VehicleConfig::Helicopter(config) => skid_legs(config, look),
+        _ => Vec::new(),
+    }
+}
+
+/// The legs of the skids.
 fn skid_legs(config: &HelicopterConfig, look: &StrutsLook) -> Vec<(Vec3, Vec3)> {
+    let Some(skids) = &config.skids else {
+        return Vec::new();
+    };
     let bottom = -config.body.half_extents[1] as f32;
     [
         (1.0, -SKID_AT),
@@ -80,9 +93,9 @@ fn skid_legs(config: &HelicopterConfig, look: &StrutsLook) -> Vec<(Vec3, Vec3)> 
     ]
     .into_iter()
     .map(|(side, along)| {
-        let z = along * config.skids.length as f32;
+        let z = along * skids.length as f32;
         let from = Vec3::new(side * look.inset, look.rise + bottom, z);
-        (from, helicopter::runner_at(config, side) + Vec3::Z * z)
+        (from, helicopter::runner_at(skids, side) + Vec3::Z * z)
     })
     .collect()
 }
@@ -129,16 +142,26 @@ mod tests {
 
     /// The cabin narrows towards its ends: a leg that starts outside it hangs in the air.
     #[test]
-    fn the_legs_of_the_skids_start_inside_the_cabin() {
-        let config = HelicopterConfig::standard();
-        let vehicle = VehicleConfig::Helicopter(config.clone());
-        let look = VehicleLook::standard(&vehicle).expect("a sound look");
+    fn the_legs_of_a_helicopter_start_inside_the_cabin() {
+        let on_floats = include_str!("../../../../assets/vehicles/seacopter.toml");
+        for vehicle in [
+            VehicleConfig::Helicopter(HelicopterConfig::standard()),
+            VehicleConfig::from_toml(on_floats).expect("a sound file"),
+        ] {
+            legs_start_inside(&vehicle);
+        }
+    }
+
+    fn legs_start_inside(vehicle: &VehicleConfig) {
+        let look = VehicleLook::standard(vehicle).expect("a sound look");
         // The first part of the file is the body of the cabin.
         let Shape::Loft { sections, .. } = &look.parts[0].shape else {
             panic!("the body is not a loft");
         };
         let struts = look.struts.as_ref().expect("legs");
-        for (from, _) in skid_legs(&config, struts) {
+        let legs = fixed_legs(vehicle, struts);
+        assert_eq!(legs.len(), 4);
+        for (from, _) in legs {
             let pair = sections
                 .windows(2)
                 .find(|pair| (pair[0][0]..=pair[1][0]).contains(&from.z))

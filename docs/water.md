@@ -2,7 +2,7 @@
 
 The sea moves, hulls float on it, and the game draws the same waves the hulls feel. A vehicle that
 reaches the water stays there; `T` takes a car, a helicopter or a plane with wheels to the nearest dry land (see
-[world.md](world.md#places-to-go)), and a boat or a seaplane back to open water.
+[world.md](world.md#places-to-go)), and a boat, or what stands on floats, back to open water.
 
 ## Waves
 
@@ -89,7 +89,7 @@ On a calm sea the car floats about 0.52 m deep out of 0.70 m, and the fuselage o
 
 ## Floats and their step
 
-A seaplane has to change from floating to planing before it can fly, and a float with a straight bottom does
+A helicopter can do with floats whose bottom is flat ([on floats](helicopter.md#on-floats)). A seaplane has to change from floating to planing before it can fly, and a float with a straight bottom does
 not let it. At speed the whole length stays wet: the friction grows until it equals the thrust, and the push on
 the part behind the centre of mass lifts the tail and keeps the nose down. In trials it stuck at 5 to
 18 m/s, whatever the power.

@@ -48,6 +48,7 @@ fn every_shipped_vehicle_is_accepted() {
         "boat",
         "trawler",
         "helicopter",
+        "seacopter",
     ] {
         if let Err(error) = VehicleConfig::from_toml(&file(name)) {
             panic!("{name}: {error}");
@@ -141,5 +142,23 @@ fn steering_that_turns_the_wrong_way_is_refused() {
         for (key, value) in [("max_angle", "-30.0"), ("rate", "-5.0")] {
             refused(&with(vehicle, key, value));
         }
+    }
+}
+
+#[test]
+fn a_helicopter_has_skids_or_floats_and_not_both() {
+    let table = |name: &str| file(name).parse::<toml::Table>().expect("valid TOML");
+    let (land, sea) = (table("helicopter"), table("seacopter"));
+    let mut neither = land.clone();
+    neither.remove("skids");
+    let mut both = land;
+    both.insert("floats".to_owned(), sea["floats"].clone());
+    for wrong in [neither, both] {
+        let what = refused(&wrong.to_string());
+        assert!(what.contains("[skids] or on [floats]"), "{what}");
+    }
+    for vehicle in ["seacopter", "seaplane"] {
+        let what = refused(&with(vehicle, "mass", "9000.0"));
+        assert!(what.contains("too heavy for its floats"), "{what}");
     }
 }

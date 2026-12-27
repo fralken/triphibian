@@ -39,7 +39,7 @@ The shipped files are data, but they are tested like code: all of them must be r
 complaint, the file of the usual world must list every key with its default, and random worlds
 within the limits must have no walls and a dry, level start. For each kind of file a list of mistakes is
 tried, and the message must name the key. Tests also drive the van and the off-roader, fly the biplane and
-take the trawler out in big waves, fly the seaplane and the jet, swim with the amphibious car, and drive the slalom both weaving and straight on.
+take the trawler out in big waves, fly the seaplane, the jet and the helicopter on floats, swim with the amphibious car, and drive the slalom both weaving and straight on.
 How a new vehicle or world looks and drives is judged by hand.
 
 ## Reference results
