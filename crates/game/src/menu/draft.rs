@@ -11,6 +11,7 @@ use crate::session::{Choice, Place};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Row {
     Resume,
+    Parameters,
     #[default]
     Vehicle,
     World,
@@ -24,8 +25,9 @@ pub enum Row {
     Quit,
 }
 
-pub const ROWS: [Row; 11] = [
+pub const ROWS: [Row; 12] = [
     Row::Resume,
+    Row::Parameters,
     Row::Vehicle,
     Row::World,
     Row::Seed,
@@ -288,7 +290,7 @@ impl Draft {
                 let step = row.scale().map_or(0.0, |(_, step)| step);
                 self.set(row, self.amount(row) + by as f32 * step);
             }
-            Row::Place | Row::Resume | Row::NewSession | Row::Quit => {}
+            Row::Place | Row::Resume | Row::Parameters | Row::NewSession | Row::Quit => {}
         }
         Ok(())
     }
@@ -325,7 +327,7 @@ impl Draft {
             Row::Hour => clock(self.amount(row)),
             Row::Wind => format!("{:.0} m/s", self.amount(row)),
             Row::Waves => format!("{:.1} m", self.amount(row)),
-            Row::Resume | Row::NewSession | Row::Quit => String::new(),
+            Row::Resume | Row::Parameters | Row::NewSession | Row::Quit => String::new(),
         }
     }
 }

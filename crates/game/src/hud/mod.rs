@@ -9,21 +9,15 @@ mod readings;
 use bevy::{
     gizmos::config::{DefaultGizmoConfigGroup, GizmoConfigStore},
     prelude::*,
+    text::FontFeatureTag,
 };
 
 use crate::menu::{Menu, menu_closed};
 use crate::physics::Physics;
 use crate::scene::Scene;
 use crate::session::NewVehicle;
+use crate::style::{CORNER, EDGE, GROUND, SMALL};
 use arrows::ShowArrows;
-
-/// Distance from the edges of the window, and the rounding of the panels.
-const EDGE: f32 = 14.0;
-const CORNER: f32 = 8.0;
-/// Height of the letters of labels, help and legend.
-const SMALL: f32 = 12.0;
-/// The ground of the panels, dark enough to read them over snow.
-const GROUND: Color = Color::srgba(0.04, 0.06, 0.09, 0.76);
 
 pub struct HudPlugin {
     pub arrows: bool,
@@ -94,11 +88,13 @@ fn panel() -> Node {
     }
 }
 
-/// Letters of a size and a colour.
+/// Letters of a size and a colour. All digits are equally wide, so that what is written after a number
+/// that changes stays where it is.
 fn plain(size: f32, colour: Color) -> impl Bundle {
     (
         TextFont {
             font_size: FontSize::Px(size),
+            font_features: [FontFeatureTag::TABULAR_FIGURES].into(),
             ..default()
         },
         TextColor(colour),

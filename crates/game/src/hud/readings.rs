@@ -53,6 +53,9 @@ pub struct Readings {
     pub place: String,
 }
 
+/// Between what stands in one line: two spaces as wide as the letters are high.
+const GAP: &str = "\u{2003}\u{2003}";
+
 /// Reads the instruments of the vehicle at an `hour` of the day.
 pub fn readings(physics: &Physics, scene: &Scene, hour: f32) -> Readings {
     let state = physics.state();
@@ -124,13 +127,13 @@ pub fn readings(physics: &Physics, scene: &Scene, hour: f32) -> Readings {
             Scene::Flat(_) => Vec::new(),
         },
         place: format!(
-            "x {}   z {}   heading {} deg   time {}{}",
+            "x {}{GAP}z {}{GAP}heading {} deg{GAP}time {}{}",
             whole(state.position.x),
             whole(state.position.z),
             bearing(state.rotation * DVec3::NEG_Z),
             clock(hour),
             match scene {
-                Scene::Endless(world) => format!("   seed {}", world.seed()),
+                Scene::Endless(world) => format!("{GAP}seed {}", world.seed()),
                 Scene::Flat(_) => String::new(),
             },
         ),
@@ -230,7 +233,7 @@ mod tests {
         altitude: Option<f64>,
     ) -> Physics {
         let assets = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets"));
-        let (config, _) = library::vehicle(name, assets).expect("a shipped vehicle");
+        let (config, ..) = library::vehicle(name, assets).expect("a shipped vehicle");
         Physics::new(config, scene, at, altitude)
     }
 
@@ -337,7 +340,7 @@ mod tests {
         let place = |hour| readings(&car, &scene, hour).place;
         assert_eq!(
             place(10.5),
-            "x 0   z -3560   heading 90 deg   time 10:30   seed 42"
+            ["x 0", "z -3560", "heading 90 deg", "time 10:30", "seed 42"].join(GAP)
         );
         assert!(place(23.0 + 59.0 / 60.0).contains("time 23:59"));
         assert!(place(23.999).contains("time 00:00"), "never 24:00");

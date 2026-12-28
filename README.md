@@ -76,7 +76,7 @@ any option the game starts at once, and the menu is a key away: the options are 
 |---|---|---|
 | `--steer-time <seconds>` | 0.5 | how long a steering or stick key takes to reach its end: 0.8 is gentler, 0.2 quicker. Gamepad sticks are not affected |
 | `--arrows` | off | start with the force arrows shown, as `F` does |
-| `--open menu` | off | start with the menu open, even when other options are given; without any option it opens by itself |
+| `--open <what>` | off | `menu`: start with the menu open, even when other options are given; without any option it opens by itself. `parameters`: start with the [parameters panel](#the-parameters-panel) open |
 | `--msaa <1, 2 or 4>` | 2 | samples per pixel to smooth the edges; `1` is the fastest |
 | `--no-vsync` | off | draw as many frames as possible, to measure |
 
@@ -113,6 +113,7 @@ says why and the game goes on as it was.
 | Row | Meaning |
 |---|---|
 | Resume | closes the menu and goes on as before; changes made in the menu are dropped |
+| Parameters | goes on, with the [panel of the numbers](#the-parameters-panel) of the vehicle |
 | Vehicle, World | those in `assets`, your own included |
 | Seed | which generated world; it can be typed |
 | Start at | the usual place, or *here*: where the vehicle is now. Fly over the land, find a place, and start there with a car |
@@ -120,6 +121,18 @@ says why and the game goes on as it was.
 | Time of day, Wind, Waves | as the file of the world says, until they are changed |
 | New session | starts over with the choices above |
 | Quit | leaves the game |
+
+### The parameters panel
+
+**Parameters** in the menu opens a panel with every number of the file of the vehicle, to be changed with the mouse while
+driving. Drag a number to change it little by little, or click it to type one; the vehicle follows at once, and its body is
+drawn anew when the mouse lets go. What differs from the file is in amber, with an arrow to put it back. A number goes up to
+ten times the largest of its line (a zero up to 1000), and one that cannot be is refused with the reason below it.
+
+Every number has its unit. Point at a name and the foot of the panel says what it is, what changing it does and what it is
+called in the file. All the explanations are in [one file](assets/docs/parameters.toml).
+
+Nothing is written to the file: a new session begins with its numbers again. A vehicle that is changed loses its dents.
 
 ### The lab
 
@@ -330,7 +343,8 @@ Licensed under either of
 - [MIT licence](LICENSE-MIT)
 - [Apache License, version 2.0](LICENSE-APACHE)
 
-at your option.
+at your option. The letters on the screen, [Fira Sans](assets/fonts), are under the
+[SIL Open Font License](assets/fonts/FiraSans-License.txt).
 
 Unless you say otherwise, any contribution you submit to be included in this project, as defined in
 the Apache-2.0 licence, is dual licensed as above, without any additional terms or conditions.

@@ -14,7 +14,7 @@ use super::readings::{Cell, degrees, readings, wind_from};
 use super::{CORNER, EDGE, GROUND, Layer, SMALL, panel, plain};
 use crate::physics::Physics;
 use crate::scene::Scene;
-use crate::style::{ACCENT, DIM, TEXT};
+use crate::style::{ACCENT, DIM, TEXT, TRACK};
 use crate::world::sky::TimeOfDay;
 
 /// The dial: its size, the width of the arc, and how much of the turn the arc takes. The rest is
@@ -25,10 +25,9 @@ const SWEEP: f32 = 0.75 * TAU;
 /// From here on the engine is close to its limit.
 const RED: f32 = 0.9;
 
-const TRACK: Color = Color::srgb(0.27, 0.31, 0.37);
 const LIMIT: Color = Color::srgb(0.42, 0.13, 0.1);
 
-/// Width of a letter over its height, in the font of Bevy, whose letters are all alike.
+/// Room for a letter or a digit over its height, a little more than most of them take.
 const LETTER: f32 = 0.6;
 const VALUE: f32 = 20.0;
 

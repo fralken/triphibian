@@ -9,14 +9,17 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use bevy::ecs::{message::Messages, schedule::ScheduleLabel, system::SystemParam};
+use bevy::ecs::{
+    entity::EntityHashSet, message::Messages, query::QueryFilter, schedule::ScheduleLabel,
+    system::SystemParam,
+};
 use bevy::prelude::*;
 use bevy::time::TimeSystems;
 use triphibian_sim::{
     DVec3, EndlessWorld, FlatWorld, VehicleConfig, VehicleState, WorldFile, open_water,
 };
 
-use crate::files::library;
+use crate::files::library::{self, Files};
 use crate::files::vehicle_look::VehicleLook;
 use crate::files::world_look::WorldLook;
 use crate::physics::Physics;
@@ -104,13 +107,14 @@ pub struct Loaded {
     choice: Choice,
     vehicle: VehicleConfig,
     look: VehicleLook,
+    files: Files,
     scene: Scene,
     world_look: WorldLook,
 }
 
 /// Reads what was chosen, or says what is wrong with it.
 pub fn load(choice: &Choice, assets: &Path) -> Result<Loaded, String> {
-    let (mut vehicle, look) =
+    let (mut vehicle, look, files) =
         library::vehicle(&choice.vehicle, assets).map_err(|e| e.to_string())?;
     if choice.rigid {
         vehicle.make_rigid();
@@ -145,6 +149,7 @@ pub fn load(choice: &Choice, assets: &Path) -> Result<Loaded, String> {
         choice: choice.clone(),
         vehicle,
         look,
+        files,
         scene,
         world_look,
     })
@@ -163,6 +168,7 @@ impl Loaded {
         world.insert_resource(TimeOfDay(hour.rem_euclid(24.0)));
         world.insert_resource(self.world_look);
         world.insert_resource(self.look);
+        world.insert_resource(self.files);
         world.insert_resource(Origin::default());
         world.insert_resource(self.choice);
     }
@@ -171,6 +177,14 @@ impl Loaded {
 /// The session to begin with the next frame.
 #[derive(Resource, Default)]
 pub struct Next(pub Option<Loaded>);
+
+/// How the vehicle is to be drawn from the next frame on, when its sizes have changed.
+#[derive(Resource, Default)]
+pub struct Redraw(pub Option<VehicleLook>);
+
+/// On what was built in [`NewVehicle`], to be taken down without the rest.
+#[derive(Component)]
+struct OfVehicle;
 
 /// What belongs to a session, by where it is: in the world, on the screen or among the sounds.
 type Drawn = (
@@ -184,18 +198,32 @@ type Drawn = (
 
 fn build(world: &mut World) {
     world.run_schedule(NewSession);
+    build_vehicle(world);
+}
+
+fn build_vehicle(world: &mut World) {
+    let before: EntityHashSet = all::<Drawn>(world).into_iter().collect();
     world.run_schedule(NewVehicle);
+    for entity in all::<Drawn>(world) {
+        if !before.contains(&entity) {
+            world.entity_mut(entity).insert(OfVehicle);
+        }
+    }
+}
+
+fn all<F: QueryFilter>(world: &mut World) -> Vec<Entity> {
+    world.query_filtered::<Entity, F>().iter(world).collect()
+}
+
+fn take_down<F: QueryFilter>(world: &mut World) {
+    for entity in all::<F>(world) {
+        world.despawn(entity);
+    }
 }
 
 /// Takes the present session down and builds another.
 fn change(world: &mut World, next: Loaded) {
-    let old: Vec<Entity> = world
-        .query_filtered::<Entity, Drawn>()
-        .iter(world)
-        .collect();
-    for entity in old {
-        world.despawn(entity);
-    }
+    take_down::<Drawn>(world);
     crate::world::forget(world);
     crate::effects::forget(world);
     crate::camera::forget(world);
@@ -207,10 +235,16 @@ fn change(world: &mut World, next: Loaded) {
     build(world);
 }
 
-/// Begins the session that was asked for, before anything else is done in the frame.
+/// Begins the session that was asked for, or draws the vehicle anew, before anything else is done in
+/// the frame.
 fn begin(world: &mut World) {
+    let look = world.resource_mut::<Redraw>().0.take();
     if let Some(next) = world.resource_mut::<Next>().0.take() {
         change(world, next);
+    } else if let Some(look) = look {
+        world.insert_resource(look);
+        take_down::<With<OfVehicle>>(world);
+        build_vehicle(world);
     }
 }
 
@@ -237,6 +271,7 @@ impl Plugin for SessionPlugin {
         }
         app.init_resource::<Session>()
             .init_resource::<Next>()
+            .init_resource::<Redraw>()
             .insert_resource(AssetsFolder(self.assets.clone()))
             .init_schedule(NewSession)
             .init_schedule(NewVehicle)
@@ -378,6 +413,36 @@ mod tests {
         assert_eq!(world.resource::<TimeOfDay>().0, 18.0);
         assert_eq!(*world.resource::<Choice>(), next);
         assert!(!world.resource::<Time<Virtual>>().is_paused());
+    }
+
+    #[test]
+    fn a_vehicle_is_drawn_anew_and_the_rest_stays() {
+        #[derive(Component)]
+        struct Part;
+        fn draw_vehicle(mut commands: Commands, look: Res<VehicleLook>) {
+            assert!(look.scale.x > 0.0);
+            commands.spawn((
+                Part,
+                Transform::default(),
+                children![(Part, Transform::default())],
+            ));
+        }
+        let mut app = app(&choice("car", "proving"));
+        app.add_systems(NewVehicle, draw_vehicle);
+        app.update();
+        fn found<T: Component>(app: &mut App) -> Vec<Entity> {
+            let mut all = app.world_mut().query_filtered::<Entity, With<T>>();
+            all.iter(app.world()).collect()
+        }
+        let (rest, parts) = (found::<Drawing>(&mut app), found::<Part>(&mut app));
+        assert_eq!((rest.len(), parts.len()), (3, 2));
+        let look = load(&choice("car", "proving"), &assets()).unwrap().look;
+        app.world_mut().resource_mut::<Redraw>().0 = Some(look);
+        app.update();
+        assert_eq!(found::<Drawing>(&mut app), rest);
+        let again = found::<Part>(&mut app);
+        assert_eq!(again.len(), 2);
+        assert!(again.iter().all(|part| !parts.contains(part)));
     }
 
     #[test]

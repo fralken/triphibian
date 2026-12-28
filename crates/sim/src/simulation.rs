@@ -370,7 +370,7 @@ impl Simulation {
     /// Puts another vehicle in the place of this one, as when a number of its file is changed while it
     /// moves. The new one goes on from the position, the motion and the controls of the old, and its
     /// parts from the state of the old ones: engines go on turning. It is not dented, and its
-    /// telemetry is empty until the next step.
+    /// telemetry is that of the old one until the next step.
     ///
     /// # Panics
     ///
@@ -402,6 +402,7 @@ impl Simulation {
         }
         new.controls = old.controls;
         new.moved = old.moved;
+        new.telemetry = old.telemetry;
         // Not yet taken by whoever wants them.
         new.splashes = old.splashes;
         new.impacts = old.impacts;

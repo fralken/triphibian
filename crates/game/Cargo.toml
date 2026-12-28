@@ -11,9 +11,11 @@ workspace = true
 
 [dependencies]
 bevy.workspace = true
+bevy_egui.workspace = true
 bevy_hanabi.workspace = true
 clap.workspace = true
 keepawake.workspace = true
 serde.workspace = true
-toml.workspace = true
+# The parameters are shown in the order of the file.
+toml = { workspace = true, features = ["preserve_order"] }
 triphibian-sim.workspace = true

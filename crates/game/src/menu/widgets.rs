@@ -23,10 +23,13 @@ const TRACK: Color = Color::srgba(1.0, 1.0, 1.0, 0.14);
 const DESIGNED_FOR: f32 = 720.0;
 const SCALE: (f32, f32) = (0.75, 2.0);
 
-/// What the chosen row does, for the two that could be taken for each other, or how to use the menu.
+/// What the chosen row does, for those that a name does not explain, or how to use the menu.
 fn hint(chosen: Row) -> &'static str {
     match chosen {
         Row::Resume => "Goes on as before. Changes made here are dropped.",
+        Row::Parameters => {
+            "Goes on with a panel to change the numbers of the vehicle, with the mouse."
+        }
         Row::NewSession => "Starts over with the choices above.",
         _ => "Up and down choose, left and right change.",
     }
@@ -82,6 +85,7 @@ pub fn screen() -> impl Scene {
             Children [
                 @words("triphibian", 32.0, TEXT)
                 -- @action(Row::Resume, "Resume")
+                -- @action(Row::Parameters, "Parameters")
                 -- @choice(Row::Vehicle, "Vehicle")
                 -- @choice(Row::World, "World")
                 -- @choice(Row::Seed, "Seed")

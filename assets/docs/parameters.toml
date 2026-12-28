@@ -1,0 +1,842 @@
+# What each number of a vehicle file (assets/vehicles/*.toml) means, its unit, and what a larger or smaller one does. The
+# parameters panel of the game shows it, and there is no other list.
+#
+# Lengths and places are measured from the centre of the hull box: x to the right, y up, z backwards, so that in front is
+# negative. Where a key is written without its first table, such as suspension.travel, it means the same in all of them.
+#
+#   name    what the panel calls it, at most 24 letters
+#   text    what it is and what changing it does, at most 190 letters
+#   unit    of the number, or of all the numbers of a list
+#   units   of each number of a list, if they differ
+#   each    the name of each number of a list
+#
+# How the numbers work together is in docs: car.md, airplane.md, helicopter.md, boat.md, water.md and bodywork.md.
+
+# --- Hull ---
+
+[body]
+name = "body"
+text = "The hull as a box: how heavy it is, how large, and how it goes through the air."
+
+[body.mass]
+name = "mass"
+unit = "kg"
+text = "Everything included. Heavier is slower to start, to stop and to turn."
+
+[body.half_extents]
+name = "half size"
+each = ["x", "y", "z"]
+unit = "m"
+text = "Half the width, height and length of the hull box, which is what hits things. What is drawn is stretched with it."
+
+[body.centre_of_mass]
+name = "centre of mass"
+each = ["x", "y", "z"]
+unit = "m"
+text = "Lower, a car leans and rolls over less. Further forward, an aircraft is steadier."
+
+[body.inertia]
+name = "resistance to turning"
+each = ["pitch", "yaw", "roll"]
+unit = "kg m²"
+text = "How hard it is to start and stop turning about each axis."
+
+[body.drag_area]
+name = "air drag"
+unit = "m²"
+text = "Frontal area times drag coefficient. Larger, the top speed is lower."
+
+[body.friction]
+name = "friction of the hull"
+text = "When it scrapes along the ground: 0 slides like ice, 1 hardly slides."
+
+[buoyancy]
+name = "floating"
+text = "How the hull floats. Without this table it sinks."
+
+[buoyancy.share]
+name = "watertight share"
+text = "Share of the volume of the hull that keeps water out, up to 1. Larger floats higher."
+
+[buoyancy.cells]
+name = "cells"
+each = ["across", "up", "along"]
+text = "Into how many cells the hull is cut to work out the water. More are finer and slower."
+
+[buoyancy.damping]
+name = "damping"
+text = "Larger stops bobbing sooner. 0 to 2."
+
+[buoyancy.deadrise]
+name = "V of the bottom"
+unit = "deg"
+text = "How far the two sides of the bottom tilt: 0 is flat. More goes softer through waves and leans into turns."
+
+[buoyancy.skin]
+name = "friction in water"
+text = "Of the wet faces along the water. Larger is slower."
+
+[bow.length]
+name = "length of the bow"
+unit = "m"
+text = "The part in front that narrows."
+
+[bow.width]
+name = "width of the bow"
+text = "At its very front, as a share of the full width: near 0 is a point, 1 is square."
+
+[shell]
+name = "bodywork"
+text = "The skin round the hull that dents: nodes joined by springs. Without this table the hull is rigid."
+
+[shell.nodes]
+name = "nodes"
+each = ["across", "up", "along"]
+text = "More give finer dents and take more time to work out."
+
+[shell.mass_share]
+name = "share of the mass"
+text = "How much of the mass of the vehicle is in the bodywork."
+
+[shell.stiffness]
+name = "stiffness"
+unit = "Hz"
+text = "How fast the springs swing back. Lower is softer."
+
+[shell.yield_strain]
+name = "gives before it bends"
+text = "By what share of its length a spring can be bent and still come back. Larger dents less."
+
+[shell.crush]
+name = "deepest dent"
+text = "By what share of its length a spring can stay bent."
+
+# --- Car ---
+
+[engine]
+name = "engine"
+text = "The engine. In a plane, with its propeller."
+
+[engine.idle_rpm]
+name = "engine speed, idle"
+unit = "rpm"
+text = "With the throttle closed."
+
+[engine.max_rpm]
+name = "engine speed, most"
+unit = "rpm"
+text = "At full throttle. In a car the limiter cuts in here."
+
+[engine.launch_rpm]
+name = "engine speed, start"
+unit = "rpm"
+text = "As the clutch begins to bite at full throttle. Higher starts harder and spins the wheels."
+
+[engine.clutch_rpm]
+name = "engine speed, clutch in"
+unit = "rpm"
+text = "At which the clutch stops slipping in first gear at full throttle."
+
+[engine.inertia]
+name = "flywheel"
+unit = "kg m²"
+text = "Resistance of the turning parts. Larger, the engine speeds up and slows down later."
+
+[engine.braking_torque]
+name = "engine braking"
+unit = "N m"
+text = "Holds the car back with the throttle closed."
+
+[engine.torque]
+name = "torque curve"
+units = ["rpm", "N m"]
+text = "A point of the curve: at this engine speed, this much torque at full throttle. Between two points it is a straight line. The speeds must grow."
+
+[gearbox]
+name = "gearbox"
+text = "The automatic gearbox between engine and wheels."
+
+[gearbox.ratios]
+name = "gears"
+text = "Turns of the engine side for each turn of the output, first gear first. A larger one pulls harder and tops out sooner."
+
+[gearbox.reverse]
+name = "reverse gear"
+text = "As the others, for driving backwards."
+
+[gearbox.final_drive]
+name = "final drive"
+text = "Multiplies all the gears. Larger, more pull and a lower top speed."
+
+[gearbox.efficiency]
+name = "efficiency"
+text = "Share of the torque that reaches the wheels, up to 1."
+
+[gearbox.shift_up_rpm]
+name = "changes up at"
+unit = "rpm"
+text = "Of the engine."
+
+[gearbox.shift_down_rpm]
+name = "changes down at"
+unit = "rpm"
+text = "Of the engine."
+
+[gearbox.shift_time]
+name = "time to change"
+unit = "s"
+text = "Without drive, at each change of gear."
+
+[steering]
+name = "steering"
+text = "The wheels that steer."
+
+[steering.max_angle]
+name = "largest angle"
+unit = "deg"
+text = "Of the wheels that steer. Larger turns tighter when slow."
+
+[steering.rate]
+name = "speed of steering"
+unit = "deg/s"
+text = "How fast the wheels turn."
+
+[steering.aid_slip]
+name = "slip the aid allows"
+unit = "deg"
+text = "At speed the wheels turn only as far as the front tyres grip best, about this angle. 0 turns the aid off."
+
+[steering.fade_speed]
+name = "halved at"
+unit = "m/s"
+text = "At this speed the nose wheel turns half as far, so that a fast run is not twitchy."
+
+[brakes]
+name = "brakes"
+text = "The anti-lock of the brakes. How strong they are is with each axle."
+
+[brakes.anti_lock]
+name = "anti-lock"
+text = "Releases a wheel that is about to lock, so that the car can still steer."
+
+[brakes.anti_lock_slip]
+name = "releases at a slip of"
+text = "How much slower than the road a wheel may turn: 0.1 is a tenth."
+
+[traction]
+name = "traction control"
+text = "Keeps the driven wheels from spinning."
+
+[traction.limit]
+name = "slip it allows"
+text = "In multiples of the slip of best grip. Lower cuts the engine sooner. 0 turns it off."
+
+[wheel]
+name = "wheels"
+text = "Size and weight of the wheels, all alike."
+
+[wheel.radius]
+name = "radius"
+unit = "m"
+text = "Larger lifts the vehicle, and works like a longer gear."
+
+[wheel.inertia]
+name = "resistance to spinning"
+unit = "kg m²"
+text = "Larger, the wheels speed up and lock later."
+
+[tyre]
+name = "tyres"
+text = "How the tyres grip, all alike."
+
+[tyre.grip]
+name = "grip"
+text = "Multiplies the friction of the ground. 1 is a common tyre; more brakes, turns and pulls harder."
+
+[tyre.peak_slip_ratio]
+name = "best slip along"
+text = "Slip at which it pulls and brakes best. Smaller answers sooner and lets go sooner."
+
+[tyre.peak_slip_angle]
+name = "best slip across"
+unit = "deg"
+text = "Angle between wheel and way at which it holds best in a bend. Smaller is sharper."
+
+[tyre.shape_long]
+name = "loss of grip along"
+text = "From 1 to 2: how much grip is lost when the wheel spins or locks."
+
+[tyre.shape_lat]
+name = "loss of grip across"
+text = "From 1 to 2: how much grip is lost in a slide. Lower slides more gently."
+
+[tyre.relaxation_long]
+name = "delay along"
+unit = "m"
+text = "Distance rolled before pull and braking build up."
+
+[tyre.relaxation_lat]
+name = "delay across"
+unit = "m"
+text = "Distance rolled before the grip in a bend builds up. Longer feels softer."
+
+[tyre.load_sensitivity]
+name = "loss with load"
+text = "Share of friction lost each time the load grows by the usual load."
+
+[tyre.reference_load]
+name = "usual load"
+unit = "N"
+text = "On one wheel, at which the grip is the one above."
+
+[tyre.rolling_resistance]
+name = "rolling resistance"
+text = "Share of the load that holds a rolling wheel back."
+
+[axles]
+name = "axle"
+text = "A pair of wheels, with its springs, its brakes and its share of the engine."
+
+[axles.position]
+name = "place along the car"
+unit = "m"
+text = "In front is negative. Axles further apart are steadier and turn wider."
+
+[axles.half_track]
+name = "half track"
+unit = "m"
+text = "From the middle of the car to each wheel. Wider rolls over less."
+
+[axles.height]
+name = "height of the springs"
+unit = "m"
+text = "Of their upper end over the centre of the hull. Lower lifts the car."
+
+[axles.steered]
+name = "steers"
+text = "Whether these wheels turn with the steering."
+
+[axles.drive_share]
+name = "share of the engine"
+text = "0 is not driven. Those of all axles must add up to 1, so another has to change too."
+
+[axles.limited_slip]
+name = "limited slip"
+unit = "N m s/rad"
+text = "How firmly the two wheels are held together. 0 lets the lighter one spin alone."
+
+[axles.brake_torque]
+name = "brakes"
+unit = "N m"
+text = "On each wheel, with the pedal all the way down."
+
+[axles.handbrake_torque]
+name = "hand brake"
+unit = "N m"
+text = "On each wheel."
+
+[axles.anti_roll]
+name = "anti-roll bar"
+unit = "N/m"
+text = "Keeps the car level in bends. Stiffer on one axle, that axle slides first."
+
+[suspension.rest_length]
+name = "spring, free length"
+unit = "m"
+text = "From the upper end of the spring to the middle of the wheel, with no load. Longer lifts the vehicle."
+
+[suspension.travel]
+name = "spring, travel"
+unit = "m"
+text = "How far it is pressed in before the stop."
+
+[suspension.stiffness]
+name = "spring, stiffness"
+unit = "N/m"
+text = "Stiffer leans and sinks less, and bounces more on rough ground."
+
+[suspension.damping_bump]
+name = "damping, pressed"
+unit = "N s/m"
+text = "Holds back the wheel on its way up."
+
+[suspension.damping_rebound]
+name = "damping, let go"
+unit = "N s/m"
+text = "Holds back the wheel on its way down. Too little, the vehicle goes on bouncing."
+
+[suspension.bump_stop]
+name = "spring, end stop"
+unit = "N/m"
+text = "The spring that is added at the end of the travel."
+
+# --- Aircraft ---
+
+[engine.power]
+name = "power"
+unit = "W"
+text = "At full throttle; 1000 W are 1.36 hp. Decides the top speed and the climb."
+
+[engine.static_thrust]
+name = "thrust at rest"
+unit = "N"
+text = "At full throttle, standing still. Decides the take-off."
+
+[engine.efficiency]
+name = "efficiency"
+text = "Share of the power that pushes, at speed. Up to 1."
+
+[engine.position]
+name = "place"
+each = ["x", "y", "z"]
+unit = "m"
+text = "Of the propeller."
+
+[engine.idle_drag_area]
+name = "drag at idle"
+unit = "m²"
+text = "With the throttle closed the propeller brakes like a flat plate of this area."
+
+[travel]
+name = "control surfaces"
+text = "How far the parts of wing and tail move that the pilot controls."
+
+[travel.aileron]
+name = "ailerons"
+unit = "deg"
+text = "Larger rolls faster."
+
+[travel.elevator]
+name = "elevator"
+unit = "deg"
+text = "Larger raises the nose harder, and stalls sooner."
+
+[travel.rudder]
+name = "rudder"
+unit = "deg"
+text = "Larger swings the nose sideways further."
+
+[gear]
+name = "landing gear leg"
+text = "A leg with its wheel."
+
+[gear.position]
+name = "place"
+each = ["x", "y", "z"]
+unit = "m"
+text = "Of the upper end of the leg."
+
+[gear.steered]
+name = "steers"
+text = "Whether the rudder pedals turn this wheel."
+
+[gear.brake_torque]
+name = "brake"
+unit = "N m"
+text = "At full brake."
+
+[gear.handbrake_torque]
+name = "parking brake"
+unit = "N m"
+text = "When it is on."
+
+[gear.folded]
+name = "place when folded"
+each = ["x", "y", "z"]
+unit = "m"
+text = "Where the middle of the wheel goes in fast flight."
+
+[surfaces]
+name = "surface"
+text = "A strip of wing, tailplane, fin or rudder, in the air or in the water."
+
+[surfaces.position]
+name = "place"
+each = ["x", "y", "z"]
+unit = "m"
+text = "Of the middle of the strip, a quarter of the way back from its front edge."
+
+[surfaces.span]
+name = "length"
+unit = "m"
+text = "Along the wing. More lifts more, at any speed."
+
+[surfaces.chord]
+name = "width"
+unit = "m"
+text = "From the front edge to the back. More lifts more."
+
+[surfaces.dihedral]
+name = "outer end raised by"
+unit = "deg"
+text = "0 is level, 90 upright like a fin. A few degrees on a wing level it by themselves."
+
+[surfaces.incidence]
+name = "front edge raised by"
+unit = "deg"
+text = "More lifts more in level flight."
+
+[surfaces.zero_lift]
+name = "angle without lift"
+unit = "deg"
+text = "Angle to the air at which it does not lift: 0 for a flat plate, below 0 for a curved wing."
+
+[surfaces.stall]
+name = "angle of stall"
+unit = "deg"
+text = "Angle to the air beyond which it stops lifting. Larger can fly slower."
+
+[surfaces.drag]
+name = "drag without lift"
+text = "Drag coefficient. Larger is slower."
+
+[surfaces.aspect]
+name = "slenderness"
+text = "Length over width of the whole wing this strip belongs to. Larger drags less when it lifts."
+
+[surfaces.mirrored]
+name = "on both sides"
+text = "Whether there is another strip on the other side."
+
+[surfaces.control]
+name = "moved by"
+text = "The control that moves the back of this strip."
+
+[surfaces.effectiveness]
+name = "effect of the control"
+text = "Share of the angle of the moving part that acts on the whole strip."
+
+[jet]
+name = "jet engine"
+text = "Takes air in and throws it out faster."
+
+[jet.static_thrust]
+name = "thrust at rest"
+unit = "N"
+text = "At full power, standing still."
+
+[jet.exhaust_speed]
+name = "speed of the exhaust"
+unit = "m/s"
+text = "The thrust fades with speed, and at this one none is left."
+
+[jet.idle_thrust]
+name = "thrust at idle"
+text = "Share that is left with the throttle closed."
+
+[jet.spool]
+name = "time to full power"
+unit = "s"
+text = "From idle, about."
+
+[jet.idle_rpm]
+name = "engine speed, idle"
+unit = "rpm"
+text = "With the throttle closed."
+
+[jet.max_rpm]
+name = "engine speed, most"
+unit = "rpm"
+text = "At full power."
+
+[jet.position]
+name = "place"
+each = ["x", "y", "z"]
+unit = "m"
+text = "Where the engine pushes."
+
+[stabiliser]
+name = "stabiliser"
+text = "The aid of a fast aircraft: the stick asks for a rate of turning, and this moves the surfaces to get it."
+
+[stabiliser.load]
+name = "load asked for"
+each = ["least", "most"]
+unit = "g"
+text = "With the stick all the way forward and back. 1 g is level flight."
+
+[stabiliser.pitch_rate]
+name = "speed of the nose"
+unit = "deg/s"
+text = "The fastest that the stick raises or lowers it."
+
+[stabiliser.roll_full_to]
+name = "full ailerons up to"
+unit = "m/s"
+text = "Faster than this the ailerons move less, so that it rolls as fast at any speed."
+
+[stabiliser.strength]
+name = "strength"
+text = "How hard it moves the elevator. 1 is usual."
+
+[air_brake]
+name = "air brake"
+text = "A plate on each side of the tail, opened with the brakes."
+
+[air_brake.position]
+name = "place"
+each = ["x", "y", "z"]
+unit = "m"
+text = "Of the middle of the front edge of the plate on the right."
+
+[air_brake.size]
+name = "size"
+each = ["height", "length"]
+unit = "m"
+text = "Of each plate. Larger brakes more."
+
+[air_brake.angle]
+name = "opens by"
+unit = "deg"
+text = "Up to 90, straight across the air."
+
+# --- Helicopter ---
+
+[rotor]
+name = "rotor"
+text = "The main rotor and its engine."
+
+[rotor.position]
+name = "place"
+each = ["x", "y", "z"]
+unit = "m"
+text = "Of the middle of the rotor."
+
+[rotor.radius]
+name = "radius"
+unit = "m"
+text = "Length of a blade. Larger lifts more with the same power."
+
+[rotor.solidity]
+name = "covered by blades"
+text = "Share of the disc. More or wider blades lift more and drag more."
+
+[rotor.rpm]
+name = "speed"
+unit = "rpm"
+text = "At which the rotor is kept."
+
+[rotor.inertia]
+name = "resistance to turning"
+unit = "kg m²"
+text = "Of the blades. Larger, the rotor keeps turning longer without power."
+
+[rotor.power]
+name = "power"
+unit = "W"
+text = "The most the engine gives; 1000 W are 1.36 hp."
+
+[rotor.collective]
+name = "pitch of the blades"
+each = ["down", "up"]
+unit = "deg"
+text = "With the lever at either end. More pitch lifts more."
+
+[rotor.cyclic]
+name = "lean of the rotor"
+unit = "deg"
+text = "The most that the stick leans it."
+
+[rotor.stiffness]
+name = "stiffness of the hub"
+unit = "N m/rad"
+text = "How firmly a leaning rotor takes the cabin along. Near 0 the helicopter turns over easily."
+
+[tail_rotor]
+name = "tail rotor"
+text = "The small rotor that keeps the helicopter from turning against the main one, and points it."
+
+[tail_rotor.position]
+name = "place"
+each = ["x", "y", "z"]
+unit = "m"
+text = "Of the tail rotor."
+
+[tail_rotor.thrust]
+name = "thrust"
+unit = "N"
+text = "The most it pushes to either side. More turns faster."
+
+[boom]
+name = "tail boom"
+text = "The beam from the cabin to the tail rotor."
+
+[boom.height]
+name = "height"
+unit = "m"
+text = "Of its middle over the centre of the cabin."
+
+[boom.width]
+name = "width"
+unit = "m"
+text = "From side to side."
+
+[boom.depth]
+name = "depth"
+unit = "m"
+text = "From top to bottom."
+
+[skids]
+name = "skids"
+text = "What the helicopter stands on."
+
+[skids.track]
+name = "half track"
+unit = "m"
+text = "From the middle to each skid."
+
+[skids.bottom]
+name = "height of the bottom"
+unit = "m"
+text = "Under the centre of the cabin, so below 0."
+
+[skids.length]
+name = "length"
+unit = "m"
+text = "Of each skid."
+
+[hold]
+name = "steadying aid"
+text = "Stick and lever ask for a tilt and a climb; let go, the helicopter stops and keeps its height."
+
+[hold.tilt]
+name = "tilt asked for"
+each = ["ahead", "across"]
+unit = "deg"
+text = "With the stick at its end. More is faster."
+
+[hold.climb]
+name = "climb asked for"
+unit = "m/s"
+text = "With the lever up."
+
+[hold.sink]
+name = "descent asked for"
+unit = "m/s"
+text = "With the lever down."
+
+[hold.turn]
+name = "turning asked for"
+unit = "deg/s"
+text = "With the pedals at their end."
+
+[hold.strength]
+name = "strength"
+text = "How hard the aid acts. 1 is usual."
+
+# --- Boat and floats ---
+
+[outboard]
+name = "outboard engine"
+text = "An engine with a propeller in the water, which turns with the helm."
+
+[outboard.power]
+name = "power"
+unit = "W"
+text = "At full throttle; 1000 W are 1.36 hp. Decides the top speed."
+
+[outboard.static_thrust]
+name = "thrust at rest"
+unit = "N"
+text = "At full throttle, standing still."
+
+[outboard.efficiency]
+name = "efficiency"
+text = "Share of the power that pushes, at speed. Up to 1."
+
+[outboard.idle_rpm]
+name = "engine speed, idle"
+unit = "rpm"
+text = "With the throttle closed."
+
+[outboard.max_rpm]
+name = "engine speed, most"
+unit = "rpm"
+text = "At full power."
+
+[outboard.position]
+name = "place"
+each = ["x", "y", "z"]
+unit = "m"
+text = "Of the propeller. Deeper stays in the water among waves."
+
+[outboard.max_angle]
+name = "turns by"
+unit = "deg"
+text = "With the helm all the way over."
+
+[floats]
+name = "floats"
+text = "Two floats to live on the water."
+
+[floats.track]
+name = "half track"
+unit = "m"
+text = "From the middle to the middle of each float. Wider turns over less."
+
+[floats.bottom]
+name = "height of the bottom"
+unit = "m"
+text = "At the step, under the centre of the hull, so below 0."
+
+[floats.step]
+name = "place of the step"
+unit = "m"
+text = "Along the hull, a little behind the centre of mass."
+
+[floats.front]
+name = "front end"
+unit = "m"
+text = "Along the hull; in front is negative."
+
+[floats.back]
+name = "back end"
+unit = "m"
+text = "Along the hull."
+
+[floats.width]
+name = "width"
+unit = "m"
+text = "Of each float."
+
+[floats.height]
+name = "height"
+unit = "m"
+text = "Of each float at the step."
+
+[floats.step_height]
+name = "height of the step"
+unit = "m"
+text = "How much higher the bottom starts behind the step. It lets go of the water for the take-off."
+
+[floats.front_angle]
+name = "bottom rises forwards"
+unit = "deg"
+text = "From the step."
+
+[floats.back_angle]
+name = "bottom rises backwards"
+unit = "deg"
+text = "From the step. Lets the nose come up for the take-off."
+
+[floats.share]
+name = "watertight share"
+text = "Share of the volume of the floats that keeps water out, up to 1. Larger floats higher."
+
+[floats.cells]
+name = "cells"
+each = ["across", "up", "along"]
+text = "For each half of a float. More are finer and slower."
+
+[floats.damping]
+name = "damping"
+text = "Larger stops bobbing sooner. 0 to 2."
+
+[floats.deadrise]
+name = "V of the bottom"
+unit = "deg"
+text = "How far the two sides of the bottom tilt: 0 is flat."
+
+[floats.skin]
+name = "friction in water"
+text = "Of the wet faces along the water. Larger is slower."

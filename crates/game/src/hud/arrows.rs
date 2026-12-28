@@ -34,6 +34,9 @@ fn newtons_per_metre(physics: &Physics) -> f32 {
     }
 }
 
+/// Room for the name of a colour in the legend.
+const NAMES: f32 = 56.0;
+
 pub(super) fn spawn(hud: &mut ChildSpawnerCommands, physics: &Physics) {
     let scale = format!(
         "1 m of arrow is {:.0} N, or {:.1} m/s in blue",
@@ -41,57 +44,57 @@ pub(super) fn spawn(hud: &mut ChildSpawnerCommands, physics: &Physics) {
         1.0 / METRES_PER_SPEED
     );
     let wheels = [
-        ("green    load: the ground holding the wheel up", LOAD),
-        ("red      grip: drive, brakes and cornering", GRIP),
-        ("yellow   grip of a tyre that is sliding", SLIDING),
+        ("green", "load: the ground holding the wheel up", LOAD),
+        ("red", "grip: drive, brakes and cornering", GRIP),
+        ("yellow", "grip of a tyre that is sliding", SLIDING),
     ];
-    let mut lines = match physics.config {
+    let lines = match physics.config {
         VehicleConfig::Car(_) => {
             let mut lines = wheels.to_vec();
             if physics.config.outboard().is_some() {
-                lines.push(("white    thrust of the propeller", THRUST));
+                lines.push(("white", "thrust of the propeller", THRUST));
             }
-            lines.push(("blue     velocity of the car", VELOCITY));
+            lines.push(("blue", "velocity of the car", VELOCITY));
             lines
         }
         VehicleConfig::Plane(_) => {
             let (mut lines, on_strips) = if physics.config.has_wheels() {
-                (wheels.to_vec(), "cyan     air on a strip of wing or tail")
+                (wheels.to_vec(), "air on a strip of wing or tail")
             } else {
                 (
                     Vec::new(),
-                    "cyan     air on a strip of wing or tail, water on a rudder",
+                    "air on a strip of wing or tail, water on a rudder",
                 )
             };
             lines.extend([
-                (on_strips, AIR),
-                ("magenta  a strip that has stalled", SEPARATED),
+                ("cyan", on_strips, AIR),
+                ("magenta", "a strip that has stalled", SEPARATED),
                 (
+                    "white",
                     if physics.jet().is_some() {
-                        "white    thrust of the engine"
+                        "thrust of the engine"
                     } else {
-                        "white    thrust of the propeller (backwards at idle)"
+                        "thrust of the propeller (backwards at idle)"
                     },
                     THRUST,
                 ),
-                ("blue     velocity of the aircraft", VELOCITY),
+                ("blue", "velocity of the aircraft", VELOCITY),
             ]);
             lines
         }
         VehicleConfig::Boat(_) => vec![
-            ("cyan     water on the leg and the skeg", AIR),
-            ("magenta  one of them has stalled", SEPARATED),
-            ("white    thrust of the propeller", THRUST),
-            ("blue     velocity of the boat", VELOCITY),
+            ("cyan", "water on the leg and the skeg", AIR),
+            ("magenta", "one of them has stalled", SEPARATED),
+            ("white", "thrust of the propeller", THRUST),
+            ("blue", "velocity of the boat", VELOCITY),
         ],
         VehicleConfig::Helicopter(_) => vec![
-            ("white    thrust of the rotor", THRUST),
-            ("cyan     air on a strip of the tail", AIR),
-            ("magenta  a strip that has stalled", SEPARATED),
-            ("blue     velocity of the helicopter", VELOCITY),
+            ("white", "thrust of the rotor", THRUST),
+            ("cyan", "air on a strip of the tail", AIR),
+            ("magenta", "a strip that has stalled", SEPARATED),
+            ("blue", "velocity of the helicopter", VELOCITY),
         ],
     };
-    lines.push((scale.as_str(), Color::WHITE));
     // A dark backing: blue letters would be lost against the sky.
     let corner = Node {
         right: px(EDGE),
@@ -102,9 +105,17 @@ pub(super) fn spawn(hud: &mut ChildSpawnerCommands, physics: &Physics) {
     };
     hud.spawn((Layer::Legend, corner, BackgroundColor(GROUND)))
         .with_children(|legend| {
-            for (line, colour) in lines {
-                legend.spawn((Text::new(line), plain(SMALL, colour)));
+            for (name, meaning, colour) in lines {
+                legend.spawn(Node::default()).with_children(|line| {
+                    let first = Node {
+                        min_width: px(NAMES),
+                        ..default()
+                    };
+                    line.spawn((Text::new(name), plain(SMALL, colour), first));
+                    line.spawn((Text::new(meaning), plain(SMALL, colour)));
+                });
             }
+            legend.spawn((Text::new(scale), plain(SMALL, Color::WHITE)));
         });
 }
 

@@ -6,7 +6,7 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use bevy::log::info;
+use bevy::{log::info, prelude::Resource};
 use triphibian_sim::{VehicleConfig, WorldFile};
 
 use super::vehicle_look::{self, VehicleLook};
@@ -52,14 +52,38 @@ const WORLDS: [BuiltIn; 2] = [
     ),
 ];
 
-/// The two texts found for a name or a path, and where they came from, for messages.
-#[derive(Debug)]
-struct Found {
+/// The two texts found for a name or a path, and where they came from, for messages. Those of the
+/// vehicle stay at hand for the parameters panel.
+#[derive(Resource, Clone, Debug)]
+pub struct Files {
     /// What the physics reads.
     text: String,
     from: String,
     /// How it is drawn, if it says.
     look: Option<(String, String)>,
+}
+
+impl Files {
+    /// What the physics reads.
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    /// The vehicle described by `text`, which is that of the file or another version of it.
+    pub fn config(&self, text: &str) -> Result<VehicleConfig, String> {
+        VehicleConfig::from_toml(text).map_err(|e| e.to_string())
+    }
+
+    /// How such a vehicle is drawn.
+    pub fn look(&self, vehicle: &VehicleConfig) -> Result<VehicleLook, String> {
+        match &self.look {
+            Some((text, from)) => {
+                VehicleLook::from_toml(text, vehicle).map_err(|e| format!("{from}: {e}"))
+            }
+            None => VehicleLook::standard(vehicle)
+                .map_err(|e| format!("{} needs a look of its own beside it: {e}", self.from)),
+        }
+    }
 }
 
 /// Reads a file, or gives `None` if there is none.
@@ -76,12 +100,12 @@ fn look_beside(path: &Path) -> PathBuf {
     path.with_extension("look.toml")
 }
 
-fn on_disk(path: &Path) -> Result<Option<Found>, String> {
+fn on_disk(path: &Path) -> Result<Option<Files>, String> {
     let Some(text) = read(path)? else {
         return Ok(None);
     };
     let beside = look_beside(path);
-    Ok(Some(Found {
+    Ok(Some(Files {
         text,
         from: path.display().to_string(),
         look: read(&beside)?.map(|look| (look, beside.display().to_string())),
@@ -115,7 +139,7 @@ pub fn worlds(assets: &Path) -> Vec<String> {
 }
 
 /// Finds what was asked for. Anything with a folder or `.toml` in it is a path; the rest is a name.
-fn find(asked: &str, folder: &Path, built_in: &[BuiltIn]) -> Result<Found, String> {
+fn find(asked: &str, folder: &Path, built_in: &[BuiltIn]) -> Result<Files, String> {
     if asked.ends_with(".toml") || Path::new(asked).components().count() > 1 {
         return on_disk(Path::new(asked))?.ok_or_else(|| format!("there is no file {asked}"));
     }
@@ -123,7 +147,7 @@ fn find(asked: &str, folder: &Path, built_in: &[BuiltIn]) -> Result<Found, Strin
         return Ok(found);
     }
     if let Some((name, text, look)) = built_in.iter().find(|b| b.0 == asked) {
-        return Ok(Found {
+        return Ok(Files {
             text: (*text).to_owned(),
             from: format!("built-in {name}"),
             look: look.map(|look| (look.to_owned(), format!("built-in look of {name}"))),
@@ -133,22 +157,20 @@ fn find(asked: &str, folder: &Path, built_in: &[BuiltIn]) -> Result<Found, Strin
     Err(format!("{asked:?} is not one of: {known}"))
 }
 
-/// The vehicle of this name or path, and how it is drawn.
-pub fn vehicle(asked: &str, assets: &Path) -> Result<(VehicleConfig, VehicleLook), Box<dyn Error>> {
+/// The vehicle of this name or path, how it is drawn, and the files that say so.
+pub fn vehicle(
+    asked: &str,
+    assets: &Path,
+) -> Result<(VehicleConfig, VehicleLook, Files), Box<dyn Error>> {
     let found = find(asked, &assets.join("vehicles"), &VEHICLES)?;
-    let vehicle =
-        VehicleConfig::from_toml(&found.text).map_err(|e| format!("{}: {e}", found.from))?;
-    let look = match found.look {
-        Some((text, from)) => {
-            VehicleLook::from_toml(&text, &vehicle).map_err(|e| format!("{from}: {e}"))?
-        }
-        None => {
-            info!("{} has no look: drawn as the shipped vehicle", found.from);
-            VehicleLook::standard(&vehicle)
-                .map_err(|e| format!("{} needs a look of its own beside it: {e}", found.from))?
-        }
-    };
-    Ok((vehicle, look))
+    let vehicle = found
+        .config(&found.text)
+        .map_err(|e| format!("{}: {e}", found.from))?;
+    if found.look.is_none() {
+        info!("{} has no look: drawn as the shipped vehicle", found.from);
+    }
+    let look = found.look(&vehicle)?;
+    Ok((vehicle, look, found))
 }
 
 /// Whether a world has an obstacle of this name.
@@ -238,7 +260,7 @@ mod tests {
         let folder = Folder::new("paths");
         let long = VEHICLES[0].1.replace("0.35, 1.9]", "0.35, 3.8]");
         let path = folder.write("long.toml", &long);
-        let (_, look) = vehicle(&path, Path::new("/nowhere")).expect("found");
+        let (_, look, _) = vehicle(&path, Path::new("/nowhere")).expect("found");
         assert_eq!(look.scale.z, 2.0);
         assert_eq!(look.parts.len(), 7);
     }
@@ -250,7 +272,7 @@ mod tests {
         let all = names(&assets.join("vehicles"), &[]);
         assert!(all.len() > VEHICLES.len(), "{all:?}");
         for name in all {
-            let (_, look) = vehicle(&name, assets).unwrap_or_else(|e| panic!("{e}"));
+            let (_, look, _) = vehicle(&name, assets).unwrap_or_else(|e| panic!("{e}"));
             assert_eq!(look.scale, bevy::prelude::Vec3::ONE, "{name}");
         }
         for name in names(&assets.join("worlds"), &[]) {

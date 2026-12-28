@@ -9,6 +9,7 @@ mod widgets;
 
 use bevy::{input::InputSystems, prelude::*};
 
+use crate::panel::Panel;
 use crate::physics::Physics;
 use crate::session::{self, AssetsFolder, Choice, Next, Place};
 use crate::world::sky::TimeOfDay;
@@ -262,7 +263,10 @@ fn listen(
         menu.go(down);
     }
     let chosen = menu.chosen;
-    let acts = matches!(chosen, Row::Resume | Row::NewSession | Row::Quit);
+    let acts = matches!(
+        chosen,
+        Row::Resume | Row::Parameters | Row::NewSession | Row::Quit
+    );
     if across != 0 && !acts {
         menu.ask(chosen, across);
     }
@@ -284,7 +288,7 @@ fn listen(
 /// Does what was asked for.
 fn obey(
     mut menu: ResMut<Menu>,
-    mut next: ResMut<Next>,
+    (mut next, mut panel): (ResMut<Next>, ResMut<Panel>),
     assets: Res<AssetsFolder>,
     mut time: ResMut<Time<Virtual>>,
     screens: Query<Entity, With<widgets::Screen>>,
@@ -300,6 +304,10 @@ fn obey(
         };
         let done = match row {
             Row::Resume => Ok(true),
+            Row::Parameters => {
+                panel.open = true;
+                Ok(true)
+            }
             Row::Quit => {
                 exit.write(AppExit::Success);
                 Ok(false)
@@ -361,7 +369,8 @@ mod tests {
             },
             MenuPlugin { open },
         ))
-        .init_resource::<UiScale>();
+        .init_resource::<UiScale>()
+        .insert_resource(Panel { open: false });
         app.update();
         app.update();
         app

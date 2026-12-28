@@ -233,9 +233,7 @@ impl Physics {
     }
 
     /// Goes on with other numbers for the vehicle, of the same kind, from where it is and as it moves. It
-    /// comes out without dents. To be called before the steps of a frame: until the next step the
-    /// instruments are blank.
-    #[cfg_attr(not(test), expect(dead_code, reason = "for the panel of parameters"))]
+    /// comes out without dents.
     pub fn revise(&mut self, config: VehicleConfig) {
         let spec = config.vehicle(DVec3::ZERO, DQuat::IDENTITY);
         self.sim.replace(

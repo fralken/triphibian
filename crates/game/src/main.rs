@@ -9,6 +9,7 @@ mod files;
 mod hud;
 mod input;
 mod menu;
+mod panel;
 mod physics;
 mod scene;
 mod screenshot;
@@ -110,8 +111,9 @@ struct Options {
     /// Do not wait for the screen to refresh: frames come as fast as they can, for measuring.
     #[arg(long)]
     no_vsync: bool,
-    /// Start with the `menu` open. It also opens if no option is given at all.
-    #[arg(long, value_parser = ["menu"])]
+    /// Start with the `menu` open, or the panel of the `parameters` of the vehicle. The menu also
+    /// opens if no option is given at all.
+    #[arg(long, value_parser = ["menu", "parameters"])]
     open: Option<String>,
     /// Save one frame to this image file and quit.
     #[arg(long)]
@@ -134,7 +136,11 @@ fn main() -> ExitCode {
 
 fn play() -> Result<AppExit, Box<dyn std::error::Error>> {
     let options = Options::parse();
-    let open = options.open.is_some() || std::env::args_os().len() == 1;
+    let opens = |what| options.open.as_deref() == Some(what);
+    let (menu, parameters) = (
+        opens("menu") || std::env::args_os().len() == 1,
+        opens("parameters"),
+    );
     let choice = Choice {
         vehicle: options.vehicle,
         world: options.world,
@@ -161,6 +167,7 @@ fn play() -> Result<AppExit, Box<dyn std::error::Error>> {
         }),
         ..default()
     }))
+    .add_plugins(style::letters)
     .add_plugins((
         session::SessionPlugin::new(first, options.assets),
         scene::ScenePlugin,
@@ -183,7 +190,8 @@ fn play() -> Result<AppExit, Box<dyn std::error::Error>> {
         },
         effects::EffectsPlugin,
         audio::VehicleAudioPlugin,
-        menu::MenuPlugin { open },
+        menu::MenuPlugin { open: menu },
+        panel::PanelPlugin { open: parameters },
     ));
 
     if let Some(path) = options.screenshot {

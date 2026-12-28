@@ -47,7 +47,8 @@ A file is a car, a boat, a helicopter or a plane, and its keys say which: with `
 else with a `[rotor]` a helicopter, else with `[[surfaces]]` a plane. Except for the parts below, all keys are needed, so **start from a
 copy** of the shipped file closest to what you want: [car.toml](../assets/vehicles/car.toml),
 [plane.toml](../assets/vehicles/plane.toml), [helicopter.toml](../assets/vehicles/helicopter.toml) or
-[boat.toml](../assets/vehicles/boat.toml). What the numbers do is in [car.md](car.md), [airplane.md](airplane.md),
+[boat.toml](../assets/vehicles/boat.toml). What each number means, with its unit, is in
+[parameters.toml](../assets/docs/parameters.toml); how they work together is in [car.md](car.md), [airplane.md](airplane.md),
 [helicopter.md](helicopter.md), [boat.md](boat.md) and, for
 `[buoyancy]`, [water.md](water.md).
 

@@ -45,7 +45,7 @@ modules and data; it does not change the force models that exist.**
 | M9a | Seaplane and amphibious car | done | [airplane.md](airplane.md#on-floats), [car.md](car.md#a-car-that-swims) |
 | M9b | Jet | done | [airplane.md](airplane.md#a-jet) |
 | M9c | Helicopter | done | [helicopter.md](helicopter.md) |
-| M11 | User interface | in progress: sessions, menu, instruments and a vehicle replaced while it moves done, parameters panel next | [below](#m11-user-interface) |
+| M11 | User interface | in progress: all but the documents done | [below](#m11-user-interface) |
 | M12 | Editor of vehicles and worlds | after M11 | [below](#m12-editor-of-vehicles-and-worlds) |
 | M13 | Objects that move | after M12 | [below](#m13-objects-that-move) |
 | M9 | More extensions | not planned yet | [below](#m9-extensions-to-choose-from) |
@@ -190,18 +190,21 @@ copy of the release game, as the "before". Commits: after 1, 2, 3, 4 and 5 toget
   state it needs. Simpler than saving to numbers and loading them, and the types are checked.
 - `Simulation::replace(id, VehicleSpec)`: add the new one first, then remove the old body, colliders, surfaces and shell. Position, velocity, rotation speed, controls and state are kept; dents are not.
   Rapier must not look for contacts in between (it only knows new bodies after a step, and says so in debug builds), so the ground is loaded before.
-- The telemetry is empty until the next step: call it before the steps of a frame, or the instruments flicker.
+- The telemetry is that of the old one until the next step, or the instruments would flicker.
 - A new shell takes some steps to hang its weight on the hull. A number dragged for a second lifts a jet by 11 cm; without a shell the motion is the same to the last bit.
 - `Physics::revise(VehicleConfig)` in `game`: `replace`, then `config` and `strips`.
 
   Tests: **replaced by itself, every shipped vehicle goes on as if nothing had happened** (within 1 cm after 4 s: car in a turn, plane, jet, helicopter hovering, boat on waves); twice the mass is felt; a wheel 20 % larger
   does not throw a car standing still more than 0.3 m up; the reference results do not change; less than 1 ms.
 
-**5. Parameters panel.** New `crates/game/src/panel.rs`; `bevy_egui` in the workspace.
-- One group that folds for each table of the file, one row for each number or switch, `axles 1 › position`. A number is dragged or typed; whole numbers stay whole. What differs from the file is in another colour, with a button to put it back, and one for all.
+**5. Parameters panel (done).** New `crates/game/src/panel/{mod,table,meaning}.rs`; `bevy_egui` in the workspace.
+- One group that folds for each table of the file, one row for each line of the file. Names, units and explanations are read from [parameters.toml](../assets/docs/parameters.toml), and a test checks that they cover every number of every shipped vehicle. The row pointed at is explained at the foot. A number is dragged or typed; whole numbers stay whole. It goes up to ten times the largest of its line: every number of every vehicle was tried
+  up to there without a panic, while a slip a million times too large keeps the simulator busy for minutes. What differs from the file is in another colour, with a button to put it back, and one for all.
 - A change is written in the table, which is read by `from_toml`. If it is refused, the message is shown under the row and the last good vehicle stays.
-- While a number is dragged only the physics follows, once per frame. When it is let go, `VehicleLook` is read again for the new sizes and `NewVehicle` runs.
-- `egui_wants_any_pointer_input` stops the mouse of the camera, `egui_wants_any_keyboard_input` all the keys.
+- While a number is dragged only the physics follows, once per frame. When it is let go, `VehicleLook` is read again for the new sizes (`Redraw`), what `NewVehicle` had built is taken down and it runs again.
+- `hush` clears the keys while a number is typed, and the mouse while it is over the panel, right after Bevy has read them: no system that listens has to know of the panel. The gamepad goes on driving.
+- `bevy_egui` finds only the first camera by itself; `attach` gives its context to that of each session.
+- It has the letters, sizes, colours and ground of the other boxes, from `style.rs`; `dress` gives them to `egui`.
 - The menu shows Parameters. A new session closes the panel.
 
   Tests: the rows of every shipped file; each number written back unchanged gives the same configuration; a wrong value is refused and the vehicle stays; a typed `w` does not accelerate. Cost: at most 0.1 ms
