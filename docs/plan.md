@@ -45,7 +45,7 @@ modules and data; it does not change the force models that exist.**
 | M9a | Seaplane and amphibious car | done | [airplane.md](airplane.md#on-floats), [car.md](car.md#a-car-that-swims) |
 | M9b | Jet | done | [airplane.md](airplane.md#a-jet) |
 | M9c | Helicopter | done | [helicopter.md](helicopter.md) |
-| M11 | User interface | next, to be planned in detail | [below](#m11-user-interface) |
+| M11 | User interface | in progress: sessions and menu done, instruments next | [below](#m11-user-interface) |
 | M12 | Editor of vehicles and worlds | after M11 | [below](#m12-editor-of-vehicles-and-worlds) |
 | M13 | Objects that move | after M12 | [below](#m13-objects-that-move) |
 | M9 | More extensions | not planned yet | [below](#m9-extensions-to-choose-from) |
@@ -83,28 +83,130 @@ data, that was written once for every vehicle. The numbers were kept.
 
 ## M11. User interface
 
-**Aim.** What is chosen on the command line today can be chosen on the screen, and the instruments are easier to read.
+Vehicle, world and conditions are options of the command line, given to the plugins once: nothing can be changed without
+starting again. The instruments are lines of text. There is no way to try another number while driving.
 
-**Today.** The whole interface is text (`crates/game/src/hud.rs`). Vehicle, world, seed, hour, wind and waves are options of
-the program, given to the plugins once at the start: nothing can be changed without starting again.
+**Outcome.** Vehicle, world and conditions are chosen on the screen, in the running program. The instruments are drawn. A panel
+changes any number of the vehicle while it moves. The project stays a sandbox: no goals, no scores.
 
-**To include**
-- A menu for vehicle, world and conditions, and a pause menu, usable with keyboard, mouse and gamepad.
-- Changing vehicle or world without leaving the program. This is the larger part of the work: what belongs to a
-  session has to be taken away and built again.
-- Instruments drawn rather than written, where that helps.
-- A panel to change parameters while driving, for trials. It must not add keys to the driving controls.
+### What the trials measured
 
-**To decide, with a trial**
+| Question | Answer |
+|---|---|
+| Can a session be taken down and built again? | Yes. 0.13 s in the generated world, 0.07 s on flat ground; reading the files takes 1 to 14 ms |
+| Is it the same as a fresh start? | The pictures agree but for clouds and propeller, which move, and **the legend of the arrows, which came back**: `hud::legend` acts only when `ShowArrows` changes |
+| Does it leak? | 100 changes: same number of entities, meshes, materials and images; about 0.5 MB each, levelling off |
+| Can a vehicle be replaced while it moves? | Yes, in 0.4 to 0.6 ms. Ten times in a second: car 0.6 m off after 4 s, plane 0, helicopter 0.8 m |
+| Where does it hurt? | **The jet**: its engine starts again from idle (0.9 g, 40 m). The state of the force models must be handed over |
+| Menu in Bevy, panel in `egui` | 0.55 ms and 0.27 ms per frame while shown |
 
-| Candidate | For | Against |
+### Decisions
+
+| Topic | Decision | Why |
 |---|---|---|
-| `bevy_ui_widgets`, part of Bevy | behaviour of buttons, sliders, lists, menus, text fields; our own style; nothing to add | every widget has to be styled |
-| `bevy_feathers`, part of Bevy | the same widgets already styled, plus numbers and colours; made for editors | its authors advise against it for the interface of a game |
-| `bevy_egui`, separate | very quick to write panels with many fields | a second way to draw and to handle input; has to follow each version of Bevy |
+| Menu, pause, **all instruments** | Bevy: `bevy_ui`, `bevy_ui_widgets`, scenes with `bsn!` | our own look, gamepad; games made from this can copy it |
+| Parameters panel, later the editor | `bevy_egui` 0.43, `default-features = false`, features `default_fonts`, `render` | many fields, a third of the code |
+| Feathers | not used | made for editors, which `egui` covers |
+| Session | a schedule `NewSession` runs every system that builds something, at the start and at each change. Before it, all that was drawn is despawned | the systems stay as they are, only their schedule changes |
+| What is despawned | every root entity with `Transform`, `Node` or `AudioPlayer` | new code is right by default. The menu is built when it opens and gone before the change |
+| State inside systems | `Kept<T>` in place of `Local<T>` where the value is about the session | it begins anew by itself |
+| Vehicle only | a second schedule, `NewVehicle`, run at the end of `NewSession`: the drawn vehicle, its wake, trails and instruments | the panel must not build the world again |
+| Refused choices | everything is read and checked **before** anything is taken down; the message is shown in the menu and the old session goes on | a wrong file must not end the game |
+| Keys | `Esc` and `Start` open and close the menu. `Start` no longer pauses by itself; `P` still does. No other key | the user does not want more driving keys |
+| While the menu is open | time stands still; vehicle, camera and one-key commands do not listen. Closing it always resumes | |
+| Parameters panel | opened from the menu, closed with its own cross; the game runs. It takes the mouse when over it and the keyboard only while a number is typed. Mouse only | to drive and change at once |
+| Its fields | made from the TOML table of the vehicle, not listed by hand; each change goes through `VehicleConfig::from_toml` | new keys appear by themselves; the checks and messages exist |
+| Saving | not here: M12 | writing files with their comments is its subject |
+| Program without options | opens with the menu over the usual car and world. With any option it starts as today | existing commands keep working |
+| Options | they become the first values of the menu. New: `--open menu` or `--open parameters`, for screenshots | |
+| Hour and place | shown in one line for every vehicle and world: `10:30   x 1240   z -3560   heading 312 deg` | the user wants to note places to start from |
+| Starting from a place found | menu row **Start at**: the usual place, or *here*, where the vehicle is now with its heading | no numbers to type, also with a gamepad: fly over the land, then start there with the car |
+| Heading of `--at` | becomes that of the compass, clockwise from north, as the instruments write it. Today it is counted to the **left** of north, so 90 is west there and east on the screen | what is read on the screen must be usable as it is |
+| Not included | sound volume, choice of keys, menu languages, preview of the vehicle in the menu, world parameters in the panel | later, if wanted |
 
-The likely choice is Bevy's own: `bevy_ui_widgets` for menus and instruments, `bevy_feathers` for the panel and the editor.
-The trial is one menu and one panel with twenty numbers, looking at the code needed, the gamepad and the time per frame.
+### Steps
+
+`sh scripts/check.sh` passes at the end of each; `git diff --stat -- crates/lab/reference` stays empty. Before step 1 keep a
+copy of the release game, as the "before". Commits: after 1, 2, 3, 4 and 5 together, 6.
+
+**1. Sessions (done).** New `crates/game/src/session.rs`. Nothing changes on the screen.
+- `Choice { vehicle, world, seed, at, altitude, hour, wind, waves, rigid }`: strings and numbers, `None` meaning "as the file says".
+  `load(&Choice, assets) -> Result<Loaded, String>` takes over that part of `main::play`, the check for open water included.
+- `NewSession`, `NewVehicle`, `Kept<T>` (a `SystemParam`: `Local<(u32, T)>` and the number of the session), `change(world, Loaded)`.
+- `change` resets `Physics`, `Scene`, `WorldLook`, `VehicleLook`, `TimeOfDay`, `Origin`, `Lights`, `Pedals`, `Stick`, `Orbit`; removes `Ground` and `Trails`;
+  clears the messages `OriginMoved`; resumes `Time<Virtual>`. Not reset: `ShowArrows`, sound on or off, whether the help is shown.
+- `add_systems(Startup, …)` becomes `NewSession` or `NewVehicle` in: `audio`, `camera`, `hud`, `effects/{particles,skid,trails,sparks,spray,vapour,wake}`,
+  `world/{sky,clouds,water,flat,terrain}`, `view/mod`. `build.after(sky::build)` of the clouds stays.
+- `Kept` in: `camera` (`chase`, `heading`, `blown`), `view/dents` (`shown`), `view/lights` (`last`), `view/propeller` (`shown`), `view/surfaces` (`open`), `input` (`line`, `turned_at`),
+  `effects/{sparks,spray}` (`store`). The others stay `Local`: `muted`, `shifting`, `angle`, those of `screenshot`.
+- `hud::legend` compares instead of asking `is_changed`; the same for the visibility of the help.
+
+  Tests: `load` for every shipped vehicle in every shipped world gives a session or a message; a boat on flat ground is refused; `Kept` starts anew; a scan of the sources finds no
+  `Startup` outside `session.rs` and no `Local<` outside a list. In a trial copy: ten different changes without errors, then 100 changes with constant counts, and pictures
+  against a fresh start for car, plane, boat and helicopter.
+
+**2. Menu (done).** New `crates/game/src/menu/{mod,widgets}.rs`.
+- One screen: Resume; Vehicle; World; Seed; Start at; Hour; Wind; Waves; Height; **New session**; Parameters (hidden until step 5); Quit. A row is changed with left and right, the mouse, or the stick.
+  Names come from `library::names`, made public. Choices take effect with New session. Rows that mean nothing (seed, wind, waves on flat ground) are dimmed and skipped.
+- *Start at* has two or three values: usual place; here; the place given with `--at`, if there is one. *Here* is taken when the menu opens (x, z and heading of the vehicle) and written in the row with its numbers. Another world
+  or seed puts the row back to the usual place, since the numbers would mean another spot. What floats still starts on the nearest open water. *Height* works with it: on the ground, or 100, 300, 800 or 2000 m up.
+- `main::place` turns the heading of the compass into the yaw of the simulator (`-heading`), and its help says so; the inverse is `hud::bearing`. The headings in the examples of README and `docs/world.md` change sign, so that they lead where they do today. The headings in world files stay as they are, to the left, for the start as for the obstacles: M12 decides on them, with the editor.
+- Hour, wind and waves show the values of the chosen world's file until touched.
+- Navigation up and down is a list of our own, in order, not the automatic one: in a trial the focus strayed out of the menu.
+- `menu_closed`, a run condition, on the readers of `input`, `reset_vehicle`, `look_round`, `toggle` of `hud`, `M` and `N`.
+- `UiScale` follows the height of the window (1 at 720, the window it opens with, from 0.75 to 2).
+
+  Tests, in an `App` without a window: `Esc` opens and stops time, and closes; down goes through all rows and round; `W` does not reach the vehicle; a refused choice keeps the session and shows the message;
+  New session changes the vehicle; *here* starts within 1 m and 1 degree of where the vehicle stood, and another world or seed forgets it; the numbers on the screen given to `--at` lead to the same place and heading. Screenshots with `--open menu`, by day, at night, over snow, at 1280×720 and 2560×1440.
+  **Stop and show the user**, who tries mouse, keyboard and a real gamepad.
+
+**3. Instruments.** `hud.rs` becomes `hud/{mod,instruments,help,arrows}.rs`; `help` and `arrows` are moved as they are.
+- **Main dial**, bottom left: the speed as a large number, round it an arc with the engine speed from idle to maximum and its last tenth in red. The arc is a `ConicGradient` in a round `Node` with a dark disc over it.
+- **Cells** beside it, a small label over a number, and **bars** for throttle or power. A dark, half transparent ground, so that they read over snow and sky.
+- **Compass** for what flies: a strip that slides, with a mark for where the wind comes from. The heading stays written in degrees, as the user asked.
+- **Hour and place**, top right, small, the same for all: hour and minutes, x and z in whole metres, heading in degrees. x grows to the east and z to the south, as in `--at` and on the map. They are the coordinates of the world, not those
+  of the drawing, whose origin moves. The hour follows `TimeOfDay`, which stands still and only `N` moves on. The legend of the arrows moves below this line.
+- `STALL` stays bottom right and red; `PAUSED` in the middle at the top.
+
+  | Vehicle | Speed | Arc | Cells and bars |
+  |---|---|---|---|
+  | car | over the ground | rpm | gear, altitude |
+  | plane, seaplane, jet | through the air | rpm | throttle bar, altitude, above ground, climb, angle of attack, g |
+  | helicopter | over the ground | engine power | rotor %, altitude, above ground, climb |
+  | boat, car afloat | over the ground | rpm | throttle bar, gear F or R |
+  | all | | | hour, x, z, heading (the line at the top right) |
+  | all, when they matter | | | wind, waves, seed |
+
+  - What is shown is a pure function `readings(&Physics, &Scene) -> Readings`; drawing only copies it, writing a node only when its text changes. The amphibious car changes from one set to the other in the water, as today.
+  - Nothing shown today is lost.
+
+  Tests: `readings` for each kind, afloat and not; no "-0", also for x and z; 23:59 is followed by 00:00 and never by 24:00; the place is right after the origin has moved; the arc at idle and at maximum. Cost: at most 0.3 ms per frame more than the text of today, measured with `--no-vsync`.
+  **Stop and show the user** pictures of the six kinds: this is a matter of taste.
+
+**4. A vehicle replaced while it moves.** In `sim`, no Bevy.
+- `ForceModel` gets `save(&self, &mut Vec<f64>)` and `load(&mut self, &[f64])`, empty by default, beside `reset`. Implemented wherever there is a `reset`: `running_gear` with
+  `wheel` and `drivetrain`, `gear` (folding too), `propeller`, `jet`, `outboard`, `rotor`, `stabiliser`, `hold`. A length that does not fit leaves the model as new.
+- `Simulation::replace(id, VehicleSpec)`: spawn the new one first, then remove the old body, colliders, surfaces and shell (removing first panics: `prepare` still looks for it). Position, velocity, rotation
+  speed, controls and state are kept; dents are not.
+- `Physics::revise(VehicleConfig)` in `game`: `replace`, then `config` and `strips`.
+
+  Tests: **replaced by itself, every shipped vehicle goes on as if nothing had happened** (within 1 cm after 4 s: car in a turn, plane, jet, helicopter hovering, boat on waves); twice the mass is felt; a wheel 20 % larger
+  does not throw a car standing still more than 0.3 m up; the reference results do not change; less than 1 ms.
+
+**5. Parameters panel.** New `crates/game/src/panel.rs`; `bevy_egui` in the workspace.
+- One group that folds for each table of the file, one row for each number or switch, `axles 1 › position`. A number is dragged or typed; whole numbers stay whole. What differs from the file is in another colour, with a button to put it back, and one for all.
+- A change is written in the table, which is read by `from_toml`. If it is refused, the message is shown under the row and the last good vehicle stays.
+- While a number is dragged only the physics follows, once per frame. When it is let go, `VehicleLook` is read again for the new sizes and `NewVehicle` runs.
+- `egui_wants_any_pointer_input` stops the mouse of the camera, `egui_wants_any_keyboard_input` all the keys.
+- The menu shows Parameters. A new session closes the panel.
+
+  Tests: the rows of every shipped file; each number written back unchanged gives the same configuration; a wrong value is refused and the vehicle stays; a typed `w` does not accelerate. Cost: at most 0.1 ms
+  closed, 0.6 ms open. **Stop and show the user**: change grip and mass of the car in a bend, wing and thrust of the jet in flight.
+
+**6. Documents.** `docs/interface.md` (menu, instruments, panel, how to add a row or an instrument); decision `0020` (Bevy for the game, `egui` for tools, sessions; the alternatives and what was measured);
+README (keys, `--open`, `--at` with the heading of the compass, starting without options), `architecture.md` (sessions, diagram), `testing.md` (budgets), `assets.md` (trying numbers in the panel), `CLAUDE.md`, `plan.md` (M11 to one line, M12 next).
+
+**Stop and go back to planning** if a session after a change differs from a fresh one for a reason that `Kept` or the list of resources does not cover, or if the state of a force model cannot be handed over.
 
 ## M12. Editor of vehicles and worlds
 
@@ -120,10 +222,13 @@ so the editor can show the same messages.
 - **Flat worlds:** patches, obstacles and the start placed with the mouse. Bevy has a gizmo to move and turn things.
 - Start from an existing file, save under another name, undo.
 
+The fields are drawn with `egui`, like the parameters panel of M11; menus and instruments stay with Bevy.
+
 **To decide, with a trial**
 - How to write a file without losing its comments, for which `toml_edit` is a candidate.
 - Whether the fields are listed by hand or follow from the structures that read the files, so that a new key appears by itself.
 - Whether it is a mode of the same program (likely) or a program of its own.
+- Whether the headings in the files of flat worlds follow the compass, like those on the screen; today they count to the left.
 
 **Order.** Worlds from numbers first, being the simplest, then flat worlds, then vehicles.
 
