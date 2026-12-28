@@ -11,6 +11,7 @@ use glam::DVec3;
 use serde::Deserialize;
 use triphibian_environment::AIR_DENSITY;
 
+use super::model::same;
 use crate::error::{finite, not_negative, positive, require};
 use crate::{
     Body, ConfigError, EngineTelemetry, ForceModel, GRAVITY, Medium, MountId, RotorTelemetry, Step,
@@ -351,6 +352,15 @@ impl ForceModel for Rotor {
             mounts: self.mounts,
             ..Self::new(self.config, self.tail)
         };
+    }
+
+    fn take_over(&mut self, before: &dyn ForceModel) {
+        if let Some(before) = same::<Self>(before) {
+            self.speed = before.speed;
+            self.inflow = before.inflow;
+            self.tilt = before.tilt;
+            self.power = before.power;
+        }
     }
 }
 

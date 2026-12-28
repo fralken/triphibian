@@ -6,6 +6,7 @@ use glam::DVec3;
 use serde::Deserialize;
 use triphibian_environment::AIR_DENSITY;
 
+use super::model::same;
 use crate::error::{finite, not_negative, positive, require};
 use crate::{Body, ConfigError, EngineTelemetry, ForceModel, Medium, MountId, Step};
 
@@ -131,5 +132,11 @@ impl ForceModel for Propeller {
 
     fn reset(&mut self) {
         self.rpm = self.config.idle_rpm;
+    }
+
+    fn take_over(&mut self, before: &dyn ForceModel) {
+        if let Some(before) = same::<Self>(before) {
+            self.rpm = before.rpm;
+        }
     }
 }

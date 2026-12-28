@@ -279,6 +279,14 @@ impl Simulation {
     /// If its shell is too heavy for the inertia of the hull. Vehicle files are checked for that
     /// when they are read.
     pub fn spawn(&mut self, spec: VehicleSpec) -> VehicleId {
+        self.insert(spec);
+        self.stale_queries = true;
+        self.prepare(true);
+        VehicleId(self.vehicles.len() - 1)
+    }
+
+    /// Adds a vehicle as the last one, without looking for what it touches.
+    fn insert(&mut self, spec: VehicleSpec) {
         let size = spec.half_extents;
         let inertia = spec.inertia.unwrap_or_else(|| box_inertia(size, spec.mass));
         let (mass, solid, groups) = match &spec.shell {
@@ -357,9 +365,55 @@ impl Simulation {
         });
         self.hulls.push(hull);
         self.shells.push(shell);
-        self.stale_queries = true;
+    }
+
+    /// Puts another vehicle in the place of this one, as when a number of its file is changed while it
+    /// moves. The new one goes on from the position, the motion and the controls of the old, and its
+    /// parts from the state of the old ones: engines go on turning. It is not dented, and its
+    /// telemetry is empty until the next step.
+    ///
+    /// # Panics
+    ///
+    /// As [`Simulation::spawn`].
+    pub fn replace(&mut self, vehicle: VehicleId, spec: VehicleSpec) {
+        // Rapier must not look for contacts between here and its next step: the new hull is where the old
+        // one is, and it only gets to know new bodies in a step. So the ground is made ready first, and
+        // the step finds nothing to load.
         self.prepare(true);
-        VehicleId(self.vehicles.len() - 1)
+        let state = self.state(vehicle);
+        self.insert(VehicleSpec {
+            position: state.position,
+            rotation: state.rotation,
+            velocity: state.velocity,
+            angular_velocity: state.angular_velocity,
+            ..spec
+        });
+        let index = vehicle.0;
+        // Taking the old one out puts the last, which is the new one, in its place.
+        let old = self.vehicles.swap_remove(index);
+        let hull = self.hulls.swap_remove(index);
+        let shell = self.shells.swap_remove(index);
+
+        let new = &mut self.vehicles[index];
+        for model in &mut new.models {
+            for before in &old.models {
+                model.take_over(&**before);
+            }
+        }
+        new.controls = old.controls;
+        new.moved = old.moved;
+        // Not yet taken by whoever wants them.
+        new.splashes = old.splashes;
+        new.impacts = old.impacts;
+
+        let skin = shell.iter().flat_map(|shell| shell.colliders(&self.world));
+        for collider in skin.chain(self.world.bodies[hull].colliders().to_vec()) {
+            self.surfaces.remove(&collider);
+        }
+        if let Some(shell) = shell {
+            shell.remove(&mut self.world);
+        }
+        self.world.remove_body_with_colliders(hull, true);
     }
 
     /// Adds a fixed box.

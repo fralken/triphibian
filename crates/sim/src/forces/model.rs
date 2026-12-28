@@ -1,12 +1,14 @@
 //! The interface of everything that produces forces: tyres, wings, propellers and so on.
 
+use std::any::Any;
+
 use glam::DVec3;
 use triphibian_environment::Environment;
 
 use crate::{Body, Controls, Ground, GroundHit, Telemetry, VehicleId};
 
 /// A part of a vehicle that produces forces.
-pub trait ForceModel: Send + Sync {
+pub trait ForceModel: Any + Send + Sync {
     /// Registers the mounts the model needs. Called once, when the vehicle is spawned.
     fn attach(&mut self, body: &mut dyn Body);
 
@@ -15,6 +17,16 @@ pub trait ForceModel: Send + Sync {
 
     /// Forgets any internal state, because the vehicle has been put somewhere else.
     fn reset(&mut self) {}
+
+    /// Goes on from the internal state of `before`, the same part of the vehicle this one takes the
+    /// place of: see [`Simulation::replace`](crate::Simulation::replace). Whatever has a
+    /// [`reset`](Self::reset) needs this too, but for what is worked out anew in every step.
+    fn take_over(&mut self, _before: &dyn ForceModel) {}
+}
+
+/// Another model, if it is of the same type as the one asking.
+pub(crate) fn same<T: ForceModel>(model: &dyn ForceModel) -> Option<&T> {
+    (model as &dyn Any).downcast_ref()
 }
 
 /// Everything a [`ForceModel`] may use during one step.

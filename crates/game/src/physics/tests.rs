@@ -814,3 +814,24 @@ fn a_helicopter_on_floats_is_in_the_air_only_once_it_has_left_the_water() {
     drive(&mut physics, 1.0, 4.0, |_| {});
     assert!(physics.flight().airborne && physics.telemetry().water.is_empty());
 }
+
+#[test]
+fn other_numbers_reach_a_vehicle_that_is_moving() {
+    let mut physics = proving();
+    drive(&mut physics, 1.0, 2.0, |_| ());
+    let before = physics.state();
+    let text = include_str!("../../../../assets/vehicles/car.toml");
+    assert!(text.contains("mass = 1200.0"));
+    let heavier = CarConfig::from_toml(&text.replace("mass = 1200.0", "mass = 2400.0"));
+    let heavier = VehicleConfig::Car(heavier.expect("valid"));
+    physics.revise(heavier);
+    let after = physics.state();
+    assert!(before.position.distance(after.position) < 1e-9);
+    assert!(before.velocity.distance(after.velocity) < 1e-9);
+    let VehicleConfig::Car(car) = &physics.config else {
+        panic!("still a car");
+    };
+    assert_eq!(car.body.mass, 2400.0);
+    drive(&mut physics, 1.0, 1.0, |_| ());
+    assert!(physics.state().velocity.length() > before.velocity.length());
+}

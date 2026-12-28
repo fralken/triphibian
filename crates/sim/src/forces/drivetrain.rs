@@ -159,6 +159,14 @@ impl Drivetrain {
         self.shown = None;
     }
 
+    /// Goes on in the gear of the one before, or in the highest there is.
+    pub fn take_over(&mut self, before: &Self) {
+        self.gear = before.gear.min(self.gearbox.ratios.len() as i8);
+        self.since_change = before.since_change;
+        self.running = before.running;
+        self.shown = before.shown;
+    }
+
     /// The engine speed to show and to hear: it moves towards `rpm` no faster than an engine can,
     /// so that revs are seen to climb. The torque does not depend on it.
     pub fn rev(&mut self, dt: f64, rpm: f64) -> f64 {

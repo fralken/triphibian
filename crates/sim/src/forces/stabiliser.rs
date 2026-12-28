@@ -8,6 +8,7 @@
 use glam::DVec3;
 use serde::Deserialize;
 
+use super::model::same;
 use crate::error::{finite, positive, require};
 use crate::{Body, ConfigError, ForceModel, GRAVITY, MountId, Step};
 
@@ -127,6 +128,12 @@ impl ForceModel for Stabiliser {
 
     fn reset(&mut self) {
         self.built_up = 0.0;
+    }
+
+    fn take_over(&mut self, before: &dyn ForceModel) {
+        if let Some(before) = same::<Self>(before) {
+            self.built_up = before.built_up;
+        }
     }
 }
 

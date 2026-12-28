@@ -6,6 +6,7 @@ use std::f64::consts::TAU;
 use glam::DVec3;
 use serde::Deserialize;
 
+use super::model::same;
 use super::propeller::thrust_at;
 use crate::error::{finite, positive, require};
 use crate::{Body, ConfigError, EngineTelemetry, ForceModel, Medium, MountId, Step};
@@ -128,5 +129,11 @@ impl ForceModel for Outboard {
 
     fn reset(&mut self) {
         self.rpm = self.config.idle_rpm;
+    }
+
+    fn take_over(&mut self, before: &dyn ForceModel) {
+        if let Some(before) = same::<Self>(before) {
+            self.rpm = before.rpm;
+        }
     }
 }

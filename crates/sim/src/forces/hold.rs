@@ -9,6 +9,7 @@
 use glam::DVec3;
 use serde::Deserialize;
 
+use super::model::same;
 use crate::error::{positive, require};
 use crate::{
     Body, ConfigError, ForceModel, GRAVITY, MountId, MountState, RotorConfig, Step, TailRotorConfig,
@@ -391,6 +392,12 @@ impl ForceModel for Hold {
 
     fn reset(&mut self) {
         self.memory = Memory::default();
+    }
+
+    fn take_over(&mut self, before: &dyn ForceModel) {
+        if let Some(before) = same::<Self>(before) {
+            self.memory = before.memory;
+        }
     }
 }
 

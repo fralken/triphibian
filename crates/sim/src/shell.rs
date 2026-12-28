@@ -248,6 +248,12 @@ impl Shell {
         self.notice(core, world);
     }
 
+    /// Takes the shell out of the world.
+    pub fn remove(self, world: &mut PhysicsWorld) {
+        world.remove_soft_body(self.handle);
+        world.remove_body_with_colliders(self.root, true);
+    }
+
     /// Follows a core that has been moved from `before` and stopped. Dents stay.
     pub fn place(&self, before: Pose, after: Pose, world: &mut PhysicsWorld) {
         let soft = &mut world.soft_bodies[self.handle];

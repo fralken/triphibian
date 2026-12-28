@@ -119,6 +119,15 @@ fn launch_speed(config: &VehicleConfig) -> f64 {
     }
 }
 
+/// The lifting strips of an aircraft.
+fn strips(config: &VehicleConfig) -> Vec<FoilSpec> {
+    match config {
+        VehicleConfig::Plane(plane) => plane.strips(),
+        VehicleConfig::Helicopter(helicopter) => helicopter.strips(),
+        VehicleConfig::Car(_) | VehicleConfig::Boat(_) => Vec::new(),
+    }
+}
+
 /// The simulator and the vehicle the player drives or flies.
 #[derive(Resource)]
 pub struct Physics {
@@ -202,16 +211,11 @@ impl Physics {
             )
         });
         let pose = pose(&sim.state(id));
-        let strips = match &config {
-            VehicleConfig::Plane(plane) => plane.strips(),
-            VehicleConfig::Helicopter(helicopter) => helicopter.strips(),
-            VehicleConfig::Car(_) | VehicleConfig::Boat(_) => Vec::new(),
-        };
         let mut physics = Self {
             sim,
             id,
+            strips: strips(&config),
             config,
-            strips,
             altitude,
             previous: pose,
             current: pose,
@@ -226,6 +230,23 @@ impl Physics {
         };
         physics.launch();
         physics
+    }
+
+    /// Goes on with other numbers for the vehicle, of the same kind, from where it is and as it moves. It
+    /// comes out without dents. To be called before the steps of a frame: until the next step the
+    /// instruments are blank.
+    #[cfg_attr(not(test), expect(dead_code, reason = "for the panel of parameters"))]
+    pub fn revise(&mut self, config: VehicleConfig) {
+        let spec = config.vehicle(DVec3::ZERO, DQuat::IDENTITY);
+        self.sim.replace(
+            self.id,
+            VehicleSpec {
+                shell: config.shell(),
+                ..spec
+            },
+        );
+        self.strips = strips(&config);
+        self.config = config;
     }
 
     /// Puts the vehicle in the air above the start, if a height was asked for.

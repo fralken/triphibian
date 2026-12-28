@@ -45,7 +45,7 @@ modules and data; it does not change the force models that exist.**
 | M9a | Seaplane and amphibious car | done | [airplane.md](airplane.md#on-floats), [car.md](car.md#a-car-that-swims) |
 | M9b | Jet | done | [airplane.md](airplane.md#a-jet) |
 | M9c | Helicopter | done | [helicopter.md](helicopter.md) |
-| M11 | User interface | in progress: sessions, menu and instruments done, a vehicle replaced while it moves next | [below](#m11-user-interface) |
+| M11 | User interface | in progress: sessions, menu, instruments and a vehicle replaced while it moves done, parameters panel next | [below](#m11-user-interface) |
 | M12 | Editor of vehicles and worlds | after M11 | [below](#m12-editor-of-vehicles-and-worlds) |
 | M13 | Objects that move | after M12 | [below](#m13-objects-that-move) |
 | M9 | More extensions | not planned yet | [below](#m9-extensions-to-choose-from) |
@@ -185,11 +185,13 @@ copy of the release game, as the "before". Commits: after 1, 2, 3, 4 and 5 toget
   Tests: `readings` for each kind, afloat and not; no "-0", also for x and z; 23:59 is followed by 00:00 and never by 24:00; the place is right after the origin has moved; the arc at idle and at maximum. Cost: at most 0.3 ms per frame more than the text of today, measured with `--no-vsync`.
   **Stop and show the user** pictures of the six kinds: this is a matter of taste.
 
-**4. A vehicle replaced while it moves.** In `sim`, no Bevy.
-- `ForceModel` gets `save(&self, &mut Vec<f64>)` and `load(&mut self, &[f64])`, empty by default, beside `reset`. Implemented wherever there is a `reset`: `running_gear` with
-  `wheel` and `drivetrain`, `gear` (folding too), `propeller`, `jet`, `outboard`, `rotor`, `stabiliser`, `hold`. A length that does not fit leaves the model as new.
-- `Simulation::replace(id, VehicleSpec)`: spawn the new one first, then remove the old body, colliders, surfaces and shell (removing first panics: `prepare` still looks for it). Position, velocity, rotation
-  speed, controls and state are kept; dents are not.
+**4. A vehicle replaced while it moves (done).** In `sim`, no Bevy.
+- `ForceModel` gets `take_over(&mut self, before: &dyn ForceModel)`, which does nothing by default, beside `reset`. Implemented wherever there is a `reset`: a model that finds one of its own type copies the
+  state it needs. Simpler than saving to numbers and loading them, and the types are checked.
+- `Simulation::replace(id, VehicleSpec)`: add the new one first, then remove the old body, colliders, surfaces and shell. Position, velocity, rotation speed, controls and state are kept; dents are not.
+  Rapier must not look for contacts in between (it only knows new bodies after a step, and says so in debug builds), so the ground is loaded before.
+- The telemetry is empty until the next step: call it before the steps of a frame, or the instruments flicker.
+- A new shell takes some steps to hang its weight on the hull. A number dragged for a second lifts a jet by 11 cm; without a shell the motion is the same to the last bit.
 - `Physics::revise(VehicleConfig)` in `game`: `replace`, then `config` and `strips`.
 
   Tests: **replaced by itself, every shipped vehicle goes on as if nothing had happened** (within 1 cm after 4 s: car in a turn, plane, jet, helicopter hovering, boat on waves); twice the mass is felt; a wheel 20 % larger

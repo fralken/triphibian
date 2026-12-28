@@ -131,6 +131,15 @@ impl Wheel {
         self.angle = 0.0;
     }
 
+    /// Goes on rolling as the one before, as fast over the ground if it has another size.
+    pub fn take_over(&mut self, before: &Self) {
+        self.deflection = before.deflection;
+        self.spin = before
+            .spin
+            .map(|spin| spin * before.wheel.radius / self.wheel.radius);
+        self.angle = before.angle;
+    }
+
     /// Angular speed, in rad/s.
     pub fn spin(&self) -> f64 {
         self.spin.unwrap_or(0.0)

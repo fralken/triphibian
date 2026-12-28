@@ -145,7 +145,7 @@ flowchart TB
     origin --> readers
 ```
 
-`Physics` (`physics.rs`) is the only door to the simulator: it holds the `Simulation`, steps it, and answers questions such as
+`Physics` (`physics/mod.rs`) is the only door to the simulator: it holds the `Simulation`, steps it, and answers questions such as
 `flight()` or `by_outboard()`. Only `input` writes to it. What each reader takes:
 
 | Reader | From `Physics` | Also from |

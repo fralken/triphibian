@@ -4,6 +4,7 @@
 use glam::DVec3;
 use serde::Deserialize;
 
+use super::model::same;
 use super::wheel::{Torques, Wheel};
 use crate::error::{finite, not_negative, positive, require};
 use crate::{
@@ -321,6 +322,18 @@ impl ForceModel for RunningGear {
         for axle in &mut self.axles {
             for wheel in &mut axle.wheels {
                 wheel.reset();
+            }
+        }
+    }
+
+    fn take_over(&mut self, before: &dyn ForceModel) {
+        if let Some(before) = same::<Self>(before) {
+            self.steer = before.steer;
+            self.drivetrain.take_over(&before.drivetrain);
+            for (axle, old) in self.axles.iter_mut().zip(&before.axles) {
+                for (wheel, old) in axle.wheels.iter_mut().zip(&old.wheels) {
+                    wheel.take_over(old);
+                }
             }
         }
     }
