@@ -193,7 +193,7 @@ cargo run --release -p triphibian-environment --example map -- 7 alps.ppm 40 ass
 | pause | P | |
 | menu | Esc | Start |
 | two hours later | N | |
-| force arrows, sound, help | F, M, H | |
+| force arrows, sound, [help and instruments](#screen) | F, M, H | |
 
 Steering keys turn the wheel gradually: `--steer-time 0.8` makes them gentler, `0.2` quicker (the
 default is 0.5 seconds to full lock).
@@ -217,7 +217,7 @@ straight with A and D, and pull the stick back (Down) at about 115 km/h.
 | wheel brakes, and the air brake of the jet | Space | A |
 | back to the start | R | Select |
 | back on the wheels, where it is; from the water, to dry land | T | Y |
-| force arrows, sound, help, pause | F, M, H, P | |
+| force arrows, sound, [help and instruments](#screen), pause | F, M, H, P | |
 | menu | Esc | Start |
 
 Like steering keys, the stick keys move gradually. `--altitude 300` starts in the air, at 45 m/s
@@ -247,7 +247,7 @@ wind too. To land, hold S: it slows down by itself near the ground.
 | turn on the spot | A, D | right stick, sideways |
 | back to the start | R | Select |
 | upright, where it is; from the water, to dry land | T | Y |
-| force arrows, sound, help, pause | F, M, H, P | |
+| force arrows, sound, [help and instruments](#screen), pause | F, M, H, P | |
 | menu | Esc | Start |
 
 It reaches 220 km/h, and from there takes 750 m to stop when let go; less with the stick pulled back. [More](docs/helicopter.md).
@@ -267,7 +267,7 @@ nearly 2 km from the airstrip. More in [docs/boat.md](docs/boat.md).
 | helm | A, D / Left, Right | left stick |
 | back to the start | R | Select |
 | upright; if aground, out to open water | T | Y |
-| force arrows, sound, help, pause | F, M, H, P | |
+| force arrows, sound, [help and instruments](#screen), pause | F, M, H, P | |
 | menu | Esc | Start |
 
 ## Camera
@@ -287,6 +287,14 @@ On a touchpad, press and drag for looking round: the left button is as good as t
 While the right bumper is held, the right stick does not steer the rudder of the aeroplane or turn the helicopter.
 
 ## Screen
+
+The dial in the bottom left corner shows the speed; the arc round it is the speed of the engine from idle to its
+fastest, the last tenth in red, or the power of the engine in a helicopter. Beside it are the other instruments of the vehicle. What
+flies has a strip of compass, where a cyan drop marks where the wind comes from. In the top right corner are the coordinates, the
+heading, the time of day and the seed: what `--at`, `--time` and `--seed` need to come back to a place.
+
+`H` goes through what is on the screen: help and instruments, instruments alone, nothing, help alone. With nothing the
+view is clear for a picture. The arrows of the forces and their legend come and go with `F` only.
 
 While the game runs it asks the desktop not to dim or lock the screen: a gamepad does not count as
 activity for the desktop, so the screen would go dark in the middle of a drive. Bevy and its window

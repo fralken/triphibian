@@ -11,11 +11,9 @@ use bevy::{
 
 use super::Menu;
 use super::draft::Row;
+use crate::style::{ACCENT, DIM, TEXT};
 
-const TEXT: Color = Color::srgb(0.92, 0.94, 0.97);
-const DIM: Color = Color::srgb(0.62, 0.68, 0.76);
 const OFF: Color = Color::srgba(0.62, 0.68, 0.76, 0.35);
-const ACCENT: Color = Color::srgb(0.85, 0.26, 0.18);
 const WRONG: Color = Color::srgb(1.0, 0.5, 0.4);
 const ROW: Color = Color::srgba(1.0, 1.0, 1.0, 0.06);
 const TRACK: Color = Color::srgba(1.0, 1.0, 1.0, 0.14);

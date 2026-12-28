@@ -481,7 +481,7 @@ mod tests {
     }
 
     #[test]
-    fn drive_begins_the_session_that_was_chosen() {
+    fn new_session_begins_what_was_chosen() {
         let mut app = game(true);
         go_to(&mut app, Row::Vehicle);
         for _ in 0..30 {

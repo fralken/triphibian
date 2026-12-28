@@ -13,6 +13,7 @@ mod physics;
 mod scene;
 mod screenshot;
 mod session;
+mod style;
 mod view;
 mod world;
 

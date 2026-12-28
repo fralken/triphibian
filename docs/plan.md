@@ -45,7 +45,7 @@ modules and data; it does not change the force models that exist.**
 | M9a | Seaplane and amphibious car | done | [airplane.md](airplane.md#on-floats), [car.md](car.md#a-car-that-swims) |
 | M9b | Jet | done | [airplane.md](airplane.md#a-jet) |
 | M9c | Helicopter | done | [helicopter.md](helicopter.md) |
-| M11 | User interface | in progress: sessions and menu done, instruments next | [below](#m11-user-interface) |
+| M11 | User interface | in progress: sessions, menu and instruments done, a vehicle replaced while it moves next | [below](#m11-user-interface) |
 | M12 | Editor of vehicles and worlds | after M11 | [below](#m12-editor-of-vehicles-and-worlds) |
 | M13 | Objects that move | after M12 | [below](#m13-objects-that-move) |
 | M9 | More extensions | not planned yet | [below](#m9-extensions-to-choose-from) |
@@ -119,7 +119,7 @@ changes any number of the vehicle while it moves. The project stays a sandbox: n
 | Saving | not here: M12 | writing files with their comments is its subject |
 | Program without options | opens with the menu over the usual car and world. With any option it starts as today | existing commands keep working |
 | Options | they become the first values of the menu. New: `--open menu` or `--open parameters`, for screenshots | |
-| Hour and place | shown in one line for every vehicle and world: `10:30   x 1240   z -3560   heading 312 deg` | the user wants to note places to start from |
+| Hour and place | shown in one line for every vehicle and world: `x 1240   z -3560   heading 312 deg   time 10:30   seed 42` | the user wants to note places to start from |
 | Starting from a place found | menu row **Start at**: the usual place, or *here*, where the vehicle is now with its heading | no numbers to type, also with a gamepad: fly over the land, then start there with the car |
 | Heading of `--at` | becomes that of the compass, clockwise from north, as the instruments write it. Today it is counted to the **left** of north, so 90 is west there and east on the screen | what is read on the screen must be usable as it is |
 | Not included | sound volume, choice of keys, menu languages, preview of the vehicle in the menu, world parameters in the panel | later, if wanted |
@@ -160,13 +160,15 @@ copy of the release game, as the "before". Commits: after 1, 2, 3, 4 and 5 toget
   New session changes the vehicle; *here* starts within 1 m and 1 degree of where the vehicle stood, and another world or seed forgets it; the numbers on the screen given to `--at` lead to the same place and heading. Screenshots with `--open menu`, by day, at night, over snow, at 1280×720 and 2560×1440.
   **Stop and show the user**, who tries mouse, keyboard and a real gamepad.
 
-**3. Instruments.** `hud.rs` becomes `hud/{mod,instruments,help,arrows}.rs`; `help` and `arrows` are moved as they are.
+**3. Instruments (done).** `hud.rs` becomes `hud/{mod,readings,instruments,help,arrows}.rs`; `help` and `arrows` are moved as they are. All of it is hidden while the menu is open.
 - **Main dial**, bottom left: the speed as a large number, round it an arc with the engine speed from idle to maximum and its last tenth in red. The arc is a `ConicGradient` in a round `Node` with a dark disc over it.
 - **Cells** beside it, a small label over a number, and **bars** for throttle or power. A dark, half transparent ground, so that they read over snow and sky.
 - **Compass** for what flies: a strip that slides, with a mark for where the wind comes from. The heading stays written in degrees, as the user asked.
-- **Hour and place**, top right, small, the same for all: hour and minutes, x and z in whole metres, heading in degrees. x grows to the east and z to the south, as in `--at` and on the map. They are the coordinates of the world, not those
+- **Hour and place**, top right, small, the same for all: x and z in whole metres, heading in degrees, hour and minutes, and the seed, without which the place means nothing. x grows to the east and z to the south, as in `--at` and on the map. They are the coordinates of the world, not those
   of the drawing, whose origin moves. The hour follows `TimeOfDay`, which stands still and only `N` moves on. The legend of the arrows moves below this line.
 - `STALL` stays bottom right and red; `PAUSED` in the middle at the top.
+- **Help**: a table of controls, keys and buttons, on the same ground as the instruments and in small letters, as the legend of the arrows.
+- **`H`** goes through help and instruments, instruments, nothing, help. The legend goes with `F` alone.
 
   | Vehicle | Speed | Arc | Cells and bars |
   |---|---|---|---|
@@ -174,8 +176,8 @@ copy of the release game, as the "before". Commits: after 1, 2, 3, 4 and 5 toget
   | plane, seaplane, jet | through the air | rpm | throttle bar, altitude, above ground, climb, angle of attack, g |
   | helicopter | over the ground | engine power | rotor %, altitude, above ground, climb |
   | boat, car afloat | over the ground | rpm | throttle bar, gear F or R |
-  | all | | | hour, x, z, heading (the line at the top right) |
-  | all, when they matter | | | wind, waves, seed |
+  | all | | | x, z, heading, hour, seed (the line at the top right) |
+  | all, when they matter | | | wind, waves |
 
   - What is shown is a pure function `readings(&Physics, &Scene) -> Readings`; drawing only copies it, writing a node only when its text changes. The amphibious car changes from one set to the other in the water, as today.
   - Nothing shown today is lost.

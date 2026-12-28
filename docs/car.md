@@ -204,10 +204,9 @@ brake engages reverse is in the game's input code.
 
 ### Instruments
 
-One line at the bottom left: speed in km/h along the nose of the car (it does not show a sign: in
-reverse the gear says `R`), the gear, engine speed in rpm, the height above the sea in metres, the
-seed of the world and `PAUSED` when time is stopped. In a flat world there is no height and
-no seed. A car with a propeller shows throttle, `F` or `R` and the speed of that engine while it
+The dial at the bottom left shows the speed in km/h along the nose of the car, without a sign (in reverse the gear says
+`R`), and on its arc the engine speed from idle to the limiter. Beside it are the gear and, but in a flat world, the height above
+the sea in metres. The rest of the screen is in the [README](../README.md#screen). A car with a propeller shows throttle, `F` or `R` and the speed of that engine while it
 [swims](#a-car-that-swims). In the water `T` takes the car to dry land, as the help says. The car floats, low,
 and stops quickly; how, is in [water.md](water.md).
 

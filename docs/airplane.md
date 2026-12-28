@@ -300,11 +300,11 @@ tailplane but not the upright surfaces. Two
 of them are easy to misread. The **airspeed** is against the air, so with `--wind` it is not the
 speed over the ground, which is not shown. The **climb rate** is the vertical part of the velocity
 over the ground. The angle of attack reads 0 below 10 m/s, where the direction of the flow means
-nothing. A third line shows the **heading** of the nose, the wind when there is one, the waves for a seaplane, the seed and
-`PAUSED`. The heading and the direction the wind comes **from** are bearings: 0 is north (-z), 90 east (+x). With the
+nothing. Below are the wind when there is one, and the waves for a seaplane. The **heading** of the nose is in
+the middle of the compass strip, on which a cyan drop marks where the wind comes from, and in degrees in the top right corner. The heading and the direction the wind comes **from** are bearings: 0 is north (-z), 90 east (+x). With the
 two equal the wind is on the nose. The speed of the wind is the steady one that was asked for: gusts, which are what
 tips a wing, come on top of it, and near the ground it is about half. `STALL` appears in red in
-the bottom right corner, on the line of the instruments but at the other end and in their size, when
+the bottom right corner, at the other end of the instruments, when
 the angle of attack of the wing, smoothed over 0.3 s, is within 3° of its stall angle. In level flight that is about 7 % above the stall speed (26.5 against 24.8 m/s in the test).
 The smoothing is there because a key pulls the stick right back in half a second: the angle swings
 to the stall angle and back at every take-off, and the aircraft flies on. The warning ignores a
