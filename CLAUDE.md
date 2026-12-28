@@ -26,6 +26,14 @@ features for games made in separate projects: no goals of play (races, scores, m
 - Record design decisions in `docs/decisions/`.
 - The work plan is `docs/plan.md`: follow the milestone planned there and keep its state up to date.
 
+## Interface
+- Bevy draws what the player sees (`menu`, `hud`), `egui` the tools of who builds (`panel`, later the editor). Letters, colours and
+  sizes come from `style.rs` (`docs/interface.md`, `docs/decisions/0020-menu-instruments-and-panel.md`).
+- What builds something runs in `NewSession` or `NewVehicle`, never in `Startup`; what a system remembers about the session is in
+  `Kept`, not `Local`. A test reads the sources for both.
+- Systems that listen to keys run only while `menu_closed`. No new driving keys without asking.
+- Code never reads files of `docs/`: what the program shows is data in `assets/`.
+
 ## Physics pitfalls
 See `docs/rapier-spike.md`. In short: soft bodies need triangle meshes, vehicles need
 `can_sleep(false)`, rays along the seam between two terrain meshes can miss both (`ground.rs`

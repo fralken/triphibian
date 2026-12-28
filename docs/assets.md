@@ -153,6 +153,9 @@ Beside the first vehicle of each kind there are others that are nothing but file
 They are good files to start from. In a biplane each wing works in air that the other has already turned. The
 simulation does not work that out, so the file says it, with a lower `aspect` for both.
 
+**Try the numbers while driving.** The [parameters panel](interface.md#the-parameters-panel) of the game shows every number of the file, with its
+unit and what it does, and changes it at once. It writes nothing: copy the numbers that you like into the file.
+
 ### The look
 
 | Table | Keys |

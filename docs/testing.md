@@ -33,6 +33,20 @@ SAMPLE=/tmp/helicopter.wav cargo test --release -p triphibian-game -- sample_of_
 SAMPLE=/tmp/crash.wav cargo test --release -p triphibian-game -- sample_of_accidents --ignored
 ```
 
+## Menu, instruments and panel
+
+They are tested in an app without a window: keys are sent as Bevy would send them, and what follows is read from the
+resources. Every shipped vehicle is put in every shipped world and must start or be refused with a reason; a refused choice
+leaves the session as it was; the coordinates on the screen lead back to the same place. What the instruments say is a function
+of the simulation (`hud/readings.rs`), tested for each kind of vehicle.
+
+Every number of every file is written back unchanged by the panel and must give the same vehicle. In
+`crates/sim/tests`, every shipped vehicle is replaced by itself while it moves and must go on as if nothing had happened, within 1 cm after 4 s.
+
+One test reads the sources of the game: a system in `Startup`, or a `Local` that is not in its list, would show only when somebody
+changes the session ([interface.md](interface.md#sessions)). How it all looks is judged by hand; `--open menu` and `--open parameters` with
+`--screenshot` take the pictures.
+
 ## Files
 
 The shipped files are data, but they are tested like code: all of them must be read without a
@@ -108,6 +122,9 @@ difference under about a third is noise on this machine.
 | Height of the world at one point | 1.9 µs | 4 µs | by hand |
 | One finest tile (129 by 129 points: heights, normals, materials) | 34 ms | 70 ms | by hand |
 | One coarse tile (65 by 65 points) | 8 ms | 16 ms | by hand |
+| Another session, generated world | 0.14 s | none set: the game waits anyway | by hand |
+| A vehicle replaced while it moves | under 0.5 ms | 1 ms | by hand |
+| Parameters panel, in a frame of some 11 ms | no measurable difference, open or closed | 0.6 ms | by hand |
 
 **Where the budgets come from.** The physics runs four steps of 1/240 s in each frame of a 60 Hz
 game, so one step must stay well under 1 ms to leave most of the frame to drawing: that is the

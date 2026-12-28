@@ -14,7 +14,7 @@ Vehicles and worlds are described in files: see [assets.md](assets.md). What cou
 | `triphibian-environment` | no | seeded world: terrain, sea, waves and wind; the search for land and open water |
 | `triphibian-miniphysics` | no | learning exercise, not used by the game |
 | `triphibian-lab` | no | runs scenarios and writes CSV |
-| `triphibian-game` | yes | input, camera, terrain drawing, instruments |
+| `triphibian-game` | yes | input, camera, terrain drawing, menu, instruments, parameters panel |
 
 An arrow points from a crate to what it uses. Nothing points back: the simulator does not know that there is a game.
 
@@ -27,10 +27,12 @@ flowchart TB
     mini["<b>miniphysics</b><br/>a small physics core, for learning"]
     environment["<b>environment</b><br/>terrain, sea, wind"]
     bevy(["Bevy"])
+    egui(["egui"])
     rapier(["Rapier"])
 
     game --> sim
     game --> bevy
+    game -- "parameters panel" --> egui
     lab --> sim
     lab --> mini
     map --> environment
@@ -102,8 +104,10 @@ was asked for, and `Simulation::moved` is what came out, by which control surfac
 
 ```text
 game/src/
-  main, physics, scene                 the program, the simulation in it, where things are drawn
-  input, camera, hud, audio            the player
+  main, session                        the program, and the vehicle and world that it runs now
+  physics/, scene                      the simulation, and where things are drawn
+  input, camera, audio                 the player
+  menu/, hud/, panel/, style           what is on the screen besides the world: see interface.md
   files/       library, vehicle_look, world_look      finding and reading the files
   world/       terrain, water, sky, clouds, flat, and their shaders
   view/        the vehicle as drawn
@@ -117,10 +121,13 @@ frame, and they share data through *resources*. In the diagram rectangles are mo
 ```mermaid
 flowchart TB
     toml[/"assets/*.toml"/] --> files["files/<br/>library"]
-    files --> main["main"]
-    main --> looks(["VehicleLook, WorldLook"])
-    main --> scene(["Scene<br/>the world"])
-    main --> physics(["<b>Physics</b><br/>Simulation, vehicle"])
+    options["main<br/>command line"] -- "Choice" --> session["session"]
+    menu["menu/"] -- "Choice" --> session
+    files --> session
+    session --> looks(["VehicleLook, WorldLook"])
+    session --> scene(["Scene<br/>the world"])
+    session --> physics(["<b>Physics</b><br/>Simulation, vehicle"])
+    panel["panel/<br/>parameters"] -- "another vehicle in its place" --> physics
     scene -- "the same world" --> physics
     player[/"keys, mouse, gamepad"/] --> input["input"]
     input -- "Controls, R, T" --> physics
@@ -146,14 +153,19 @@ flowchart TB
 ```
 
 `Physics` (`physics/mod.rs`) is the only door to the simulator: it holds the `Simulation`, steps it, and answers questions such as
-`flight()` or `by_outboard()`. Only `input` writes to it. What each reader takes:
+`flight()` or `by_outboard()`. While driving only `input` writes to it; the panel may put another vehicle in the place of the one that moves
+(`Physics::revise`), and a new session replaces it whole.
+
+`session` holds one vehicle in one world. The menu begins another without starting the program again: what was drawn is taken down, and the
+schedules `NewSession` and `NewVehicle` build it again. That is why no system runs in `Startup`: the rules are in
+[interface.md](interface.md#sessions). What each reader takes:
 
 | Reader | From `Physics` | Also from |
 |---|---|---|
 | `view` | pose, wheels, engines, controls, dents | `VehicleLook` |
 | `effects` | wheels, foils, wet cells, splashes, impacts | both looks |
 | `camera` | pose, stall, jolt, height of the ground and the sea | `VehicleLook`, `Scene`, the mouse and the right stick |
-| `hud` | speed, engine, flight, forces for the arrows | `Scene`: seed, wind, waves |
+| `hud` | speed, engine, flight, place, forces for the arrows | `Scene`: seed, wind, waves; the time of day |
 | `audio` | engine, wheels, speed in water, splashes, impacts, stall warning | `VehicleLook` |
 | `world` | time of the waves, pose of the hull that keeps the sea out | `Scene`, both looks, the camera |
 
@@ -162,11 +174,13 @@ second, sometimes none. Everything drawn is therefore placed between the last tw
 
 ```mermaid
 flowchart TB
-    subgraph before ["1. PreUpdate"]
+    subgraph before ["1. First, PreUpdate"]
         direction LR
+        begin["session<br/>another one, if asked for"]
+        keys["panel, menu<br/>keep the keys meant for them"]
         controls["input<br/>reads keys and gamepad"]
         zero["scene<br/>moves the origin near the vehicle"]
-        controls ~~~ zero
+        begin --> keys --> controls ~~~ zero
     end
     subgraph fixed ["2. FixedUpdate, 0 or more times"]
         step["physics<br/>Simulation::step()"]
@@ -177,12 +191,14 @@ flowchart TB
         cam["camera<br/>follow, shake"]
         ground["world<br/>terrain, sea, sky, clouds"]
         events["audio, spray, sparks"]
-        free["view, hud, the other effects:<br/>in any order"]
+        free["view, hud, menu, the other effects:<br/>in any order"]
         gather --> cam --> ground
         gather --> events
     end
     subgraph after ["4. PostUpdate"]
         emit["effects<br/>new particles"]
+        tool["panel<br/>drawn by egui"]
+        emit ~~~ tool
     end
     before --> fixed --> update --> after
 ```

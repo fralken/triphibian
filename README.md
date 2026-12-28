@@ -18,10 +18,11 @@ from the physics.
 Suspension, tyres, drivetrain, wings and terrain are our own: [how the car works](docs/car.md),
 [how the airplane flies](docs/airplane.md), [the helicopter](docs/helicopter.md), [the boat](docs/boat.md), [how the world is made](docs/world.md),
 [the physics underneath](docs/physics.md), [water and floating](docs/water.md),
-[bodywork that dents](docs/bodywork.md), [how it is tested](docs/testing.md).
+[bodywork that dents](docs/bodywork.md), [menu and instruments](docs/interface.md), [how it is tested](docs/testing.md).
 
-What was planned at the start is done. Next come a user interface, an editor of vehicles and worlds, and objects
-that move: see the [work plan](docs/plan.md).
+Vehicle, world and conditions are chosen in a menu, and every number of a vehicle can be changed while driving it.
+
+What was planned at the start is done. Next come an editor of vehicles and worlds, and objects that move: see the [work plan](docs/plan.md).
 
 ## Running
 
@@ -129,8 +130,8 @@ driving. Drag a number to change it little by little, or click it to type one; t
 drawn anew when the mouse lets go. What differs from the file is in amber, with an arrow to put it back. A number goes up to
 ten times the largest of its line (a zero up to 1000), and one that cannot be is refused with the reason below it.
 
-The panel keeps to its corner of the window; drag its lower left corner to change its size. Every number has its unit. Point at a name and the foot of the panel says what it is, what changing it does and what it is
-called in the file. All the explanations are in [one file](assets/docs/parameters.toml).
+Every number has its unit. Point at a name and the foot of the panel says what it is, what changing it does and what it is
+called in the file. The panel keeps to its corner of the window; drag its lower left corner to change its size. All the explanations are in [one file](assets/docs/parameters.toml).
 
 Nothing is written to the file: a new session begins with its numbers again. A vehicle that is changed loses its dents.
 
@@ -332,6 +333,8 @@ the desktop cannot be asked, the game says so in the log and goes on.
 | `crates/game` | the game, built on Bevy |
 | `assets/vehicles` | vehicles: physics and look |
 | `assets/worlds` | worlds: what they are made of and their look |
+| `assets/docs` | names, units and explanations of the numbers of a vehicle, shown in the game |
+| `assets/fonts` | the letters on the screen |
 | `docs` | how it works, and why |
 
 See [docs/architecture.md](docs/architecture.md).
