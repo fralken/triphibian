@@ -26,6 +26,7 @@ use crate::camera::CameraPlaced;
 use crate::files::world_look::{SeaLook, WorldLook};
 use crate::physics::Physics;
 use crate::scene::{Origin, OriginMoved, Scene};
+use crate::session::NewSession;
 
 /// Ground is drawn at least this far from the camera, in metres.
 pub const REACH: f64 = 3500.0;
@@ -62,14 +63,14 @@ pub struct TerrainPlugin;
 impl Plugin for TerrainPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(TerrainMaterialPlugin)
-            .add_systems(Startup, build)
+            .add_systems(NewSession, build)
             // Where the camera is, after the origin may have moved.
             .add_systems(Update, (stream, shift, froth).after(CameraPlaced));
     }
 }
 
 #[derive(Resource)]
-struct Ground {
+pub(super) struct Ground {
     world: Arc<EndlessWorld>,
     look: WorldLook,
     /// One for each level of tile: each has its own distances for sliding to the parent tile.
@@ -550,6 +551,10 @@ fn sunk(mesh: &Mesh) -> bool {
     mesh.attribute(Mesh::ATTRIBUTE_POSITION)
         .and_then(|positions| positions.as_float3())
         .is_some_and(|positions| positions.iter().all(|p| p[1] < -SUNK))
+}
+
+pub(super) fn forget(world: &mut World) {
+    world.remove_resource::<Ground>();
 }
 
 #[cfg(test)]

@@ -104,6 +104,16 @@ fn names(folder: &Path, built_in: &[BuiltIn]) -> Vec<String> {
     names
 }
 
+/// The names of the vehicles that can be asked for.
+pub fn vehicles(assets: &Path) -> Vec<String> {
+    names(&assets.join("vehicles"), &VEHICLES)
+}
+
+/// The names of the worlds that can be asked for.
+pub fn worlds(assets: &Path) -> Vec<String> {
+    names(&assets.join("worlds"), &WORLDS)
+}
+
 /// Finds what was asked for. Anything with a folder or `.toml` in it is a path; the rest is a name.
 fn find(asked: &str, folder: &Path, built_in: &[BuiltIn]) -> Result<Found, String> {
     if asked.ends_with(".toml") || Path::new(asked).components().count() > 1 {

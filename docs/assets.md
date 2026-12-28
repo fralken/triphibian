@@ -352,7 +352,7 @@ post = [0.95, 0.42, 0.08]
 - The laws of force, and the four kinds of vehicle with their controls and instruments.
 - The basic shapes, and what moves and how.
 - How a generated world is computed, the size of its runways, the colours of the sky.
-- Files are read when the game starts: to see a change, start it again.
+- Files are read when a session starts: to see a change, choose New session in the menu.
 
 Why it is done this way is in decisions [0015](decisions/0015-vehicles-and-worlds-from-files.md) and, for
 parts of another kind, [0017](decisions/0017-parts-of-other-kinds.md).

@@ -14,6 +14,7 @@ use super::sky::{self, Look, Sun, TimeOfDay, look, smooth};
 use super::textures::{mipmapped, noise};
 use crate::camera::CameraPlaced;
 use crate::scene::{Origin, Scene};
+use crate::session::NewSession;
 
 /// Height of the clouds above the sea.
 const CLOUDS: f32 = 700.0;
@@ -34,7 +35,7 @@ impl Plugin for CloudsPlugin {
     fn build(&self, app: &mut App) {
         embedded_asset!(app, "clouds.wesl");
         app.add_plugins(MaterialPlugin::<CloudMaterial>::default())
-            .add_systems(Startup, build.after(sky::build))
+            .add_systems(NewSession, build.after(sky::build))
             .add_systems(Update, drift.after(sky::light).after(CameraPlaced));
     }
 }

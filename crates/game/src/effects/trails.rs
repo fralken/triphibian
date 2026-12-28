@@ -9,6 +9,7 @@ use triphibian_sim::DVec3;
 use super::ribbon::Ribbon;
 use crate::physics::Physics;
 use crate::scene::{Origin, OriginMoved};
+use crate::session::NewVehicle;
 
 /// Two tips, and two ribbons for each.
 const TRACKS: usize = 4;
@@ -30,7 +31,7 @@ pub struct TrailsPlugin;
 
 impl Plugin for TrailsPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, build).add_systems(Update, lay);
+        app.add_systems(NewVehicle, build).add_systems(Update, lay);
     }
 }
 
@@ -153,4 +154,8 @@ fn lay(
             trails.ribbon.write(&mut mesh);
         }
     }
+}
+
+pub(super) fn forget(world: &mut World) {
+    world.remove_resource::<Trails>();
 }

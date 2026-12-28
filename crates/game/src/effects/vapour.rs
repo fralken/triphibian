@@ -11,6 +11,7 @@ use bevy_hanabi::prelude::*;
 use super::particles::{Look, effect, packed, puff_texture};
 use crate::physics::Physics;
 use crate::scene::{Origin, OriginMoved};
+use crate::session::NewVehicle;
 use crate::world::sky::{TimeOfDay, daylight};
 
 /// The lift, as a multiple of the weight, at which the mist begins and at which it is thickest.
@@ -34,7 +35,7 @@ pub struct VapourPlugin;
 
 impl Plugin for VapourPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, build)
+        app.add_systems(NewVehicle, build)
             .add_systems(Update, steer)
             .add_systems(PostUpdate, emit.after(EffectSystems::TickSpawners));
     }

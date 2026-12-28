@@ -8,8 +8,10 @@ use bevy::{
 
 use triphibian_sim::{DQuat, DVec3, EndlessWorld, VehicleConfig};
 
+use crate::menu::menu_closed;
 use crate::physics::Physics;
 use crate::scene::{Origin, Scene};
+use crate::session::NewVehicle;
 
 /// Newtons drawn as one metre of arrow, for a car and for an aircraft.
 const CAR_NEWTONS_PER_METRE: f32 = 3000.0;
@@ -34,12 +36,13 @@ R        back to the start          T    back on the wheels, on dry land
 F        force arrows               P    pause
 M        sound on/off               H    hide this help
 N        later in the day
+Esc      menu
 Mouse    drag with a button: look round; wheel or two fingers: zoom
 C        back to the chase view
 
 Gamepad: triggers, left stick, A handbrake, Y back on the wheels,
 right bumper and right stick look round, D-pad up and down zoom,
-click the stick for the chase view";
+click the stick for the chase view, Start menu";
 
 const PLANE_HELP: &str = "\
 W / S    throttle up / down (the lever stays where you leave it)
@@ -51,13 +54,14 @@ R        back to the start          T    back on the wheels, on dry land
 F        force arrows               P    pause
 M        sound on/off               H    hide this help
 N        later in the day
+Esc      menu
 Mouse    drag with a button: look round; wheel or two fingers: zoom
 C        back to the chase view
 
 Gamepad: left stick pitch and roll, right stick rudder,
 triggers throttle, A brakes, Y back on the wheels,
 right bumper and right stick look round, D-pad up and down zoom,
-click the stick for the chase view";
+click the stick for the chase view, Start menu";
 
 const SEAPLANE_HELP: &str = "\
 W / S    throttle up / down (the lever stays where you leave it)
@@ -68,13 +72,14 @@ R        back to the start          T    upright, or out to open water
 F        force arrows               P    pause
 M        sound on/off               H    hide this help
 N        later in the day
+Esc      menu
 Mouse    drag with a button: look round; wheel or two fingers: zoom
 C        back to the chase view
 
 Gamepad: left stick pitch and roll, right stick rudder,
 triggers throttle, Y as T,
 right bumper and right stick look round, D-pad up and down zoom,
-click the stick for the chase view";
+click the stick for the chase view, Start menu";
 
 const BOAT_HELP: &str = "\
 W / S    throttle / slow down (press S again when stopped to go astern)
@@ -83,12 +88,13 @@ R        back to the start          T    upright, or out to open water
 F        force arrows               P    pause
 M        sound on/off               H    hide this help
 N        later in the day
+Esc      menu
 Mouse    drag with a button: look round; wheel or two fingers: zoom
 C        back to the chase view
 
 Gamepad: triggers, left stick, Y as T,
 right bumper and right stick look round, D-pad up and down zoom,
-click the stick for the chase view";
+click the stick for the chase view, Start menu";
 
 const HELICOPTER_HELP: &str = "\
 W / S    climb / sink (let go: it holds its height)
@@ -100,13 +106,14 @@ R        back to the start          T    upright, on dry land
 F        force arrows               P    pause
 M        sound on/off               H    hide this help
 N        later in the day
+Esc      menu
 Mouse    drag with a button: look round; wheel or two fingers: zoom
 C        back to the chase view
 
 Gamepad: left stick tilts, triggers climb and sink,
 right stick turns, Y as T,
 right bumper and right stick look round, D-pad up and down zoom,
-click the stick for the chase view";
+click the stick for the chase view, Start menu";
 
 pub struct HudPlugin {
     pub arrows: bool,
@@ -132,8 +139,17 @@ struct Legend;
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(ShowArrows(self.arrows))
-            .add_systems(Startup, build)
-            .add_systems(Update, (dashboard, toggle, arrows, legend, warning));
+            .add_systems(NewVehicle, build)
+            .add_systems(
+                Update,
+                (
+                    dashboard,
+                    toggle.run_if(menu_closed),
+                    arrows,
+                    legend,
+                    warning,
+                ),
+            );
     }
 }
 
@@ -306,12 +322,13 @@ fn warning(physics: Res<Physics>, mut text: Single<&mut Visibility, With<StallWa
 }
 
 fn legend(show: Res<ShowArrows>, mut legend: Single<&mut Visibility, With<Legend>>) {
-    if show.is_changed() {
-        **legend = if show.0 {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        };
+    let wanted = if show.0 {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    };
+    if **legend != wanted {
+        **legend = wanted;
     }
 }
 

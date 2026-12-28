@@ -8,30 +8,21 @@ mod effects;
 mod files;
 mod hud;
 mod input;
+mod menu;
 mod physics;
 mod scene;
 mod screenshot;
+mod session;
 mod view;
 mod world;
 
 use std::path::PathBuf;
 use std::process::{ExitCode, Termination};
-use std::sync::Arc;
 
 use bevy::prelude::*;
 use clap::Parser;
-use triphibian_sim::{EndlessWorld, FlatWorld, WorldFile, open_water};
 
-use crate::files::library;
-use crate::scene::Scene;
-
-/// Where to start: a point in metres and, if given, a heading in degrees to the left of north.
-#[derive(Clone, Copy)]
-struct Place {
-    x: f64,
-    z: f64,
-    heading: Option<f64>,
-}
+use crate::session::{Choice, Place};
 
 fn place(text: &str) -> Result<Place, String> {
     let numbers = text
@@ -75,7 +66,7 @@ struct Options {
     #[arg(long, default_value_t = 42)]
     seed: u64,
     /// Start at this place instead of the usual one: x,z in metres, optionally followed by a
-    /// heading in degrees to the left of north.
+    /// heading of the compass in degrees, 0 for north and 90 for east.
     #[arg(long, value_parser = place, allow_hyphen_values = true)]
     at: Option<Place>,
     /// Samples per pixel to smooth the edges: 1, 2 or 4. Fewer are faster.
@@ -118,6 +109,9 @@ struct Options {
     /// Do not wait for the screen to refresh: frames come as fast as they can, for measuring.
     #[arg(long)]
     no_vsync: bool,
+    /// Start with the `menu` open. It also opens if no option is given at all.
+    #[arg(long, value_parser = ["menu"])]
+    open: Option<String>,
     /// Save one frame to this image file and quit.
     #[arg(long)]
     screenshot: Option<PathBuf>,
@@ -139,38 +133,19 @@ fn main() -> ExitCode {
 
 fn play() -> Result<AppExit, Box<dyn std::error::Error>> {
     let options = Options::parse();
-    let (mut vehicle, look) = library::vehicle(&options.vehicle, &options.assets)?;
-    if options.rigid {
-        vehicle.make_rigid();
-    }
-
-    let (world, world_look) = library::world(&options.world, &options.assets)?;
-    let scene = match world {
-        WorldFile::Generated(config) => {
-            let world = EndlessWorld::from_config(options.seed, &config)
-                .with_wind(options.wind.unwrap_or(config.conditions.wind))
-                .with_waves(options.waves.unwrap_or(config.conditions.waves));
-            Scene::Endless(Arc::new(world))
-        }
-        WorldFile::Flat(config) => Scene::Flat(Arc::new(FlatWorld::new(config))),
+    let open = options.open.is_some() || std::env::args_os().len() == 1;
+    let choice = Choice {
+        vehicle: options.vehicle,
+        world: options.world,
+        seed: options.seed,
+        at: options.at,
+        altitude: options.altitude,
+        hour: options.time,
+        wind: options.wind,
+        waves: options.waves,
+        rigid: options.rigid,
     };
-    if vehicle.afloat() {
-        let afloat = match &scene {
-            Scene::Endless(world) => {
-                let start = world.start();
-                let (x, z) = options.at.map_or((start.x, start.z), |p| (p.x, p.z));
-                open_water(&**world, x, z).is_some()
-            }
-            Scene::Flat(_) => false,
-        };
-        if !afloat {
-            return Err(format!(
-                "{:?} needs open water, and the world {:?} has none near the start",
-                options.vehicle, options.world
-            )
-            .into());
-        }
-    }
+    let first = session::load(&choice, &options.assets)?;
 
     let mut app = App::new();
     app.add_plugins(DefaultPlugins.set(WindowPlugin {
@@ -186,26 +161,15 @@ fn play() -> Result<AppExit, Box<dyn std::error::Error>> {
         ..default()
     }))
     .add_plugins((
-        scene::ScenePlugin {
-            scene: scene.clone(),
-            look: world_look.clone(),
-        },
-        physics::PhysicsPlugin {
-            vehicle,
-            scene,
-            at: options
-                .at
-                .map(|p| (p.x, p.z, p.heading.map(f64::to_radians))),
-            altitude: options.altitude,
-        },
+        session::SessionPlugin::new(first, options.assets),
+        scene::ScenePlugin,
+        physics::PhysicsPlugin,
         input::InputPlugin {
             demo: options.demo,
             steer_time: options.steer_time,
         },
-        world::WorldPlugin {
-            hour: options.time.unwrap_or(world_look.hour),
-        },
-        view::ViewPlugin { look },
+        world::WorldPlugin,
+        view::ViewPlugin,
         camera::CameraPlugin {
             msaa: match options.msaa.as_str() {
                 "1" => Msaa::Off,
@@ -218,6 +182,7 @@ fn play() -> Result<AppExit, Box<dyn std::error::Error>> {
         },
         effects::EffectsPlugin,
         audio::VehicleAudioPlugin,
+        menu::MenuPlugin { open },
     ));
 
     if let Some(path) = options.screenshot {

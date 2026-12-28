@@ -7,12 +7,13 @@ use triphibian_sim::{Environment, FlatWorld, Obstacle, ObstacleShape, SurfaceKin
 use super::textures::mipmapped;
 use crate::files::world_look::WorldLook;
 use crate::scene::Scene;
+use crate::session::NewSession;
 
 pub struct FlatPlugin;
 
 impl Plugin for FlatPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, build);
+        app.add_systems(NewSession, build);
     }
 }
 

@@ -37,3 +37,8 @@ pub fn is_loose(kind: SurfaceKind) -> bool {
         SurfaceKind::Grass | SurfaceKind::Gravel | SurfaceKind::Sand | SurfaceKind::Snow
     )
 }
+
+/// Forgets the effects of the session that ends.
+pub fn forget(world: &mut bevy::prelude::World) {
+    trails::forget(world);
+}

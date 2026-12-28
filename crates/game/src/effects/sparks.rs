@@ -11,6 +11,7 @@ use super::particles::{self, GROUNDED, dust_colour, packed, puff_texture};
 use crate::files::world_look::WorldLook;
 use crate::physics::{self, Physics};
 use crate::scene::{Origin, OriginMoved};
+use crate::session::{Kept, NewSession};
 use crate::world::sky::{TimeOfDay, daylight};
 
 /// Places sparks, or dust, can start from in one frame.
@@ -30,7 +31,7 @@ pub struct SparksPlugin;
 
 impl Plugin for SparksPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, build)
+        app.add_systems(NewSession, build)
             .add_systems(Update, steer.after(physics::gather_events))
             .add_systems(PostUpdate, emit.after(EffectSystems::TickSpawners));
     }
@@ -187,12 +188,13 @@ fn steer(
     origin: Res<Origin>,
     mut moved: MessageReader<OriginMoved>,
     mut emitters: Query<(&mut Emitter, &mut Transform, &mut EffectProperties)>,
-    mut store: Local<Store>,
+    mut store: Kept<Store>,
     mut shifting: Local<bool>,
 ) {
     let shift: Vec3 = moved.read().map(|m| m.0).sum();
     let shifted = shift != Vec3::ZERO;
     let dt = physics.gathered_for;
+    let store = store.get();
     store.sparks = (store.sparks + PER_SECOND * dt).min(SAVED);
     store.dust = (store.dust + PER_SECOND * dt).min(SAVED);
 

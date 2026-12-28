@@ -12,19 +12,21 @@ use bevy::prelude::*;
 
 pub(crate) use water::without_depth_bias;
 
-pub struct WorldPlugin {
-    /// Time of day at the start, in hours.
-    pub hour: f32,
-}
+pub struct WorldPlugin;
 
 impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins((
-            sky::SkyPlugin { hour: self.hour },
+            sky::SkyPlugin,
             clouds::CloudsPlugin,
             flat::FlatPlugin,
             terrain::TerrainPlugin,
             water::WaterPlugin,
         ));
     }
+}
+
+/// Forgets the ground of the session that ends.
+pub fn forget(world: &mut World) {
+    terrain::forget(world);
 }

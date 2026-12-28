@@ -12,6 +12,7 @@ use triphibian_sim::VehicleConfig;
 
 use super::shape;
 use crate::physics::Physics;
+use crate::session::Kept;
 
 /// Longest side of a triangle that can bend, in metres. The nodes of a car are 0.6 m apart.
 const FINE: f32 = 0.3;
@@ -160,15 +161,15 @@ pub(super) fn bend(
     physics: Res<Physics>,
     mut meshes: ResMut<Assets<Mesh>>,
     parts: Query<(&Bends, &Mesh3d)>,
-    mut shown: Local<u64>,
+    mut shown: Kept<u64>,
 ) {
     let Some(dents) = physics.sim.dents(physics.id) else {
         return;
     };
-    if dents.changes == *shown {
+    if dents.changes == *shown.get() {
         return;
     }
-    *shown = dents.changes;
+    *shown.get() = dents.changes;
     let Some(grid) = Grid::of(&physics.config) else {
         return;
     };

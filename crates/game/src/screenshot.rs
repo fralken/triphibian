@@ -24,12 +24,18 @@ impl Plugin for ScreenshotAndExit {
         app.add_systems(
             Update,
             move |mut commands: Commands,
-                  time: Res<Time>,
+                  time: Res<Time<Virtual>>,
                   clock: Res<Time<Real>>,
                   mut frame: Local<u32>,
                   mut taken: Local<bool>,
                   mut spent: Local<(f64, f64, u32, u32)>| {
                 *frame += 1;
+                // Behind the menu time stands still.
+                let waited = if time.is_paused() {
+                    clock.elapsed_secs_f64()
+                } else {
+                    time.elapsed_secs_f64()
+                };
                 // Frame times once the game has settled, to spot stutters.
                 if *frame > WARM_UP_FRAMES && !*taken {
                     let each = clock.delta_secs_f64() * 1000.0;
@@ -38,7 +44,7 @@ impl Plugin for ScreenshotAndExit {
                     let late = u32::from(each > 25.0);
                     *spent = (total + each, worst.max(each), count + 1, slow + late);
                 }
-                if !*taken && *frame >= WARM_UP_FRAMES && time.elapsed_secs_f64() >= after {
+                if !*taken && *frame >= WARM_UP_FRAMES && waited >= after {
                     *taken = true;
                     let (total, worst, count, slow) = *spent;
                     if count > 0 {

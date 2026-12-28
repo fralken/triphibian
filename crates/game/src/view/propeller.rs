@@ -6,6 +6,7 @@ use bevy::prelude::*;
 use triphibian_sim::VehicleConfig;
 
 use crate::physics::Physics;
+use crate::session::Kept;
 use crate::world::sky::{TimeOfDay, daylight};
 
 /// Revolutions per second above which the blades of an aircraft blur into a disc.
@@ -70,7 +71,7 @@ pub(super) fn blur_propeller(
     mut blades: Query<(&mut Transform, &mut Visibility), With<Blades>>,
     mut disc: Query<(&Disc, &mut Visibility), Without<Blades>>,
     mut angle: Local<f32>,
-    mut shown: Local<u32>,
+    mut shown: Kept<u32>,
 ) {
     if !physics.is_plane() {
         return;
@@ -90,6 +91,7 @@ pub(super) fn blur_propeller(
             Visibility::Inherited
         };
     }
+    let shown = shown.get();
     let alpha = (0.25 * ((turns - 8.0) / 25.0).clamp(0.0, 1.0) * 100.0).round() as u32;
     for (disc, mut visibility) in &mut disc {
         *visibility = if alpha > 0 {

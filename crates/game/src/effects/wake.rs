@@ -20,6 +20,7 @@ use triphibian_sim::{DVec3, HullShape, SEA_LEVEL};
 use crate::files::vehicle_look::VehicleLook;
 use crate::physics::Physics;
 use crate::scene::{Origin, Scene};
+use crate::session::NewVehicle;
 use crate::world::textures::{mipmapped, noise};
 
 /// Metres travelled between two points.
@@ -172,7 +173,7 @@ pub struct WakePlugin;
 
 impl Plugin for WakePlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, build).add_systems(Update, lay);
+        app.add_systems(NewVehicle, build).add_systems(Update, lay);
     }
 }
 

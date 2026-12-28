@@ -15,6 +15,7 @@ use triphibian_sim::{DVec3, GRAVITY, HullShape, Splash, VehicleState};
 use super::particles::packed;
 use crate::physics::{self, Physics};
 use crate::scene::{Origin, OriginMoved};
+use crate::session::{Kept, NewSession};
 use crate::world::sky::{TimeOfDay, daylight};
 
 /// Emitters, and so the places drops can start from in one frame.
@@ -39,7 +40,7 @@ pub struct SprayPlugin;
 
 impl Plugin for SprayPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, build)
+        app.add_systems(NewSession, build)
             .add_systems(Update, steer.after(physics::gather_events))
             .add_systems(PostUpdate, emit.after(EffectSystems::TickSpawners));
     }
@@ -272,7 +273,7 @@ fn steer(
     hour: Res<TimeOfDay>,
     mut moved: MessageReader<OriginMoved>,
     mut emitters: Query<(&mut Emitter, &mut Transform, &mut EffectProperties)>,
-    mut store: Local<Store>,
+    mut store: Kept<Store>,
     mut shifting: Local<bool>,
 ) {
     let shift: Vec3 = moved.read().map(|m| m.0).sum();
@@ -282,6 +283,7 @@ fn steer(
     let weight = physics.config.mass() * GRAVITY;
     let speed = state.velocity.with_y(0.0).length();
     let dt = physics.gathered_for;
+    let store = store.get();
     store.saved = (store.saved + PER_SECOND * dt).min(SAVED);
 
     // The cells that have at least one drop to throw, the most first.

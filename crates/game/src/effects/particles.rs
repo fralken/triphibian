@@ -12,6 +12,7 @@ use super::is_loose;
 use crate::files::world_look::WorldLook;
 use crate::physics::Physics;
 use crate::scene::{Origin, OriginMoved};
+use crate::session::NewSession;
 use crate::world::sky::{TimeOfDay, daylight};
 
 const WHEELS: usize = 4;
@@ -23,7 +24,7 @@ pub struct ParticlesPlugin;
 impl Plugin for ParticlesPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(HanabiPlugin)
-            .add_systems(Startup, build)
+            .add_systems(NewSession, build)
             .add_systems(Update, steer_emitters)
             .add_systems(PostUpdate, emit.after(EffectSystems::TickSpawners));
     }

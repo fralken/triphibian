@@ -183,7 +183,7 @@ These throw no shadows, so their light goes through obstacles: a shadow would co
 cargo run -p triphibian-game -- --seed 7                      # another world
 cargo run -p triphibian-game -- --world desert                # of another kind
 cargo run -p triphibian-game -- --at 80000,-60000             # start far away
-cargo run -p triphibian-game -- --at 990,1100,-90 --time 18   # heading east, at sunset
+cargo run -p triphibian-game -- --at 990,1100,90 --time 18    # heading east, at sunset
 cargo run -p triphibian-environment --example map -- 42 map.ppm 20   # 20 km seen from above
 cargo test -p triphibian-sim --test world -- --nocapture      # driving on it, without graphics
 ```

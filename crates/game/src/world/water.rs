@@ -23,6 +23,7 @@ use crate::files::vehicle_look::VehicleLook;
 use crate::files::world_look::{SeaLook, WorldLook};
 use crate::physics::Physics;
 use crate::scene::{Origin, Scene};
+use crate::session::NewSession;
 
 /// Radius of the disc of water, in metres: past where the haze hides everything.
 const RADIUS: f32 = 11_000.0;
@@ -47,7 +48,7 @@ impl Plugin for WaterPlugin {
     fn build(&self, app: &mut App) {
         embedded_asset!(app, "water.wesl");
         app.add_plugins(MaterialPlugin::<SeaMaterial>::default())
-            .add_systems(Startup, build)
+            .add_systems(NewSession, build)
             .add_systems(Update, (follow, ripple).after(CameraPlaced));
     }
 }

@@ -16,6 +16,7 @@ use crate::files::vehicle_look::VehicleLook;
 use crate::files::world_look::WorldLook;
 use crate::physics::Physics;
 use crate::scene::{Origin, OriginMoved};
+use crate::session::NewSession;
 use crate::world::without_depth_bias;
 
 const WHEELS: usize = 4;
@@ -54,7 +55,7 @@ pub struct SkidPlugin;
 impl Plugin for SkidPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(MaterialPlugin::<MarkMaterial>::default())
-            .add_systems(Startup, build)
+            .add_systems(NewSession, build)
             .add_systems(Update, lay);
     }
 }

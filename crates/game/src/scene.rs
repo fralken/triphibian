@@ -5,7 +5,6 @@ use std::sync::Arc;
 use bevy::prelude::*;
 use triphibian_sim::{DVec3, EndlessWorld, FlatWorld};
 
-use crate::files::world_look::WorldLook;
 use crate::physics::Physics;
 
 /// Beyond this distance from the origin, along x or z, the drawing moves it.
@@ -38,17 +37,11 @@ impl Origin {
 #[derive(Message)]
 pub struct OriginMoved(pub Vec3);
 
-pub struct ScenePlugin {
-    pub scene: Scene,
-    pub look: WorldLook,
-}
+pub struct ScenePlugin;
 
 impl Plugin for ScenePlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(self.scene.clone())
-            .insert_resource(self.look.clone())
-            .init_resource::<Origin>()
-            .add_message::<OriginMoved>()
+        app.add_message::<OriginMoved>()
             // Before anything is drawn in this frame.
             .add_systems(PreUpdate, follow);
     }

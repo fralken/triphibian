@@ -7,6 +7,7 @@ use bevy::prelude::*;
 
 use crate::files::vehicle_look::{Beam, Lit};
 use crate::physics::Physics;
+use crate::session::Kept;
 use crate::world::sky::{TimeOfDay, is_dark};
 
 /// The materials to switch, when each is lit, and how brightly.
@@ -79,7 +80,7 @@ pub(super) fn switch(
     lights: Res<Lights>,
     mut headlights: Query<&mut Visibility, With<Headlight>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    mut last: Local<Option<Shown>>,
+    mut last: Kept<Option<Shown>>,
 ) {
     let shown = Shown {
         braking: physics.telemetry().braking,
@@ -88,10 +89,10 @@ pub(super) fn switch(
         power: (physics.jet_power() * STEPS).round(),
     };
     // Writing to a material uploads it again, so only when a light changes.
-    if *last == Some(shown) {
+    if *last.get() == Some(shown) {
         return;
     }
-    *last = Some(shown);
+    *last.get() = Some(shown);
     for mut visibility in &mut headlights {
         *visibility = if shown.dark {
             Visibility::Inherited

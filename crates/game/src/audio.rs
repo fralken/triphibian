@@ -15,7 +15,9 @@ use triphibian_sim::{GRAVITY, Impact};
 
 use crate::effects::is_loose;
 use crate::files::vehicle_look::VehicleLook;
+use crate::menu::menu_closed;
 use crate::physics::{self, Physics};
+use crate::session::NewSession;
 
 const RATE: u32 = 44_100;
 /// How long the engine note drops when the gearbox changes, in seconds.
@@ -77,7 +79,9 @@ pub struct VehicleAudioPlugin;
 impl Plugin for VehicleAudioPlugin {
     fn build(&self, app: &mut App) {
         app.add_audio_source::<CarSound>()
-            .add_systems(Startup, start)
+            .add_systems(NewSession, start)
+            .init_resource::<Muted>()
+            .add_systems(Update, mute.run_if(menu_closed))
             .add_systems(Update, listen.after(physics::gather_events));
     }
 }
@@ -126,7 +130,7 @@ struct Dials {
 }
 
 #[derive(Asset, TypePath)]
-struct CarSound {
+pub struct CarSound {
     dials: Arc<Dials>,
 }
 
@@ -172,7 +176,7 @@ fn white(state: &mut u32) -> f32 {
     *state as f32 / (u32::MAX as f32 / 2.0) - 1.0
 }
 
-struct Synth {
+pub struct Synth {
     dials: Arc<Dials>,
     /// Engine cycle in firings, from 0 to 4: once through every cylinder.
     engine: f32,
@@ -542,21 +546,27 @@ fn start(mut commands: Commands, mut sounds: ResMut<Assets<CarSound>>) {
     commands.insert_resource(Sound(dials));
 }
 
+/// Whether the user wants silence.
+#[derive(Resource, Default)]
+struct Muted(bool);
+
+fn mute(keys: Res<ButtonInput<KeyCode>>, mut muted: ResMut<Muted>) {
+    if keys.just_pressed(KeyCode::KeyM) {
+        muted.0 = !muted.0;
+    }
+}
+
 fn listen(
     physics: Res<Physics>,
     look: Res<VehicleLook>,
     time: Res<Time<Virtual>>,
-    keys: Res<ButtonInput<KeyCode>>,
     sound: Res<Sound>,
-    mut muted: Local<bool>,
+    muted: Res<Muted>,
 ) {
-    if keys.just_pressed(KeyCode::KeyM) {
-        *muted = !*muted;
-    }
     let dials = &sound.0;
     dials
         .muted
-        .store(*muted || time.is_paused(), Ordering::Relaxed);
+        .store(muted.0 || time.is_paused(), Ordering::Relaxed);
 
     let telemetry = physics.telemetry();
     let pitch = look.sound.pitch;

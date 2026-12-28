@@ -13,19 +13,17 @@ mod surfaces;
 
 use bevy::prelude::*;
 
-use crate::files::vehicle_look::{VehicleLook, WheelsLook};
+use crate::files::vehicle_look::WheelsLook;
 use crate::physics::Physics;
 use crate::scene::Origin;
+use crate::session::NewVehicle;
 
-pub struct ViewPlugin {
-    pub look: VehicleLook,
-}
+pub struct ViewPlugin;
 
 impl Plugin for ViewPlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(self.look.clone())
-            .init_resource::<lights::Lights>()
-            .add_systems(Startup, parts::build)
+        app.init_resource::<lights::Lights>()
+            .add_systems(NewVehicle, parts::build)
             .add_systems(
                 Update,
                 (

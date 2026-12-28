@@ -30,24 +30,11 @@ const JOLT: (f64, f64) = (1.0 / 60.0, 0.2);
 /// How far below its stall angle the wing is taken to be when it is not flying, in radians.
 const FAR: f64 = 0.5;
 
-pub struct PhysicsPlugin {
-    pub vehicle: VehicleConfig,
-    pub scene: Scene,
-    /// Where to start instead of the usual place, as (x, z, heading in radians).
-    pub at: Option<(f64, f64, Option<f64>)>,
-    /// Start this many metres above the ground, flying.
-    pub altitude: Option<f64>,
-}
+pub struct PhysicsPlugin;
 
 impl Plugin for PhysicsPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(Time::<Fixed>::from_seconds(STEP))
-            .insert_resource(Physics::new(
-                self.vehicle.clone(),
-                &self.scene,
-                self.at,
-                self.altitude,
-            ))
             .add_systems(FixedUpdate, step)
             // After the steps of the frame, for the effects that read what they did.
             .add_systems(Update, gather_events);
@@ -161,6 +148,8 @@ pub struct Physics {
 }
 
 impl Physics {
+    /// `at` is where to start instead of the usual place, as (x, z, yaw in radians); `altitude`, how
+    /// many metres above the ground.
     pub(crate) fn new(
         config: VehicleConfig,
         scene: &Scene,

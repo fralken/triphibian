@@ -9,8 +9,10 @@ use bevy::{pbr::DistanceFog, pbr::FogFalloff, prelude::*};
 use triphibian_sim::DVec3;
 
 use crate::files::vehicle_look::{CameraLook, VehicleLook};
+use crate::menu::menu_closed;
 use crate::physics::{Physics, gather_events};
 use crate::scene::{Origin, OriginMoved, Scene};
+use crate::session::{Kept, NewSession};
 use crate::world::terrain::reach;
 
 /// How quickly the camera catches up, per second.
@@ -54,6 +56,11 @@ const THICK: f64 = 17_000.0;
 #[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct CameraPlaced;
 
+/// Back to the chase view, for another session.
+pub fn forget(world: &mut World) {
+    world.insert_resource(Orbit::default());
+}
+
 pub struct CameraPlugin {
     /// Smoothing of the edges.
     pub msaa: Msaa,
@@ -66,8 +73,8 @@ impl Plugin for CameraPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(Smoothing(self.msaa))
             .init_resource::<Orbit>()
-            .add_systems(Startup, spawn)
-            .add_systems(Update, look_round.before(CameraPlaced))
+            .add_systems(NewSession, spawn)
+            .add_systems(Update, look_round.run_if(menu_closed).before(CameraPlaced))
             .add_systems(Update, clear_up.after(CameraPlaced))
             .add_systems(
                 Update,
@@ -292,7 +299,7 @@ fn follow_plane(
     time: Res<Time>,
     mut moved: MessageReader<OriginMoved>,
     mut camera: Single<&mut Transform, With<Camera3d>>,
-    mut chase: Local<Option<(Vec3, Vec3)>>,
+    mut chase: Kept<Option<(Vec3, Vec3)>>,
 ) {
     let Watched {
         physics,
@@ -307,7 +314,7 @@ fn follow_plane(
     let (position, rotation) = physics.drawn_pose(&origin, fixed.overstep_fraction());
     let nose = rotation * Vec3::NEG_Z;
     let top = rotation * Vec3::Y;
-    let (mut ahead, mut up) = chase.unwrap_or((nose, top));
+    let (mut ahead, mut up) = chase.get().unwrap_or((nose, top));
     let dt = time.delta_secs();
     ahead = ahead.rotate_towards(
         nose,
@@ -322,7 +329,7 @@ fn follow_plane(
         let angle = up.cross(level).dot(ahead).atan2(up.dot(level));
         up = Quat::from_axis_angle(ahead, angle * (1.0 - (-LEVEL * dt).exp())) * up;
     }
-    *chase = Some((ahead, up));
+    *chase.get() = Some((ahead, up));
 
     let offset = orbited(
         up * look.camera.above - ahead * look.camera.behind,
@@ -354,8 +361,9 @@ fn shake(
     physics: Res<Physics>,
     time: Res<Time>,
     mut camera: Single<&mut Transform, With<Camera3d>>,
-    mut blown: Local<f32>,
+    mut blown: Kept<f32>,
 ) {
+    let blown = blown.get();
     *blown = (*blown * (-time.delta_secs() / DYING).exp()).max(blow(physics.jolt));
     let stall = if physics.is_plane() {
         physics.flight().stall as f32
@@ -377,7 +385,7 @@ fn follow(
     time: Res<Time>,
     mut moved: MessageReader<OriginMoved>,
     mut camera: Single<&mut Transform, With<Camera3d>>,
-    mut heading: Local<Option<(Vec3, f32)>>,
+    mut heading: Kept<Option<(Vec3, f32)>>,
 ) {
     let Watched {
         physics,
@@ -394,7 +402,7 @@ fn follow(
     let blend = 1.0 - (-STIFFNESS * time.delta_secs()).exp();
     // The direction is smoothed by itself, so that the camera swings round a spinning car
     // instead of cutting through it.
-    let (previous, slope) = heading.unwrap_or((
+    let (previous, slope) = heading.get().unwrap_or((
         if nose == Vec3::ZERO {
             Vec3::NEG_Z
         } else {
@@ -423,7 +431,7 @@ fn follow(
     let slope = slope
         + (incline.clamp(-STEEPEST, STEEPEST) - slope)
             * (1.0 - (-INCLINE * time.delta_secs()).exp());
-    *heading = Some((turned, slope));
+    *heading.get() = Some((turned, slope));
     let (ahead, up) = tilted(turned, slope);
 
     let offset = orbited(

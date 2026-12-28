@@ -14,7 +14,9 @@
 use bevy::{input::InputSystems, prelude::*};
 use triphibian_sim::{Controls, DVec3};
 
+use crate::menu::menu_closed;
 use crate::physics::Physics;
+use crate::session::Kept;
 
 /// Below this speed, in m/s, a fresh press of a pedal changes direction.
 const NEARLY_STOPPED: f64 = 1.0;
@@ -26,6 +28,19 @@ const RETURN: f64 = 2.5;
 const LEVER: f64 = 1.5;
 /// Throttle of an aircraft that starts in the air.
 const CRUISE: f64 = 0.6;
+
+/// Lets go of all the controls, for another session.
+pub fn forget(world: &mut World) {
+    let time = world.resource::<Stick>().time;
+    world.insert_resource(Pedals {
+        steer_time: time,
+        ..Pedals::default()
+    });
+    world.insert_resource(Stick {
+        time,
+        ..Stick::default()
+    });
+}
 
 pub struct InputPlugin {
     pub demo: bool,
@@ -60,10 +75,11 @@ impl Plugin for InputPlugin {
                     read_flight.run_if(flying),
                     read_hover.run_if(hovering),
                 )
+                    .run_if(menu_closed)
                     .after(InputSystems),
             );
         }
-        app.add_systems(Update, (reset_vehicle, pause));
+        app.add_systems(Update, (reset_vehicle, pause).run_if(menu_closed));
     }
 }
 
@@ -382,13 +398,13 @@ fn aim(attitude: &Attitude, pitch: f64, bank: f64) -> (f64, f64) {
 /// the air, it banks at once.
 fn demo_fly(
     mut physics: ResMut<Physics>,
-    mut line: Local<Option<(DVec3, DVec3, bool)>>,
-    mut turned_at: Local<Option<f64>>,
+    mut line: Kept<Option<(DVec3, DVec3, bool)>>,
+    mut turned_at: Kept<Option<f64>>,
 ) {
     let time = physics.sim.time();
     let flight = physics.flight();
     let state = physics.state();
-    let (origin, along, in_the_air) = *line.get_or_insert_with(|| {
+    let (origin, along, in_the_air) = *line.get().get_or_insert_with(|| {
         let nose = (state.rotation * DVec3::NEG_Z)
             .with_y(0.0)
             .normalize_or(DVec3::NEG_Z);
@@ -413,9 +429,9 @@ fn demo_fly(
     let turn_at = if in_the_air { 1.0 } else { 12.0 };
     let high = flight.airborne && flight.above_ground > 40.0;
     if high && time > turn_at {
-        turned_at.get_or_insert(time);
+        turned_at.get().get_or_insert(time);
     }
-    let (pitch, roll) = if let (true, Some(from)) = (high, *turned_at) {
+    let (pitch, roll) = if let (true, Some(from)) = (high, *turned_at.get()) {
         if time - from < 7.0 {
             // A hard turn: bank, and pull to hold the height.
             let (_, roll) = aim(&current, 0.0, 1.15);
@@ -487,17 +503,9 @@ fn reset_vehicle(
     }
 }
 
-/// P or Start freezes time.
-fn pause(
-    keys: Res<ButtonInput<KeyCode>>,
-    gamepads: Query<&Gamepad>,
-    mut time: ResMut<Time<Virtual>>,
-) {
-    if keys.just_pressed(KeyCode::KeyP)
-        || gamepads
-            .iter()
-            .any(|pad| pad.just_pressed(GamepadButton::Start))
-    {
+/// P freezes time.
+fn pause(keys: Res<ButtonInput<KeyCode>>, mut time: ResMut<Time<Virtual>>) {
+    if keys.just_pressed(KeyCode::KeyP) {
         if time.is_paused() {
             time.unpause();
         } else {

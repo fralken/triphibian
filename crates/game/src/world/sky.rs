@@ -11,6 +11,8 @@ use bevy::{
 };
 
 use crate::camera::CameraPlaced;
+use crate::menu::menu_closed;
+use crate::session::NewSession;
 
 /// How far from the camera the sun throws shadows, in metres. The ground slides to its coarser
 /// shape only beyond this: the shadow pass draws it as it is.
@@ -20,19 +22,21 @@ const DOME: f32 = 18_000.0;
 /// Hours added by each press of the key.
 const STEP: f32 = 2.0;
 
-pub struct SkyPlugin {
-    /// Hours since midnight.
-    pub hour: f32,
-}
+pub struct SkyPlugin;
 
 #[derive(Resource)]
 pub struct TimeOfDay(pub f32);
 
 impl Plugin for SkyPlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(TimeOfDay(self.hour.rem_euclid(24.0)))
-            .add_systems(Startup, build)
-            .add_systems(Update, (advance, light, follow.after(CameraPlaced)));
+        app.add_systems(NewSession, build).add_systems(
+            Update,
+            (
+                advance.run_if(menu_closed),
+                light,
+                follow.after(CameraPlaced),
+            ),
+        );
     }
 }
 

@@ -8,6 +8,7 @@ use super::parts::Paints;
 use super::shape::{self, Planform, Profile};
 use crate::files::vehicle_look::{AirBrakeLook, SurfacesLook};
 use crate::physics::Physics;
+use crate::session::Kept;
 
 /// Strips whose ends are closer than this, in metres, are one surface: no face between them.
 const JOINED: f64 = 0.06;
@@ -309,10 +310,11 @@ pub(super) fn move_air_brake(
     physics: Res<Physics>,
     time: Res<Time<Virtual>>,
     mut plates: Query<(&Plate, &mut Transform)>,
-    mut open: Local<f32>,
+    mut open: Kept<f32>,
 ) {
     let wanted = physics.sim.moved(physics.id).handbrake as f32;
     let step = time.delta_secs() / OPENING;
+    let open = open.get();
     *open += (wanted - *open).clamp(-step, step);
     for (plate, mut transform) in &mut plates {
         transform.rotation = Quat::from_rotation_y(*open * plate.open);
