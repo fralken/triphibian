@@ -129,7 +129,7 @@ driving. Drag a number to change it little by little, or click it to type one; t
 drawn anew when the mouse lets go. What differs from the file is in amber, with an arrow to put it back. A number goes up to
 ten times the largest of its line (a zero up to 1000), and one that cannot be is refused with the reason below it.
 
-Every number has its unit. Point at a name and the foot of the panel says what it is, what changing it does and what it is
+The panel keeps to its corner of the window; drag its lower left corner to change its size. Every number has its unit. Point at a name and the foot of the panel says what it is, what changing it does and what it is
 called in the file. All the explanations are in [one file](assets/docs/parameters.toml).
 
 Nothing is written to the file: a new session begins with its numbers again. A vehicle that is changed loses its dents.

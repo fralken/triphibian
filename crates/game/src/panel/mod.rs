@@ -182,14 +182,11 @@ fn show(
     mut redraw: ResMut<Redraw>,
     mut physics: ResMut<Physics>,
     (menu, files, choice, scale): (Option<Res<Menu>>, Res<Files>, Res<Choice>, Res<UiScale>),
-    screen: Single<&Window>,
 ) -> Result {
     let ctx = contexts.ctx_mut()?;
     if panel.open && menu_closed(menu) {
         ctx.set_zoom_factor(scale.0);
-        // At first `egui` does not know the size of the window yet.
-        let right = screen.width() / scale.0;
-        let changed = window(ctx, right, &choice.vehicle, &mut panel.open, &mut trial);
+        let changed = window(ctx, &choice.vehicle, &mut panel.open, &mut trial);
         if let Some(place) = changed {
             trial.apply(place, &files, choice.rigid, &mut physics);
         }
@@ -253,11 +250,10 @@ fn paint(look: &mut egui::Style) {
     }
 }
 
-/// The window with all the groups, at the edge `right` of the screen to begin with. Gives the group
-/// and the row that were changed.
+/// The box with all the groups, in its corner of the screen. Gives the group and the row that were
+/// changed.
 fn window(
     ctx: &egui::Context,
-    right: f32,
     vehicle: &str,
     open: &mut bool,
     trial: &mut Trial,
@@ -270,8 +266,8 @@ fn window(
     egui::Window::new("parameters")
         .title_bar(false)
         .frame(ground)
-        .pivot(egui::Align2::RIGHT_TOP)
-        .default_pos([right - style::EDGE, 48.0])
+        // Below the place and the hour, whatever the size of the window.
+        .anchor(egui::Align2::RIGHT_TOP, [-style::EDGE, 48.0])
         .default_size([540.0, 510.0])
         .show(ctx, |ui| {
             changed = top(ui, vehicle, open, trial);
