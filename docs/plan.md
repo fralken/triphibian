@@ -135,7 +135,8 @@ one more collider otherwise), and the cost of a step is within the noise. Hittin
 3. **The drawing** (done). Strips of one attachment hang on one entity at its pivot; the middle piece over the cabin stays on the hull; wheels and struts follow the bent hub.
    Parts with `mount = "wing"`, such as the struts of the biplane, bend with the wing; vapour and trails start from where it is.
    The game asks for vehicles that bend. **Stop and let the user try**: the strengths are a matter of taste.
-4. **Effects.** Sound and sparks come from `take_impacts`; a bending part is heard once and not at every step.
+4. **Effects** (done). Sparks and scrapes come from `take_impacts`. A part that yields pushes too little for a crunch, so it is heard by
+   the work that bends it, for each newton of weight: strong at first and then fading, so one blow is one crunch, and a part dragged along makes none.
 5. **Documents.** `bodywork.md`, `car.md`, `airplane.md`, `assets.md`, `architecture.md`, `testing.md`, `rapier-spike.md`, decision 0021; this section to one line.
 
 **Stop and go back to planning** if the path without contact is not the same but for rounding, if a reference moves, or if a sound vehicle bends in ordinary use.

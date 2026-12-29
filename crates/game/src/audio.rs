@@ -66,6 +66,11 @@ const THUMP_DECAY: f32 = 0.99975;
 /// but for its bounces, a wall at 3 m/s gives 12, one at 15 m/s 38.
 const CRUNCH_FROM: f64 = 4.0;
 const CRUNCH_FULL: f64 = 40.0;
+/// The same for a part that bends, from the work done on it in a second, for each newton of weight of
+/// the vehicle: a speed, in m/s. It gives way with less force than makes a crunch by itself. A pole
+/// bends the wing of the plane with 7 at 5 m/s, 30 at 15 m/s and 70 at 30 m/s.
+const BENDING_FROM: f64 = 2.0;
+const BENDING_FULL: f64 = 60.0;
 /// What is left of a crunch after one sample: it dies in about a sixth of a second.
 const CRUNCH_DECAY: f32 = 0.99986;
 /// Notes that crushed sheet metal rings at, in Hz: no simple ratios, so that it is no chord.
@@ -632,7 +637,8 @@ fn listen(
     dials.squeal.set(squeal);
     let weight = physics.config.mass() * GRAVITY;
     let clash = clash(&physics.impacts, weight, physics.gathered_for);
-    dials.crunch.set(clash.crunch);
+    let bending = bending(physics.bending / weight, physics.gathered_for);
+    dials.crunch.set(clash.crunch.max(bending));
     dials.scrape.set(clash.scrape);
     // On loose ground a hull stirs stones, as a wheel does.
     dials.gravel.set(gravel.max(clash.stones));
@@ -666,6 +672,16 @@ fn clash(impacts: &[Impact], weight: f64, dt: f64) -> Clash {
         }
     }
     clash
+}
+
+/// How loud the parts are that bent in a frame that lasted `dt`, from the work done on them for each
+/// newton of weight of the vehicle. They bend fast at first and then ever more slowly, so that one blow
+/// is one crunch, and a part that is dragged along when it is bent already adds nothing.
+fn bending(work: f64, dt: f64) -> f32 {
+    if dt <= 0.0 {
+        return 0.0;
+    }
+    ((work / dt - BENDING_FROM) / (BENDING_FULL - BENDING_FROM)).clamp(0.0, 1.0) as f32
 }
 
 /// How loud a blow of the water is, from the push on the hardest hit part of the hull as a share
@@ -934,6 +950,18 @@ mod tests {
         println!("scrape: sliding {sliding:.2}, at rest {after:.2}");
         assert!(sliding > 0.4 && after < 0.01, "{sliding} {after}");
         assert_eq!(loudest(&slide[660..]), 0.0, "a car at rest makes no noise");
+    }
+
+    #[test]
+    fn a_part_that_bends_is_heard_as_loud_at_any_frame_rate() {
+        let frame = 1.0 / 60.0;
+        // The work of a pole on the wing of a plane, in a frame: at 5, 15 and 30 m/s.
+        let [touch, hit, wreck] = [7.0, 30.0, 70.0].map(|power| bending(power * frame, frame));
+        assert!(touch > 0.03 && hit > touch + 0.2 && wreck == 1.0);
+        assert_eq!(bending(30.0 * 2.0 * frame, 2.0 * frame), hit);
+        // Straight, bent already, or in a frame without a step.
+        assert_eq!(bending(0.0, frame), 0.0);
+        assert_eq!(bending(0.0, 0.0), 0.0);
     }
 
     #[test]

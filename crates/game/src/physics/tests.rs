@@ -860,7 +860,19 @@ fn a_bent_wing_stays_bent_until_the_flight_starts_again() {
         },
     });
     physics.sim.set_velocity(physics.id, ahead * 20.0);
-    drive(&mut physics, 0.0, 1.0, |_| ());
+    // It is told as one blow that fades, and not for as long as the wing touches the pole.
+    let mut told = Vec::new();
+    for _ in 0..60 {
+        drive(&mut physics, 0.0, 1.0 / 60.0, |_| ());
+        physics.gather();
+        told.push(physics.bending);
+    }
+    let hardest = told.iter().copied().fold(0.0, f64::max);
+    let loud = |work: &f64| *work > 0.1 * hardest;
+    let (first, last) = (told.iter().position(loud), told.iter().rposition(loud));
+    let blow = &told[first.expect("a blow")..=last.expect("a blow")];
+    assert!(blow.len() < 12, "{told:?}");
+    assert!(blow[1..].is_sorted_by(|a, b| a > b), "{told:?}");
     let most = |physics: &Physics| {
         let bends = physics.sim.bends(physics.id);
         bends
@@ -882,4 +894,6 @@ fn a_bent_wing_stays_bent_until_the_flight_starts_again() {
     assert!((most(&physics) - bent).abs() < 1e-9);
     physics.restart();
     assert!(most(&physics) < 1e-9);
+    physics.gather();
+    assert_eq!(physics.bending, 0.0, "straightening is not heard");
 }

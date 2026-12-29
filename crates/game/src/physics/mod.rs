@@ -44,11 +44,7 @@ impl Plugin for PhysicsPlugin {
 /// Takes what the water did to the hull, and what the hull hit, since the last frame, once for all
 /// who want it.
 pub fn gather_events(mut physics: ResMut<Physics>) {
-    let physics = &mut *physics;
-    physics.gathered_for = f64::from(std::mem::take(&mut physics.steps)) * STEP;
-    physics.splashes = physics.sim.take_splashes(physics.id);
-    physics.impacts = physics.sim.take_impacts(physics.id);
-    physics.jolt = std::mem::take(&mut physics.motion.jolt);
+    physics.gather();
 }
 
 fn step(mut physics: ResMut<Physics>) {
@@ -157,6 +153,10 @@ pub struct Physics {
     /// The strongest jolt the vehicle took in that time, in g, whatever gave it: a wall, the
     /// ground, a wave.
     pub jolt: f64,
+    /// The work that bent wheels, wings and tail further in that time, in joules.
+    pub bending: f64,
+    /// How far each of them was bent then, in radians.
+    bent: Vec<f64>,
     motion: Motion,
     /// Steps taken since these were gathered.
     steps: u32,
@@ -230,11 +230,35 @@ impl Physics {
             impacts: Vec::new(),
             gathered_for: 0.0,
             jolt: 0.0,
+            bending: 0.0,
+            bent: Vec::new(),
             motion: Motion::default(),
             steps: 0,
         };
         physics.launch();
         physics
+    }
+
+    /// Takes from the simulation what happened since this was last done.
+    fn gather(&mut self) {
+        self.gathered_for = f64::from(std::mem::take(&mut self.steps)) * STEP;
+        self.splashes = self.sim.take_splashes(self.id);
+        self.impacts = self.sim.take_impacts(self.id);
+        self.jolt = std::mem::take(&mut self.motion.jolt);
+        let bends = self.sim.bends(self.id);
+        let angles = bends.iter().map(|b| b.angle_between(DQuat::IDENTITY));
+        let before = std::mem::replace(&mut self.bent, angles.collect());
+        self.bending = if self.bent == before {
+            0.0
+        } else {
+            // What was straightened did no work.
+            let further = self.bent.iter().zip(&before).map(|(b, a)| (b - a).max(0.0));
+            let held = self.config.attached();
+            held.iter()
+                .zip(further)
+                .map(|(on, by)| on.strength * by)
+                .sum()
+        };
     }
 
     /// Goes on with other numbers for the vehicle, of the same kind, from where it is and as it moves. It
