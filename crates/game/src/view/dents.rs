@@ -1,7 +1,7 @@
 //! Bends the parts drawn on the hull as the bodywork of the simulation is bent.
 //!
 //! Each vertex moves as the nodes of the lattice around it do. Wheels, wings, tail and propellers
-//! are held by the core, which does not give, and stay where they are.
+//! are held by the core, which does not give: those that bend do so by themselves (`bent.rs`).
 
 use bevy::{
     math::{Mat3A, Vec3A},

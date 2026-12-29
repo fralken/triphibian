@@ -91,8 +91,8 @@ column is a trial of the same crash with a hull that does not give.
 Slow knocks spring back: at 3 m/s nothing is bent for good, and the car leaves the wall at half the speed
 it came at. From 10 m/s up it leaves at less than a third.
 
-`R` goes back to the start and repairs. `T` puts the vehicle back on its wheels, still dented and bent. `--rigid`
-starts the game with vehicles that neither dent nor bend.
+`R` goes back to the start and repairs. `T` puts the vehicle back on its wheels, still dented and bent.
+*Damage* in the menu, or `--rigid` at the start, gives a vehicle that neither dents nor bends.
 
 ## Parts that bend
 

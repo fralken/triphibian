@@ -509,6 +509,27 @@ mod tests {
     }
 
     #[test]
+    fn a_new_session_takes_damage_away_and_gives_it_back() {
+        let mut app = game(false);
+        let damaged = |app: &App| {
+            let physics = app.world().resource::<Physics>();
+            let bends = !physics.sim.bends(physics.id).is_empty();
+            assert_eq!(physics.sim.dents(physics.id).is_some(), bends);
+            bends
+        };
+        assert!(damaged(&app));
+        for on in [false, true] {
+            press(&mut app, KeyCode::Escape);
+            go_to(&mut app, Row::Damage);
+            press(&mut app, KeyCode::ArrowRight);
+            go_to(&mut app, Row::NewSession);
+            press(&mut app, KeyCode::Enter);
+            app.update();
+            assert_eq!(damaged(&app), on);
+        }
+    }
+
+    #[test]
     fn a_choice_that_cannot_be_is_refused_and_the_old_session_goes_on() {
         let mut app = game(true);
         for _ in 0..30 {

@@ -14,6 +14,7 @@ pub enum Row {
     Parameters,
     #[default]
     Vehicle,
+    Damage,
     World,
     Seed,
     Place,
@@ -25,10 +26,11 @@ pub enum Row {
     Quit,
 }
 
-pub const ROWS: [Row; 12] = [
+pub const ROWS: [Row; 13] = [
     Row::Resume,
     Row::Parameters,
     Row::Vehicle,
+    Row::Damage,
     Row::World,
     Row::Seed,
     Row::Place,
@@ -103,6 +105,8 @@ pub struct Draft {
     running: Choice,
     vehicles: Vec<String>,
     vehicle: usize,
+    /// Whether the vehicle dents and bends.
+    damage: bool,
     worlds: Vec<String>,
     world: usize,
     said: Said,
@@ -160,6 +164,7 @@ impl Draft {
             assets,
             vehicles,
             vehicle,
+            damage: !running.rigid,
             worlds,
             world,
             said,
@@ -193,7 +198,7 @@ impl Draft {
             hour: self.hour,
             wind: self.wind,
             waves: self.waves,
-            rigid: self.running.rigid,
+            rigid: !self.damage,
         }
     }
 
@@ -255,6 +260,7 @@ impl Draft {
         }
         match row {
             Row::Vehicle => self.vehicle = turned(self.vehicle, by, self.vehicles.len()),
+            Row::Damage => self.damage = !self.damage,
             Row::World => {
                 self.world = turned(self.world, by, self.worlds.len());
                 self.said = Said::by(&self.worlds[self.world], &self.assets)?;
@@ -314,6 +320,7 @@ impl Draft {
         }
         match row {
             Row::Vehicle => self.vehicles[self.vehicle].clone(),
+            Row::Damage => if self.damage { "on" } else { "off" }.into(),
             Row::World => self.worlds[self.world].clone(),
             Row::Seed => self.seed.to_string(),
             Row::Place => match self.start {
@@ -450,6 +457,18 @@ mod tests {
         draft.step(Row::Hour, -1).unwrap();
         assert_eq!(draft.text(Row::Hour), "23:30");
         assert_eq!(clock(23.999), "00:00");
+    }
+
+    #[test]
+    fn damage_can_be_turned_on_and_off() {
+        // The session that runs was started with `--rigid`.
+        let mut draft = draft(None);
+        assert_eq!(draft.text(Row::Damage), "off");
+        for (by, text) in [(1, "on"), (1, "off"), (-1, "on")] {
+            draft.step(Row::Damage, by).unwrap();
+            assert_eq!(draft.text(Row::Damage), text);
+            assert_eq!(draft.choice().rigid, text == "off");
+        }
     }
 
     #[test]

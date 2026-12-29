@@ -94,7 +94,7 @@ pub struct Choice {
     pub hour: Option<f32>,
     pub wind: Option<f64>,
     pub waves: Option<f64>,
-    /// Bodywork that does not dent.
+    /// A vehicle that neither dents nor bends.
     pub rigid: bool,
 }
 

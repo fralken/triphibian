@@ -115,7 +115,9 @@ says why and the game goes on as it was.
 |---|---|
 | Resume | closes the menu and goes on as before; changes made in the menu are dropped |
 | Parameters | goes on, with the [panel of the numbers](#the-parameters-panel) of the vehicle |
-| Vehicle, World | those in `assets`, your own included |
+| Vehicle | those in `assets`, your own included |
+| Damage | on, or off for a vehicle that [neither dents nor bends](docs/bodywork.md), as with `--rigid` |
+| World | those in `assets`, your own included |
 | Seed | which generated world; it can be typed |
 | Start at | the usual place, or *here*: where the vehicle is now. Fly over the land, find a place, and start there with a car |
 | Height | on the ground, or how high above it |

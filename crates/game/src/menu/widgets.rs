@@ -30,6 +30,7 @@ fn hint(chosen: Row) -> &'static str {
         Row::Parameters => {
             "Goes on with a panel to change the numbers of the vehicle, with the mouse."
         }
+        Row::Damage => "Whether the vehicle is dented and bent by what it hits.",
         Row::NewSession => "Starts over with the choices above.",
         _ => "Up and down choose, left and right change.",
     }
@@ -87,6 +88,7 @@ pub fn screen() -> impl Scene {
                 -- @action(Row::Resume, "Resume")
                 -- @action(Row::Parameters, "Parameters")
                 -- @choice(Row::Vehicle, "Vehicle")
+                -- @choice(Row::Damage, "Damage")
                 -- @choice(Row::World, "World")
                 -- @choice(Row::Seed, "Seed")
                 -- @choice(Row::Place, "Start at")
