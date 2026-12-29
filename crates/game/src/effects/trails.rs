@@ -39,8 +39,8 @@ impl Plugin for TrailsPlugin {
 struct Trails {
     ribbon: Ribbon,
     mesh: Handle<Mesh>,
-    /// The two wing tips, at the trailing edge, in hull coordinates: left, then right.
-    tips: [Vec3; 2],
+    /// The two wing tips, at the trailing edge, in hull coordinates, each with its strip: left, then right.
+    tips: [(usize, DVec3); 2],
 }
 
 fn build(
@@ -56,21 +56,22 @@ fn build(
     let ends = physics
         .strips
         .iter()
-        .filter(|strip| strip.normal.y > 0.5 && strip.position.z < 1.0)
-        .flat_map(|strip| {
+        .enumerate()
+        .filter(|(_, strip)| strip.normal.y > 0.5 && strip.position.z < 1.0)
+        .flat_map(|(index, strip)| {
             let half = strip.across() * (strip.span / 2.0);
             let back = DVec3::Z * (0.75 * strip.chord);
             [
-                (strip.position - half + back).as_vec3(),
-                (strip.position + half + back).as_vec3(),
+                (index, strip.position - half + back),
+                (index, strip.position + half + back),
             ]
         });
-    let (mut left, mut right) = (Vec3::ZERO, Vec3::ZERO);
+    let (mut left, mut right) = ((0, DVec3::ZERO), (0, DVec3::ZERO));
     for end in ends {
-        if end.x < left.x {
+        if end.1.x < left.1.x {
             left = end;
         }
-        if end.x > right.x {
+        if end.1.x > right.1.x {
             right = end;
         }
     }
@@ -122,7 +123,8 @@ fn lay(
     let (position, rotation) = physics.drawn_pose(&origin, fixed.overstep_fraction());
     let sideways = [rotation * Vec3::X, rotation * Vec3::Y];
     for side in 0..2 {
-        let at = position + rotation * trails.tips[side];
+        let (strip, tip) = trails.tips[side];
+        let at = position + rotation * physics.on_strip(strip, tip).as_vec3();
         for (kind, across) in sideways.into_iter().enumerate() {
             let track = 2 * side + kind;
             if strength < 0.03 || !flight.airborne {

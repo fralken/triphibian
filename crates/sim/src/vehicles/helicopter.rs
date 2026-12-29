@@ -168,6 +168,12 @@ impl HelicopterConfig {
         )
     }
 
+    /// Every strip with the attachment it hangs on.
+    pub(crate) fn held_strips(&self) -> Vec<(FoilSpec, Option<usize>)> {
+        let on: Vec<_> = self.roots().on(0).collect();
+        self.strips().into_iter().zip(on).collect()
+    }
+
     /// What the tail hangs on.
     pub(crate) fn attached(&self) -> Vec<AttachmentSpec> {
         let config = self.attachments.iter();
@@ -246,12 +252,8 @@ impl HelicopterConfig {
                 DVec3::from_array(self.rotor.position),
             )
         };
-        let strips = self.strips();
-        let roots = self.roots();
-        let tail = strips
-            .iter()
-            .zip(roots.on(0))
-            .map(|(strip, on)| strip_part(strip, on));
+        let strips = self.held_strips();
+        let tail = strips.iter().map(|(strip, on)| strip_part(strip, *on));
         skids
             .chain(floats)
             .chain([boom, disc(0.0), disc(FRAC_PI_4)])
@@ -284,7 +286,7 @@ impl HelicopterConfig {
         }
         models.push(Box::new(Rotor::new(self.rotor, self.tail_rotor)));
         models.push(Box::new(Drag::new(body.drag_area, centre_of_mass)));
-        for (strip, on) in self.strips().into_iter().zip(self.roots().on(0)) {
+        for (strip, on) in self.held_strips() {
             models.push(Box::new(Foil::new(strip).on(on)));
         }
         if let Some(floating) = self.floating() {

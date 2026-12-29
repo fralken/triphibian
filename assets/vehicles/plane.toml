@@ -20,7 +20,7 @@ damping = 0.3
 # What holds the parts that bend, in N m: a harder blow bends them, and they stay bent. R straightens them.
 [attachments]
 wheels = 9000.0
-wing = 90000.0
+wing = 45000.0
 tail = 25000.0
 
 # The bodywork, which is dented by what it hits: nodes across, up and along the hull, share of the

@@ -3,8 +3,8 @@
 use glam::{DQuat, DVec3};
 
 use crate::{
-    BoatConfig, BowConfig, BuoyancyConfig, CarConfig, ConfigError, FloatsConfig, HelicopterConfig,
-    OutboardConfig, PlaneConfig, ShellConfig, VehicleSpec,
+    AttachmentSpec, BoatConfig, BowConfig, BuoyancyConfig, CarConfig, ConfigError, FloatsConfig,
+    FoilSpec, HelicopterConfig, OutboardConfig, PlaneConfig, ShellConfig, VehicleSpec,
 };
 
 /// The outline of a hull that meets the water, in the coordinates of the vehicle.
@@ -83,6 +83,28 @@ impl VehicleConfig {
             Self::Helicopter(helicopter) => {
                 (helicopter.shell, helicopter.attachments) = (None, None);
             }
+        }
+    }
+
+    /// What bends when it is hit hard, in the order of [`Simulation::bends`](crate::Simulation::bends).
+    /// Empty if the file does not ask for it.
+    pub fn attached(&self) -> Vec<AttachmentSpec> {
+        match self {
+            Self::Car(car) => car.attached(),
+            Self::Plane(plane) => plane.attached(),
+            Self::Boat(_) => Vec::new(),
+            Self::Helicopter(helicopter) => helicopter.attached(),
+        }
+    }
+
+    /// The strips of wing, tail and rudders, in the order of their telemetry, each with the index of the attachment
+    /// it hangs on. A vehicle that does not bend has indices too, but no [attachments](Self::attached).
+    pub fn held_strips(&self) -> Vec<(FoilSpec, Option<usize>)> {
+        match self {
+            Self::Car(_) => Vec::new(),
+            Self::Plane(plane) => plane.held_strips(),
+            Self::Boat(boat) => boat.strips().into_iter().map(|s| (s, None)).collect(),
+            Self::Helicopter(helicopter) => helicopter.held_strips(),
         }
     }
 
@@ -177,11 +199,12 @@ impl VehicleConfig {
     pub fn damageable(&self, ground: DVec3, rotation: DQuat) -> VehicleSpec {
         let mut spec = self.vehicle(ground, rotation);
         spec.shell = self.shell();
-        let (attachments, solids) = match self {
-            Self::Car(car) => (car.attached(), car.solids()),
-            Self::Plane(plane) => (plane.attached(), plane.solids()),
-            Self::Boat(boat) => (Vec::new(), boat.solids()),
-            Self::Helicopter(helicopter) => (helicopter.attached(), helicopter.solids()),
+        let attachments = self.attached();
+        let solids = match self {
+            Self::Car(car) => car.solids(),
+            Self::Plane(plane) => plane.solids(),
+            Self::Boat(boat) => boat.solids(),
+            Self::Helicopter(helicopter) => helicopter.solids(),
         };
         if spec.shell.is_some() || !attachments.is_empty() {
             spec.attachments = attachments;

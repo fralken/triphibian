@@ -188,7 +188,7 @@ Every part has a `shape`, a `paint` and, if needed:
 | `at` | where its middle is; for a frustum also the middle of its height. `[0, 0, 0]` if left out |
 | `mirrored` | `true` draws it again on the other side |
 | `beam` | makes it a headlight, which comes on by itself in the dark: `{ reach, spread, down }`. `reach` is the distance in metres where it is as bright as the moon, `spread` the width of the cone and `down` how far it points below straight ahead (0), both in degrees. Give the part a paint with `lit = "dark"` |
-| `mount` | what it moves with: `"hull"`; `"engine"`, whose place is the origin of the part and which turns with the helm if it is an outboard; `"propeller"`, which spins. A car has the last two only with an `[outboard]`, a jet has no `"propeller"`, and a helicopter neither |
+| `mount` | what it moves with: `"hull"`; `"engine"`, whose place is the origin of the part and which turns with the helm if it is an outboard; `"propeller"`, which spins; `"wing"`, on a plane only: the half of the wing it is nearest to, which may bend. A car has engine and propeller only with an `[outboard]`, a jet has no `"propeller"`, and a helicopter neither |
 
 | `shape` | Keys | What it is |
 |---|---|---|

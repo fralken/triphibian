@@ -128,7 +128,7 @@ fn hit(name: &str, speed: f64, things: &[Obstacle]) -> Crash {
 fn a_pole_bends_the_wing_it_meets_and_does_not_stop_the_plane_dead() {
     let pole = post(3.0, 6.0);
     let mut last = 0.0;
-    for (speed, bends) in [(8.0, 1.0..8.0), (15.0, 8.0..20.0), (30.0, 25.0..50.0)] {
+    for (speed, bends) in [(8.0, 4.0..12.0), (15.0, 18.0..30.0), (30.0, 40.0..60.0)] {
         let crash = hit("plane", speed, &[pole]);
         assert!(crash.peak < 20.0, "{} g", crash.peak);
         // The tail may brush the pole as the plane turns about it.
@@ -295,6 +295,36 @@ fn a_bent_wheel_is_where_it_hangs_until_it_is_repaired() {
     assert!(bent(sim, id).iter().all(|b| *b == 0.0));
     let straight = sim.telemetry(id).wheels[RIGHT_FRONT].hub;
     assert_eq!((straight.x, straight.z), (top.x, top.z));
+}
+
+#[test]
+fn a_bent_wheel_rolls_on_the_ground_and_not_in_it() {
+    for (name, x, speed, index) in [
+        ("car", 0.75, 10.0, RIGHT_FRONT),
+        ("plane", 1.3, 12.0, RIGHT_LEG),
+        ("plane", 1.3, 15.0, RIGHT_LEG),
+    ] {
+        let crash = hit(
+            name,
+            speed,
+            &[post(x, if name == "car" { 0.35 } else { 0.7 })],
+        );
+        assert!(crash.bent()[index] > 20.0, "{:?}", crash.bent());
+        let state = crash.state();
+        let wheels = &crash.sim.telemetry(crash.id).wheels;
+        for (at, wheel) in wheels.iter().enumerate() {
+            let hub = state.position + state.rotation * wheel.hub;
+            println!("{name} {at}: hub at {:.3}, radius {}", hub.y, wheel.radius);
+            let Some(contact) = wheel.contact else {
+                assert!(hub.y > wheel.radius - 0.01, "{name} {at} is in the ground");
+                continue;
+            };
+            assert!((hub.y - wheel.radius).abs() < 0.02, "{name} {at}");
+            // It touches under its hub, but for the tilt of the hull and the way of one step.
+            let aside = (contact.point - hub).with_y(0.0).length();
+            assert!(aside < 0.07, "{name} {at} touches {aside} m from its hub");
+        }
+    }
 }
 
 #[test]

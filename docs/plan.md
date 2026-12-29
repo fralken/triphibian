@@ -119,6 +119,8 @@ one more collider otherwise), and the cost of a step is within the noise. Hittin
 | Wheels and obstacles | a contact counts only if it reaches the height of the hub, within a tenth of the radius, does not point up along the strut by more than 0.2, and the wheel is not already deep in the obstacle | lower things are climbed as before; a wheel half way up a kerb is not hit by it |
 | Continuous detection | refused to these parts | Rapier holds back the core and not the shell, and the two jerk: false peaks of 20 to 30 g |
 | At the end of the bend | the part goes on pushing with the same force and stops nothing more | a rigid stop gives hundreds of g. A thin post then goes through a wheel bent all the way: the price until parts can come off |
+| Pushed end on | the arm counts as at least half the distance from the attachment | a leg lying flat was as stiff as a rod: 23 g; now 6 g |
+| Bent wheels | they stand on the ground by their true lowest point, and the spring works by how far the hull sinks | measured along a slanting strut, a wheel sank a quarter of its radius into the ground |
 | When | as the shell: only if asked for. The game asks, tests and `lab` stay rigid, `--rigid` turns both off | no reference moves |
 | Numbers | optional table `[attachments]` with `wheels`, `wing`, `tail`, in N m; the most they bend is a constant: wheels 40 degrees, legs 80, wing and tail 90 | a new key changes nothing by default |
 | Repair | `R` straightens, `T` does not; a change in the parameters panel straightens | as for dents |
@@ -130,7 +132,8 @@ one more collider otherwise), and the cost of a step is within the noise. Hittin
    Tests: the table above as bounds; the same path without contact; the same twice; a wing tip that touches; a hard landing.
 2. **The files** (done). `[attachments]`, the width of a wheel, the radius of propeller and tail rotor; explanations in `assets/docs/parameters.toml`; values in the shipped files.
    Tests: every shipped vehicle is driven, flown or sailed, and lands hard, without bending.
-3. **The drawing.** Strips of one attachment hang on one entity at its pivot; the middle piece over the cabin stays on the hull; wheels and struts follow the bent hub.
+3. **The drawing** (done). Strips of one attachment hang on one entity at its pivot; the middle piece over the cabin stays on the hull; wheels and struts follow the bent hub.
+   Parts with `mount = "wing"`, such as the struts of the biplane, bend with the wing; vapour and trails start from where it is.
    The game asks for vehicles that bend. **Stop and let the user try**: the strengths are a matter of taste.
 4. **Effects.** Sound and sparks come from `take_impacts`; a bending part is heard once and not at every step.
 5. **Documents.** `bodywork.md`, `car.md`, `airplane.md`, `assets.md`, `architecture.md`, `testing.md`, `rapier-spike.md`, decision 0021; this section to one line.

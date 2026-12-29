@@ -136,10 +136,12 @@ size = [0.04, 0.72, 0.08]
 at = [0.3, 0.7, 0.15]
 mirrored = true
 
-# Struts between the wings, where the upper one is over the lower one and clear of its ailerons.
+# Struts between the wings, where the upper one is over the lower one and clear of its ailerons. They
+# bend with the wing of their side.
 [[parts]]
 shape = "box"
 paint = "grey"
+mount = "wing"
 size = [0.04, 1.36, 0.09]
 at = [1.9, 0.37, -0.2]
 mirrored = true
@@ -147,6 +149,7 @@ mirrored = true
 [[parts]]
 shape = "box"
 paint = "grey"
+mount = "wing"
 size = [0.04, 1.36, 0.09]
 at = [1.9, 0.37, 0.2]
 mirrored = true

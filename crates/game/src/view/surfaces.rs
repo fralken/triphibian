@@ -4,6 +4,7 @@
 use bevy::prelude::*;
 use triphibian_sim::{AirBrakeConfig, DVec3, FoilControl, FoilSpec, VehicleConfig};
 
+use super::bent::Holders;
 use super::parts::Paints;
 use super::shape::{self, Planform, Profile};
 use crate::files::vehicle_look::{AirBrakeLook, SurfacesLook};
@@ -40,39 +41,39 @@ pub(super) struct Flap {
     throw: f32,
 }
 
-/// The strips of a vehicle, and the angle in degrees through which each control turns its own.
-fn strips(vehicle: &VehicleConfig) -> (Vec<FoilSpec>, impl Fn(FoilControl) -> f64) {
-    let (strips, aileron, elevator, rudder, helm) = match vehicle {
-        VehicleConfig::Car(_) => (Vec::new(), 0.0, 0.0, 0.0, 0.0),
+/// The angle in degrees through which each control turns the strips of a vehicle.
+fn travel(vehicle: &VehicleConfig) -> impl Fn(FoilControl) -> f64 {
+    let (aileron, elevator, rudder, helm) = match vehicle {
         VehicleConfig::Plane(plane) => {
             let travel = &plane.travel;
-            let (aileron, elevator, rudder) = (travel.aileron, travel.elevator, travel.rudder);
-            (plane.strips(), aileron, elevator, rudder, 0.0)
+            (travel.aileron, travel.elevator, travel.rudder, 0.0)
         }
-        VehicleConfig::Boat(boat) => (boat.strips(), 0.0, 0.0, 0.0, boat.outboard.max_angle),
-        // Tailplane and fin have no moving parts: the rotors do the steering.
-        VehicleConfig::Helicopter(helicopter) => (helicopter.strips(), 0.0, 0.0, 0.0, 0.0),
+        VehicleConfig::Boat(boat) => (0.0, 0.0, 0.0, boat.outboard.max_angle),
+        // A car has no strips. Tailplane and fin of a helicopter have no moving parts: the rotors do
+        // the steering.
+        VehicleConfig::Car(_) | VehicleConfig::Helicopter(_) => (0.0, 0.0, 0.0, 0.0),
     };
-    let travel = move |control| match control {
+    move |control| match control {
         FoilControl::Aileron => aileron,
         FoilControl::Elevator => elevator,
         FoilControl::Rudder => rudder,
         FoilControl::Helm => helm,
-    };
-    (strips, travel)
+    }
 }
 
 /// Wings, tailplane and fin, one plate for each strip of the simulation, with a movable part
-/// at the back where the strip has a control.
+/// at the back where the strip has a control. Each hangs on what holds it, which may bend; the
+/// pieces across the fuselage stay on the hull.
 pub(super) fn spawn(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     paints: &Paints,
     look: &SurfacesLook,
     vehicle: &VehicleConfig,
-    hull: Entity,
+    holders: &Holders,
 ) {
-    let (strips, travel) = strips(vehicle);
+    let travel = travel(vehicle);
+    let (strips, on): (Vec<_>, Vec<_>) = vehicle.held_strips().into_iter().unzip();
     let tip_light = meshes.add(Cuboid::new(0.08, 0.08, 0.12));
     let widest = strips
         .iter()
@@ -106,7 +107,7 @@ pub(super) fn spawn(
                     ..default()
                 },
                 Visibility::default(),
-                ChildOf(hull),
+                ChildOf(holders.on(on.get(index).copied().flatten())),
             ))
             .id();
         // What is hinged takes the back of the profile, so that the two meet without a step.

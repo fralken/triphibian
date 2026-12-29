@@ -86,7 +86,7 @@ name = "width of the bow"
 text = "At its very front, as a share of the full width: near 0 is a point, 1 is square."
 
 [attachments]
-name = "what holds the parts"
+name = "strength of the parts"
 text = "How hard a blow wheels, wings and tail stand before they bend. They stay bent, and a vehicle with bent parts pulls aside."
 
 [attachments.wheels]

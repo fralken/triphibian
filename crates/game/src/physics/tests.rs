@@ -835,3 +835,51 @@ fn other_numbers_reach_a_vehicle_that_is_moving() {
     drive(&mut physics, 1.0, 1.0, |_| ());
     assert!(physics.state().velocity.length() > before.velocity.length());
 }
+
+#[test]
+fn a_bent_wing_stays_bent_until_the_flight_starts_again() {
+    let mut physics = Physics::new(
+        VehicleConfig::Plane(PlaneConfig::standard()),
+        &Scene::Flat(Arc::new(FlatWorld::new(
+            FlatConfig::from_toml(include_str!("../../../../assets/worlds/proving.toml"))
+                .expect("valid"),
+        ))),
+        None,
+        None,
+    );
+    let state = physics.state();
+    let ahead = state.rotation * DVec3::NEG_Z;
+    let right = state.rotation * DVec3::X;
+    physics.sim.add_obstacle(Obstacle {
+        half_extents: DVec3::new(0.15, 4.0, 0.15),
+        position: state.position + ahead * 8.0 + right * 3.0,
+        rotation: state.rotation,
+        surface: triphibian_sim::Surface {
+            friction: 0.6,
+            kind: triphibian_sim::SurfaceKind::Metal,
+        },
+    });
+    physics.sim.set_velocity(physics.id, ahead * 20.0);
+    drive(&mut physics, 0.0, 1.0, |_| ());
+    let most = |physics: &Physics| {
+        let bends = physics.sim.bends(physics.id);
+        bends
+            .iter()
+            .map(|b| b.angle_between(DQuat::IDENTITY))
+            .fold(0.0, f64::max)
+    };
+    let bent = most(&physics);
+    assert!(bent > 0.05, "bent by {bent}");
+    // What is drawn is where the air is felt.
+    let state = physics.state();
+    for (index, strip) in physics.strips.iter().enumerate() {
+        let tips = physics.telemetry().foils[index].tips;
+        let middle = state.rotation.inverse() * (tips[0].midpoint(tips[1]) - state.position);
+        let drawn = physics.on_strip(index, strip.position);
+        assert!(drawn.distance(middle) < 0.15, "{drawn} and {middle}");
+    }
+    physics.set_upright();
+    assert!((most(&physics) - bent).abs() < 1e-9);
+    physics.restart();
+    assert!(most(&physics) < 1e-9);
+}

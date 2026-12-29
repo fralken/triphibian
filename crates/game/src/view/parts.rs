@@ -6,6 +6,7 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 use bevy::prelude::*;
 use triphibian_sim::VehicleConfig;
 
+use super::bent::Holders;
 use super::shape::{self, Plan, Planform, Profile, Section};
 use super::{
     Hull, Wheels,
@@ -58,7 +59,8 @@ fn plan(vehicle: &VehicleConfig) -> Plan {
 fn pieces(part: &Part, scale: Vec3, plan: Plan) -> Vec<(Mesh, Transform)> {
     let scale = match part.mount {
         Mount::Hull => scale,
-        Mount::Engine | Mount::Propeller => Vec3::ONE,
+        // The place of these is that of the physics.
+        Mount::Engine | Mount::Propeller | Mount::Wing => Vec3::ONE,
     };
     let at = part.at * scale;
     let still = Transform::default();
@@ -227,15 +229,17 @@ pub(super) fn build(
             ChildOf(engine),
         ))
         .id();
+    let holders = Holders::spawn(&mut commands, vehicle, hull);
     let plan = plan(vehicle);
     let grid = Grid::of(vehicle);
     for part in &look.parts {
-        let parent = match part.mount {
-            Mount::Hull => hull,
-            Mount::Engine => engine,
-            Mount::Propeller => blades,
-        };
         for (mesh, transform) in pieces(part, look.scale, plan) {
+            let parent = match part.mount {
+                Mount::Hull => hull,
+                Mount::Engine => engine,
+                Mount::Propeller => blades,
+                Mount::Wing => holders.on_wing(transform.translation),
+            };
             let bends = grid
                 .filter(|_| part.mount == Mount::Hull)
                 .map(|grid| Bends::new(&mesh, transform, grid));
@@ -264,7 +268,14 @@ pub(super) fn build(
         }
     }
     if let Some(surfaces) = &look.surfaces {
-        surfaces::spawn(&mut commands, &mut meshes, &paints, surfaces, vehicle, hull);
+        surfaces::spawn(
+            &mut commands,
+            &mut meshes,
+            &paints,
+            surfaces,
+            vehicle,
+            &holders,
+        );
     }
     if let (Some(plates), Some(brake)) = (&look.air_brake, physics.air_brake()) {
         surfaces::spawn_air_brake(&mut commands, &mut meshes, &paints, plates, brake, hull);

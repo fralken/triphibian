@@ -31,8 +31,10 @@ const INSIDE: f64 = 0.05;
 const RESTING: f64 = 0.005;
 /// How closely a push must follow the direction in which a part leaves it to the hull.
 const ALONG: f64 = 0.7;
-/// The shortest arm about an attachment that is reckoned with, in metres.
+/// The shortest arm about an attachment that is reckoned with, in metres and as a share of the
+/// distance from it: a leg that is pushed end on buckles, and does not stand any force.
 const SHORTEST_ARM: f64 = 0.05;
+const BUCKLES: f64 = 0.5;
 
 /// Where a part is fixed, and how much it stands.
 #[derive(Clone, Copy, Debug)]
@@ -58,7 +60,18 @@ impl Attachment {
     }
 
     fn spent(&self) -> bool {
-        self.bend.angle_between(DQuat::IDENTITY) > self.spec.most
+        self.bend.angle_between(DQuat::IDENTITY) > self.spec.most - 1e-6
+    }
+
+    /// Bends it further, but no more than it can.
+    fn turn(&mut self, turn: DQuat) {
+        let bend = (turn * self.bend).normalize();
+        let angle = bend.angle_between(DQuat::IDENTITY);
+        self.bend = if angle > self.spec.most {
+            DQuat::IDENTITY.slerp(bend, self.spec.most / angle)
+        } else {
+            bend
+        };
     }
 }
 
@@ -370,7 +383,9 @@ impl PhysicsHooks for Contacts<'_> {
             let (stands, arm) = match (held, part.spec.fixing) {
                 (Some(held), _) => {
                     let pivot = hull.position().transform_point(held.spec.pivot);
-                    let arm = (point - pivot).cross(normal).length().max(SHORTEST_ARM);
+                    let reach = point - pivot;
+                    let shortest = SHORTEST_ARM.max(BUCKLES * reach.length());
+                    let arm = reach.cross(normal).length().max(shortest);
                     (held.spec.strength / arm, arm)
                 }
                 (None, Fixing::Gives(force)) => (force, 1.0),
@@ -433,7 +448,7 @@ impl Met {
                 let pivot = pose.transform_point(held.spec.pivot);
                 let axis = (m.point - pivot).cross(m.normal).normalize_or_zero();
                 let turn = DQuat::from_axis_angle(pose.rotation.inverse() * axis, m.way);
-                held.bend = (turn * held.bend).normalize();
+                held.turn(turn);
             }
             own.owed.push((m.point, m.normal * m.push + m.rub));
             Yield {

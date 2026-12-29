@@ -220,7 +220,7 @@ impl PlaneConfig {
     }
 
     /// Every strip with the attachment it hangs on: those of the legs come first.
-    fn held_strips(&self) -> Vec<(FoilSpec, Option<usize>)> {
+    pub(crate) fn held_strips(&self) -> Vec<(FoilSpec, Option<usize>)> {
         let on: Vec<_> = self.roots().on(self.gear.len()).collect();
         self.strips().into_iter().zip(on).collect()
     }

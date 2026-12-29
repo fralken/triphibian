@@ -4,7 +4,7 @@ use bevy::prelude::*;
 use triphibian_sim::{
     AirBrakeConfig, DQuat, DVec3, EngineTelemetry, FoilSpec, GRAVITY, Ground, HelicopterConfig,
     Impact, JetConfig, Obstacle, SEA_LEVEL, STEP, Simulation, Splash, Start, Telemetry,
-    VehicleConfig, VehicleId, VehicleSpec, VehicleState, dry_land, open_water,
+    VehicleConfig, VehicleId, VehicleState, dry_land, open_water,
 };
 
 use crate::scene::{Origin, Scene};
@@ -119,12 +119,17 @@ fn launch_speed(config: &VehicleConfig) -> f64 {
     }
 }
 
-/// The lifting strips of an aircraft.
-fn strips(config: &VehicleConfig) -> Vec<FoilSpec> {
+/// The lifting strips of an aircraft, and what each hangs on: the index of the attachment and the point
+/// about which it bends. `None` for what does not bend.
+fn strips(config: &VehicleConfig) -> (Vec<FoilSpec>, Vec<Option<(usize, DVec3)>>) {
     match config {
-        VehicleConfig::Plane(plane) => plane.strips(),
-        VehicleConfig::Helicopter(helicopter) => helicopter.strips(),
-        VehicleConfig::Car(_) | VehicleConfig::Boat(_) => Vec::new(),
+        VehicleConfig::Plane(_) | VehicleConfig::Helicopter(_) => {
+            let attached = config.attached();
+            let held = |on: Option<usize>| on.and_then(|on| Some((on, attached.get(on)?.pivot)));
+            let strips = config.held_strips().into_iter();
+            strips.map(|(strip, on)| (strip, held(on))).unzip()
+        }
+        VehicleConfig::Car(_) | VehicleConfig::Boat(_) => (Vec::new(), Vec::new()),
     }
 }
 
@@ -136,6 +141,7 @@ pub struct Physics {
     pub config: VehicleConfig,
     /// Lifting strips of an aircraft, in the order of their telemetry.
     pub strips: Vec<FoilSpec>,
+    held: Vec<Option<(usize, DVec3)>>,
     altitude: Option<f64>,
     previous: Pose,
     current: Pose,
@@ -203,18 +209,17 @@ impl Physics {
         let ground = environment
             .water_level(start.x, start.z, 0.0)
             .map_or(height, |level| level.max(height));
-        let id = sim.spawn(VehicleSpec {
-            shell: config.shell(),
-            ..config.vehicle(
-                DVec3::new(start.x, ground, start.z),
-                DQuat::from_rotation_y(start.yaw),
-            )
-        });
+        let id = sim.spawn(config.damageable(
+            DVec3::new(start.x, ground, start.z),
+            DQuat::from_rotation_y(start.yaw),
+        ));
         let pose = pose(&sim.state(id));
+        let (strips, held) = strips(&config);
         let mut physics = Self {
             sim,
             id,
-            strips: strips(&config),
+            strips,
+            held,
             config,
             altitude,
             previous: pose,
@@ -233,17 +238,11 @@ impl Physics {
     }
 
     /// Goes on with other numbers for the vehicle, of the same kind, from where it is and as it moves. It
-    /// comes out without dents.
+    /// comes out without dents, and straight.
     pub fn revise(&mut self, config: VehicleConfig) {
-        let spec = config.vehicle(DVec3::ZERO, DQuat::IDENTITY);
-        self.sim.replace(
-            self.id,
-            VehicleSpec {
-                shell: config.shell(),
-                ..spec
-            },
-        );
-        self.strips = strips(&config);
+        let spec = config.damageable(DVec3::ZERO, DQuat::IDENTITY);
+        self.sim.replace(self.id, spec);
+        (self.strips, self.held) = strips(&config);
         self.config = config;
     }
 
@@ -319,6 +318,18 @@ impl Physics {
             VehicleConfig::Plane(plane) => plane.air_brake.as_ref(),
             VehicleConfig::Car(_) | VehicleConfig::Boat(_) | VehicleConfig::Helicopter(_) => None,
         }
+    }
+
+    /// Where a point of a lifting strip is now that what holds the strip may be bent, both in hull
+    /// coordinates.
+    pub fn on_strip(&self, strip: usize, point: DVec3) -> DVec3 {
+        let Some((on, pivot)) = self.held.get(strip).copied().flatten() else {
+            return point;
+        };
+        let bends = self.sim.bends(self.id);
+        bends
+            .get(on)
+            .map_or(point, |bend| pivot + *bend * (point - pivot))
     }
 
     /// Whether the vehicle was asked to start, and to start again, in the air: what decides where

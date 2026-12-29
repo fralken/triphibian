@@ -1,6 +1,8 @@
 //! The vehicle as drawn: parts described by its look, and what the simulation moves: wheels that
-//! steer, spin and follow the suspension, control surfaces, propeller, rotors, lights, dents.
+//! steer, spin and follow the suspension, control surfaces, propeller, rotors, lights, dents, and
+//! what is bent.
 
+mod bent;
 mod dents;
 mod floats;
 mod gear;
@@ -29,6 +31,7 @@ impl Plugin for ViewPlugin {
                 (
                     move_hull,
                     move_wheels,
+                    bent::follow,
                     dents::bend,
                     lights::switch,
                     surfaces::move_flaps,
@@ -142,7 +145,8 @@ fn move_wheels(
     for (pivot, mut transform) in &mut pivots {
         if let Some(wheel) = wheels.get(pivot.0) {
             transform.translation = wheel.hub.as_vec3();
-            transform.rotation = Quat::from_rotation_y(-wheel.steer as f32);
+            // It steers about its strut, which may be bent.
+            transform.rotation = wheel.strut.as_quat() * Quat::from_rotation_y(-wheel.steer as f32);
         }
     }
     for (spin, mut transform) in &mut spins {

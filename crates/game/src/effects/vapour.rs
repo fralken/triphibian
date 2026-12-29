@@ -132,13 +132,14 @@ fn steer(
         let strip = &physics.strips[mist.strip];
         let over =
             strip.position + triphibian_sim::DVec3::Z * (strip.chord / 4.0) + strip.normal * 0.3;
+        let over = physics.on_strip(mist.strip, over);
         transform.translation = origin.drawn(state.position + state.rotation * over);
         let white = Color::srgb_u8(250, 252, 255).with_alpha(amount * OPAQUE);
         properties.set("colour", packed(white, daylight(hour.0)).into());
         properties.set("drift", Vec3::ZERO.into());
         let way = state.velocity.as_vec3() * time.delta_secs().min(LONGEST);
         properties.set("way", way.into());
-        let wide = state.rotation * (strip.across() * strip.span);
+        let wide = foil.tips[1] - foil.tips[0];
         properties.set("wide", wide.as_vec3().into());
         properties.set("share", (UNHURRIED / speed).min(1.0).sqrt().into());
     }

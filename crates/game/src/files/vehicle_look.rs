@@ -85,6 +85,8 @@ pub enum Mount {
     Engine,
     /// The hub of the propeller, which spins. A jet has none.
     Propeller,
+    /// The half of the wing it is nearest to, and bends with it. The origin is the centre of the hull box.
+    Wing,
 }
 
 /// Which part of the width of a hull a slab takes.
@@ -616,6 +618,9 @@ impl Part {
             return refuse(
                 "mount: only what has a propeller mounts parts elsewhere than on its hull",
             );
+        }
+        if self.mount == Mount::Wing && !wings {
+            return refuse("mount: only a plane has a wing");
         }
         let jet = matches!(vehicle, VehicleConfig::Plane(plane) if plane.engine.is_none());
         if jet && self.mount == Mount::Propeller {

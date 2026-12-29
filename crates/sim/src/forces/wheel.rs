@@ -83,6 +83,8 @@ pub(crate) struct Reading {
     pub compression: f64,
     /// Speed at which it is being squeezed.
     rate: f64,
+    /// How straight the strut stands on the ground: 1 unless it is bent.
+    stand: f64,
 }
 
 /// Torques on the axle during one step.
@@ -95,6 +97,12 @@ pub(crate) struct Torques {
     /// Inertia added by what is geared to the wheel, in kg m².
     pub inertia: f64,
 }
+
+/// The least cosine of the angle between the way a strut reaches and a surface that a wheel can stand on. A
+/// strut that is bent reaches the ground at a slant: there its place on the hull before the bend is what counts.
+const EDGE_ON: f64 = 0.3;
+/// The same for the strut itself once it is bent.
+const SLANTING: f64 = 0.1;
 
 pub(crate) struct Wheel {
     /// Top of the strut, in hull coordinates.
@@ -176,22 +184,57 @@ impl Wheel {
         self.wheel.radius
     }
 
-    /// The ground within reach of the strut at its full length.
+    /// The ground within reach of the strut at its full length, as far down the strut as if the wheel were
+    /// right at the end of it.
     pub fn ground(&self, step: &Step<'_>) -> Option<GroundHit> {
-        let state = step.body.mount(self.mount.expect("attached at spawn"));
+        let mount = self.mount.expect("attached at spawn");
+        let state = step.body.mount(mount);
+        let (_, strut) = step.body.on_hull(mount);
         let down = state.rotation * DVec3::NEG_Y;
-        let reach = self.suspension.rest_length + self.wheel.radius;
-        step.ground
-            .cast(state.position, down, reach)
-            // A wheel cannot stand on a surface seen nearly edge on, nor on the inside of a wall
-            // that its strut has gone into because the bodywork in front of it was crushed.
-            .filter(|hit| hit.distance > 0.0 && down.dot(hit.normal) < -0.3)
+        let length = self.suspension.rest_length;
+        let radius = self.wheel.radius;
+        // A strut that is bent meets the ground at a slant, and the wheel reaches further along it.
+        let upright = (strut * DVec3::Y).y;
+        let hit = step
+            .ground
+            .cast(
+                state.position,
+                down,
+                length + radius / upright.max(SLANTING),
+            )
+            .filter(|hit| hit.distance > 0.0)?;
+        // A wheel cannot stand on a surface seen nearly edge on, nor on the inside of a wall
+        // that its strut has gone into because the bodywork in front of it was crushed.
+        let below = state.rotation * strut.inverse() * DVec3::NEG_Y;
+        let facing = -down.dot(hit.normal);
+        if strut == DQuat::IDENTITY {
+            return (facing > EDGE_ON).then_some(hit);
+        }
+        if -below.dot(hit.normal) <= EDGE_ON || facing <= SLANTING {
+            return None;
+        }
+        // From the hub to the plane of the ground: less than the radius if the wheel leans to a side.
+        let lean = (state.rotation * DVec3::X).dot(hit.normal).abs().min(1.0);
+        let height = radius * (1.0 - lean * lean).sqrt() + self.wheel.width / 2.0 * lean;
+        let to_hub = hit.distance - height / facing;
+        let hub = state.position + down * to_hub;
+        (to_hub < length).then_some(GroundHit {
+            distance: (to_hub + radius).max(f64::MIN_POSITIVE),
+            point: hub - hit.normal * height,
+            ..hit
+        })
     }
 
     /// How the strut is squeezed by the ground that was found under it, if any.
     pub fn sense(&self, step: &Step<'_>, hit: Option<GroundHit>) -> Reading {
-        let state = step.body.mount(self.mount.expect("attached at spawn"));
+        let mount = self.mount.expect("attached at spawn");
+        let state = step.body.mount(mount);
         let down = state.rotation * DVec3::NEG_Y;
+        let bent = step.body.on_hull(mount).1 != DQuat::IDENTITY;
+        let stand = match &hit {
+            Some(hit) if bent => -down.dot(hit.normal),
+            _ => 1.0,
+        };
         let (compression, rate) = match &hit {
             Some(hit) => {
                 let length = (hit.distance - self.wheel.radius).max(0.0);
@@ -207,22 +250,26 @@ impl Wheel {
             hit,
             compression: compression.max(0.0),
             rate,
+            stand,
         }
     }
 
-    /// Force of spring, damper and bump stop. The ground can push but not pull.
+    /// Force of spring, damper and bump stop. The ground can push but not pull. A bent strut lies down
+    /// more than it is squeezed when the hull sinks: what counts is how far the hull does.
     pub fn spring_force(&self, reading: &Reading) -> f64 {
         if reading.hit.is_none() {
             return 0.0;
         }
         let s = &self.suspension;
-        let damping = if reading.rate > 0.0 {
+        let compression = reading.compression * reading.stand;
+        let rate = reading.rate * reading.stand;
+        let damping = if rate > 0.0 {
             s.damping_bump
         } else {
             s.damping_rebound
         };
-        let stop = s.bump_stop * (reading.compression - s.travel).max(0.0);
-        (s.stiffness * reading.compression + damping * reading.rate + stop).max(0.0)
+        let stop = s.bump_stop * (compression - s.travel).max(0.0);
+        (s.stiffness * compression + damping * rate + stop).max(0.0)
     }
 
     /// Spins the wheel, pushes the hull and reports.
