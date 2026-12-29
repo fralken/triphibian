@@ -59,6 +59,8 @@ must be buried below the ground (use `Obstacle::ramp`).
 
 ## Bodywork
 - `VehicleSpec::shell` is `None` unless asked for: the game asks, tests and references stay rigid (`docs/bodywork.md`).
+- `VehicleSpec::attachments` is the same: `VehicleConfig::damageable` gives both, `vehicle` neither. Parts that bend have no body of
+  their own, and a vehicle that touches nothing must move to the bit as a rigid one (`docs/decisions/0021-parts-that-yield-at-their-attachment.md`).
 - What is drawn must be where the physics has it: no part bends or moves in the drawing alone.
 
 ## Tyre and effect pitfalls

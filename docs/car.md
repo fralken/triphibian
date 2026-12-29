@@ -236,7 +236,8 @@ the windows. The price is a low cabin, about 0.17 m of glass and a 0.05 m roof o
 the box is still 0.21 m taller than the body over the bonnet and the boot, where nothing is drawn.
 A test keeps the roof at the top of the box.
 
-What is drawn on the hull is [dented](bodywork.md) with it; the wheels stay where they are.
+What is drawn on the hull is [dented](bodywork.md) with it. A wheel that meets a post or a wall is solid, and a hard blow
+[bends its strut](bodywork.md#parts-that-bend): it is drawn where it then stands, and the car pulls aside.
 
 ### Effects
 

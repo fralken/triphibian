@@ -9,12 +9,13 @@ A `Simulation` owns an `Environment` and any number of vehicles. Each `step` adv
 1/240 s, whatever the frame rate, so on one machine the same controls always give the same trajectory.
 
 A vehicle is a box-shaped hull (a Rapier rigid body) plus a list of `ForceModel`s. If it is asked for, a
-shell that can be dented goes around the hull ([bodywork.md](bodywork.md)). In one step:
+shell that can be dented goes around the hull, and wheels, wings and tail hang on attachments that can bend ([bodywork.md](bodywork.md)). In one step:
 
 1. terrain chunks are loaded around the vehicles;
 2. every hull takes a snapshot of its motion;
 3. every force model reads the snapshot and adds its forces;
-4. the sums are handed to Rapier, which moves the bodies and resolves contacts.
+4. the sums are handed to Rapier, which moves the bodies and resolves contacts;
+5. what was hit harder than its attachment stands is bent, and its push is added to the forces of the next step.
 
 No model sees what another did within the same step, so their order does not matter
 ([decision 0006](decisions/0006-forces-from-a-snapshot.md)).

@@ -231,8 +231,9 @@ An aircraft is not a box, so two things are given in the vehicle file instead of
   tip or the tail can touch the ground. They add no mass: the mass and the centre of mass are the
   ones in the file ([decision 0010](decisions/0010-strip-foils-and-hull-parts.md)).
 
-The fuselage can be [dented](bodywork.md). Wings, tail and propeller do not bend: a wing that hits a
-pole stops or turns the plane, and stays whole.
+The fuselage can be [dented](bodywork.md). Wheels, wings and tail that hit something
+[bend at their root](bodywork.md#parts-that-bend) and stay bent. The strips push from where they then are, so a plane with a bent
+wing rolls towards it by itself, by 15° a second with 24° of bend. A propeller gives way to what it touches and is not harmed.
 
 ## Wind
 
@@ -398,6 +399,6 @@ The wind is a rush of noise growing with the square of the airspeed; the warning
   or feathered propeller.
 - No Reynolds effects, and of the speed of sound only some [drag](#measured); the lift curve is the same at every speed.
 - Flaps are not modelled, and wheels that are out add no drag.
-- No fuel or engine failure, and dents do not change the flying.
+- No fuel or engine failure, and dents in the fuselage do not change the flying; bent wings and tail do.
 - One standard aircraft. Its shape is drawn from the same strips, so another file gives another
   aircraft, although the fuselage drawn is scaled from the hull's box.

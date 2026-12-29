@@ -12,13 +12,13 @@ At night every vehicle turns on its headlights.
 Vehicles and worlds are text files: [make your own](docs/assets.md) without building anything.
 A motorboat can be taken out on a sea with waves, a seaplane takes off from it and an amphibious car drives into it
 and out again; any car, plane or helicopter that reaches the water floats.
-What hits a wall is dented, and stays so until it goes back to the start.
+What hits a wall is dented, and wheels, wings and tail bend; it stays so until it goes back to the start, and drives accordingly.
 Skid marks, smoke, dust, sparks, wing-tip trails, mist over the wing, wake, spray and sound follow
 from the physics.
 Suspension, tyres, drivetrain, wings and terrain are our own: [how the car works](docs/car.md),
 [how the airplane flies](docs/airplane.md), [the helicopter](docs/helicopter.md), [the boat](docs/boat.md), [how the world is made](docs/world.md),
 [the physics underneath](docs/physics.md), [water and floating](docs/water.md),
-[bodywork that dents](docs/bodywork.md), [menu and instruments](docs/interface.md), [how it is tested](docs/testing.md).
+[bodywork that dents and parts that bend](docs/bodywork.md), [menu and instruments](docs/interface.md), [how it is tested](docs/testing.md).
 
 Vehicle, world and conditions are chosen in a menu, and every number of a vehicle can be changed while driving it.
 
@@ -54,7 +54,7 @@ any option the game starts at once, and the menu is a key away: the options are 
 | `--world <name or path>` | `endless` | generated: `endless`, `archipelago`, `desert`, `alps`; flat, with obstacles: `proving`, `slalom`; or a [file of your own](docs/assets.md#worlds) |
 | `--seed <number>` | 42 | which generated world: the same number always gives the same one |
 | `--assets <folder>` | `assets` | where the names of vehicles and worlds are looked up |
-| `--rigid` | off | bodywork that [does not dent](docs/bodywork.md) |
+| `--rigid` | off | a vehicle that [neither dents nor bends](docs/bodywork.md) |
 
 **How to start**
 
@@ -133,7 +133,7 @@ ten times the largest of its line (a zero up to 1000), and one that cannot be is
 Every number has its unit. Point at a name and the foot of the panel says what it is, what changing it does and what it is
 called in the file. The panel keeps to its corner of the window; drag its lower left corner to change its size. All the explanations are in [one file](assets/docs/parameters.toml).
 
-Nothing is written to the file: a new session begins with its numbers again. A vehicle that is changed loses its dents.
+Nothing is written to the file: a new session begins with its numbers again. A vehicle that is changed loses its dents, and what was bent is straight.
 
 ### The lab
 
@@ -203,7 +203,7 @@ cargo run --release -p triphibian-environment --example map -- 7 alps.ppm 40 ass
 | steer | A, D / Left, Right | left stick |
 | handbrake; with the throttle, revs the engine | Space | A |
 | back to the start, repaired | R | Select |
-| back on the wheels, with its dents; from the water, to dry land | T | Y |
+| back on the wheels, with its damage; from the water, to dry land | T | Y |
 | pause | P | |
 | menu | Esc | Start |
 | two hours later | N | |

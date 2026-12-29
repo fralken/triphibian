@@ -84,7 +84,7 @@ struct Options {
     /// Folder of the descriptions of vehicles and worlds.
     #[arg(long, default_value = "assets")]
     assets: PathBuf,
-    /// Bodywork that does not dent, whatever the vehicle description says.
+    /// A vehicle that neither dents nor bends, whatever its description says.
     #[arg(long)]
     rigid: bool,
     /// Let the vehicle do a short stunt by itself.

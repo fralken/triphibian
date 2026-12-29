@@ -78,6 +78,16 @@ instead.
 **A ray that starts inside a solid hits it at distance 0.** The strut of a wheel that a crushed nose had
 let into a wall stood on the inside of the wall and threw the car over. Such a hit is no ground.
 
+**Contacts can be changed before they are solved.** `PhysicsHooks::modify_solver_contacts` may clear them, which is how a [part that
+bends](bodywork.md#parts-that-bend) gives way. The collider must ask for it (`ActiveHooks`), and the engine may call it from several threads, in any order.
+
+**The filter of contact pairs is asked twice in a step**, the second time by the continuous detection. It holds back a rigid body and not the soft
+body around it, and the two then jerk by 20 to 30 g. The parts refuse the second call.
+
+**One more collider can move the last digits.** Even without mass it may change how the centre of mass of a body is rounded: 1e-9 m after 10 s.
+
+**A solid wheel catches on the seams** between two terrain meshes, so wheels do not collide with the group of the terrain.
+
 ## Cost
 
 One step, one body, on an Intel i9-8950HK (`step_cost`):

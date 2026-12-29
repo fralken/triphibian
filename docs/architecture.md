@@ -46,12 +46,13 @@ flowchart TB
 ```text
 sim/src/
   simulation, body, ground, terrain    the loop, and what force models see of the world
-  shell, impact, telemetry             bodywork, and what a step reports
+  shell, attachment                    bodywork that dents, parts that bend
+  impact, telemetry                    what a step reports
   controls, error
   forces/      tyre, wheel, drivetrain, running_gear, gear, foil, propeller, jet, outboard, floating, drag, air_brake,
                stabiliser, rotor, hold
   vehicles/    car, plane, boat, helicopter   what the file of each says, and which forces it is made of
-               hull, floats, vehicle   the hull, a pair of floats, the choice between the four
+               hull, floats, attachments, vehicle   the hull, a pair of floats, what holds the parts, the choice between the four
 ```
 
 A vehicle is put together from forces that do not know it, so `vehicles` uses `forces` and never the
@@ -162,11 +163,11 @@ schedules `NewSession` and `NewVehicle` build it again. That is why no system ru
 
 | Reader | From `Physics` | Also from |
 |---|---|---|
-| `view` | pose, wheels, engines, controls, dents | `VehicleLook` |
+| `view` | pose, wheels, engines, controls, dents, bends | `VehicleLook` |
 | `effects` | wheels, foils, wet cells, splashes, impacts | both looks |
 | `camera` | pose, stall, jolt, height of the ground and the sea | `VehicleLook`, `Scene`, the mouse and the right stick |
 | `hud` | speed, engine, flight, place, forces for the arrows | `Scene`: seed, wind, waves; the time of day |
-| `audio` | engine, wheels, speed in water, splashes, impacts, stall warning | `VehicleLook` |
+| `audio` | engine, wheels, speed in water, splashes, impacts, work that bends parts, stall warning | `VehicleLook` |
 | `world` | time of the waves, pose of the hull that keeps the sea out | `Scene`, both looks, the camera |
 
 **One frame.** The simulator runs at its own rate, so a frame holds as many steps as fit in it: four at 60 frames a
@@ -243,6 +244,7 @@ return one `Sample` for each step. The test keeps one in 60 and fails if any has
 | integration, contacts, friction, joints | tyres, suspension, drivetrain |
 | rigid and soft bodies, springs that take a permanent set | wings, rudders, keel, propellers, buoyancy |
 | | what is core and what is shell, and their masses |
+| | which contacts bend a part, and how far |
 | collision shapes | world generation, wind, waves |
 
 ## Conventions
@@ -330,6 +332,7 @@ pictures and sound:
 | rotor | speed, lean of the disc, thrust | rotor as drawn, beat of the blades, instruments |
 | impacts | for each thing touched: point, normal, sum and strongest value of the push, sliding speed, surface, since last taken | sparks, dust, crunch, scrape |
 | dents | how far each node of the bodywork has moved, and a counter of the changes | bending the parts drawn on the hull |
+| bends | how far each attachment is turned | wings, tail and what hangs on them, as drawn; crunch |
 | hull in water | wet part of each cell, how much of it, force, push of the faces | wake, rush of water |
 | splashes | for each cell: sum and strongest value of the push, since last taken | spray, thump |
 

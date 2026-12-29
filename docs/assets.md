@@ -110,6 +110,13 @@ rigid. Each of its keys can be left out:
 | `yield_strain` | 0.03 | above 0, up to 0.2 |
 | `crush` | 0.5 | 0.1 to 0.8 |
 
+**Parts that bend.** `[attachments]`, the [strength of what holds them](bodywork.md#parts-that-bend) in N m, is optional too. Without it they are
+rigid. If it is there it must have a key for all that the vehicle has, and no others: `wheels` for a car or a landing gear, `wing` and `tail` for the
+halves of each. As a start, take those of the shipped vehicle closest in mass and speed, and see that a hard landing bends nothing.
+
+Two more keys say how large a part is for what it hits: `width` in `[wheel]` (0.2 m if left out), and `radius` in `[engine]` and
+`[tail_rotor]`, without which the blades touch nothing. Give them the sizes that the look file draws.
+
 ### Example: a long car
 
 1. Copy `assets/vehicles/car.toml` to `assets/vehicles/limo.toml`, and change

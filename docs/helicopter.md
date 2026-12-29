@@ -32,7 +32,8 @@ instead of letting go. The controls are in the [README](../README.md#flying-the-
 | `Drag`, `Floating` | the air on the cabin, the [water](water.md) under it |
 
 There are no wheels. The skids, in place of which there may be [floats](#on-floats), are two solid boxes without springs. The boom is one more box, and the rotor two thin
-ones, crossed, so that it hits what it reaches. The cabin can be [dented](bodywork.md).
+ones, crossed, so that it hits what it reaches. The cabin can be [dented](bodywork.md), and tailplane and
+fin [bend](bodywork.md#parts-that-bend). The tail rotor gives way to what it touches.
 
 ## The rotor
 
@@ -179,7 +180,7 @@ faint disc together. With `F` a white arrow shows the thrust of the rotor.
 
 - No rotor sinking into its own wash, a real danger in a fast vertical descent: the speed of the air is only kept within bounds there.
 - Leaning the disc one way does not lean it the other way too, as it does on a real one.
-- The tail rotor is a push at a point. Its size is only in the look, and it touches nothing. Nor do the legs of the skids.
+- The tail rotor is a push at a point. The legs of the skids touch nothing.
 - Nothing breaks: turned over, the rotor goes on turning unharmed. There is no way to stop the engine in the game.
 - Afloat, it drifts at 0.5 m/s, pushed by the tail rotor.
 - No dust or spray blown up by the rotor, and no loads on a rope.

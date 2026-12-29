@@ -31,6 +31,6 @@ springs can take a permanent set ([evaluation](../rapier-spike.md)).
 - Handling is the same within centimetres, and no reference moved.
 - A step of the car costs four times as much, and 1.24 ms on its roof.
 - The middle of a vehicle cannot be crushed, and wheels and wings do not bend. Damage that changes the driving
-  needs models of its own.
+  needs models of its own, which came with [decision 0021](0021-parts-that-yield-at-their-attachment.md).
 - A crushed nose lets a wheel into the wall. A strut that starts inside a solid must find nothing to stand on, or
   the car climbs the wall from inside and is thrown over.
