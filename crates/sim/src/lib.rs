@@ -5,6 +5,7 @@
 //! [`Body`] traits. See `docs/physics.md`.
 #![warn(missing_docs)]
 
+mod attachment;
 mod body;
 mod controls;
 mod error;
@@ -17,6 +18,7 @@ mod telemetry;
 mod terrain;
 mod vehicles;
 
+pub use attachment::AttachmentSpec;
 pub use body::{Body, MountId, MountState};
 pub use controls::Controls;
 pub use error::ConfigError;
@@ -30,14 +32,17 @@ pub use forces::{
 };
 pub use ground::{Ground, GroundHit};
 pub use shell::ShellConfig;
-pub use simulation::{HullPart, Obstacle, Simulation, VehicleId, VehicleSpec, VehicleState};
+pub use simulation::{
+    Fixing, HullPart, Obstacle, PartShape, Simulation, Touch, VehicleId, VehicleSpec, VehicleState,
+};
 pub use telemetry::{
     Contact, Dents, EngineTelemetry, FoilTelemetry, Impact, RotorTelemetry, Splash, Telemetry,
     WaterTelemetry, WheelTelemetry,
 };
 pub use vehicles::{
-    BoatConfig, BodyConfig, BoomConfig, CarConfig, FloatsConfig, HelicopterConfig, HullShape,
-    PlaneBodyConfig, PlaneConfig, SkidsConfig, TravelConfig, VehicleConfig,
+    AttachmentsConfig, BoatConfig, BodyConfig, BoomConfig, CarConfig, FloatsConfig,
+    HelicopterConfig, HullShape, PlaneBodyConfig, PlaneConfig, SkidsConfig, TravelConfig,
+    VehicleConfig,
 };
 
 pub use glam::{DQuat, DVec3};

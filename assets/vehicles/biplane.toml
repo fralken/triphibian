@@ -19,6 +19,12 @@ share = 0.35
 cells = [3, 2, 5]
 damping = 0.3
 
+# What holds the parts that bend, in N m: a harder blow bends them, and they stay bent. R straightens them.
+[attachments]
+wheels = 7000.0
+wing = 70000.0
+tail = 20000.0
+
 # The bodywork, which is dented by what it hits. See docs/bodywork.md.
 [shell]
 nodes = [3, 2, 7]
@@ -37,6 +43,7 @@ position = [0.0, 0.0, -2.2]
 # With the throttle closed the air turns the propeller, which brakes the aircraft as a flat plate
 # of this area would.
 idle_drag_area = 0.2
+radius = 0.95
 
 [travel]
 aileron = 24.0
@@ -52,6 +59,7 @@ fade_speed = 14.0
 [wheel]
 radius = 0.22
 inertia = 0.15
+width = 0.14
 
 [tyre]
 grip = 1.0

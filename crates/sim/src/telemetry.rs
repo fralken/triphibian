@@ -1,8 +1,9 @@
 //! Plain data published by the force models, for effects, sound and instruments.
 //!
-//! The simulation never reads it back, so effects cannot change a trajectory.
+//! No force model reads it back, so effects cannot change a trajectory. The simulation itself only takes
+//! from it where the wheels are, to know what they touch.
 
-use glam::DVec3;
+use glam::{DQuat, DVec3};
 use triphibian_environment::Surface;
 
 /// What the models of one vehicle reported during the last step.
@@ -69,6 +70,8 @@ pub struct WheelTelemetry {
     pub steer: f64,
     /// Centre of the wheel in hull coordinates.
     pub hub: DVec3,
+    /// How its strut is turned, in hull coordinates: not at all until it is bent.
+    pub strut: DQuat,
     /// Radius of the wheel, in metres.
     pub radius: f64,
 }
@@ -141,7 +144,7 @@ pub struct Dents<'a> {
     pub changes: u64,
 }
 
-/// The hull of a vehicle, bodywork, core and wings together, against one solid thing, over all the
+/// The hull of a vehicle, bodywork, core, wings and wheels together, against one solid thing, over all the
 /// steps since the impacts were last taken. Kept until then, as a [`Splash`] is.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Impact {

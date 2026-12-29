@@ -2,14 +2,15 @@
 
 use std::f64::consts::FRAC_PI_4;
 
-use glam::{DMat3, DQuat, DVec3};
+use glam::{DQuat, DVec3};
 use serde::Deserialize;
 
+use super::attachments::{Roots, strip_part, tail_rotor_part};
 use crate::error::{finite, positive, require};
 use crate::{
-    BuoyancyConfig, ConfigError, Drag, FloatPiece, Floating, FloatsConfig, Foil, FoilSpec,
-    ForceModel, Held, Hold, HoldConfig, HullPart, PlaneBodyConfig, Rotor, RotorConfig, ShellConfig,
-    SurfaceConfig, TailRotorConfig, VehicleSpec,
+    AttachmentSpec, AttachmentsConfig, BuoyancyConfig, ConfigError, Drag, FloatPiece, Floating,
+    FloatsConfig, Foil, FoilSpec, ForceModel, Held, Hold, HoldConfig, HullPart, PlaneBodyConfig,
+    Rotor, RotorConfig, ShellConfig, SurfaceConfig, TailRotorConfig, VehicleSpec,
 };
 
 /// The helicopter shipped with the simulator, also used by the tests.
@@ -76,6 +77,9 @@ pub struct HelicopterConfig {
     /// Bodywork that can be dented. Without it the hull is rigid.
     #[serde(default)]
     pub shell: Option<ShellConfig>,
+    /// What bends when it is hit hard. Without it nothing does.
+    #[serde(default)]
+    pub attachments: Option<AttachmentsConfig>,
 }
 
 impl HelicopterConfig {
@@ -131,6 +135,9 @@ impl HelicopterConfig {
                 "the stick of a helicopter moves no surfaces",
             ),
         ])?;
+        if let Some(attachments) = &self.attachments {
+            attachments.check(false, false, self.roots().has_tail())?;
+        }
         if let Some(buoyancy) = &self.buoyancy {
             buoyancy.check(half_length)?;
         }
@@ -150,6 +157,30 @@ impl HelicopterConfig {
     /// Every strip of the tail, mirrored ones included, in hull coordinates.
     pub fn strips(&self) -> Vec<FoilSpec> {
         SurfaceConfig::strips(&self.surfaces, |_, _| 0.0)
+    }
+
+    /// What holds the strips: all of them are tail.
+    fn roots(&self) -> Roots {
+        Roots::new(
+            &self.strips(),
+            -self.body.half_extents[1],
+            f64::NEG_INFINITY,
+        )
+    }
+
+    /// What the tail hangs on.
+    pub(crate) fn attached(&self) -> Vec<AttachmentSpec> {
+        let config = self.attachments.iter();
+        config.flat_map(|a| self.roots().attachments(a)).collect()
+    }
+
+    /// What is solid besides cabin, boom, tail, main rotor, and skids or floats once the helicopter can
+    /// be damaged.
+    pub(crate) fn solids(&self) -> Vec<HullPart> {
+        let rotor = self.tail_rotor;
+        let position = DVec3::from_array(rotor.position);
+        let part = |radius| tail_rotor_part(radius, position, self.body.mass);
+        rotor.radius.map(part).into_iter().collect()
     }
 
     /// Half the distance between the skids or floats, and half their length.
@@ -190,10 +221,8 @@ impl HelicopterConfig {
 
     /// What is solid besides the cabin: skids or floats, boom, tail, and the disc of the rotor.
     fn parts(&self) -> Vec<HullPart> {
-        let level = |half_extents: DVec3, position: DVec3| HullPart {
-            half_extents,
-            position,
-            rotation: DQuat::IDENTITY,
+        let level = |half_extents: DVec3, position: DVec3| {
+            HullPart::solid(half_extents, position, DQuat::IDENTITY)
         };
         let skids = self.skids.iter().flat_map(|skids| {
             [1.0, -1.0].map(|side| {
@@ -217,11 +246,12 @@ impl HelicopterConfig {
                 DVec3::from_array(self.rotor.position),
             )
         };
-        let tail = self.strips().into_iter().map(|strip| HullPart {
-            half_extents: DVec3::new(strip.span / 2.0, 0.04, strip.chord / 2.0),
-            position: strip.position + DVec3::Z * (strip.chord / 4.0),
-            rotation: DQuat::from_mat3(&DMat3::from_cols(strip.across(), strip.normal, DVec3::Z)),
-        });
+        let strips = self.strips();
+        let roots = self.roots();
+        let tail = strips
+            .iter()
+            .zip(roots.on(0))
+            .map(|(strip, on)| strip_part(strip, on));
         skids
             .chain(floats)
             .chain([boom, disc(0.0), disc(FRAC_PI_4)])
@@ -254,8 +284,8 @@ impl HelicopterConfig {
         }
         models.push(Box::new(Rotor::new(self.rotor, self.tail_rotor)));
         models.push(Box::new(Drag::new(body.drag_area, centre_of_mass)));
-        for strip in self.strips() {
-            models.push(Box::new(Foil::new(strip)));
+        for (strip, on) in self.strips().into_iter().zip(self.roots().on(0)) {
+            models.push(Box::new(Foil::new(strip).on(on)));
         }
         if let Some(floating) = self.floating() {
             models.push(Box::new(floating));

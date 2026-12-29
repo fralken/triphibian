@@ -68,7 +68,8 @@ fn the_same_mistake_is_refused_with_the_same_words_in_every_vehicle_that_can_mak
         (all, "drag_area", "-1.0"),
         (all, "share", "1.5"),
         (&["boat"], "skin", "0.5"),
-        (wheeled, "radius", "0.0"),
+        (&["car", "jet"], "radius", "0.0"),
+        (&["plane", "seaplane"], "radius", "-1.0"),
         (wheeled, "rest_length", "0.0"),
         (wheeled, "damping_bump", "-1.0"),
         (wheeled, "shape_long", "5.0"),
@@ -161,4 +162,30 @@ fn a_helicopter_has_skids_or_floats_and_not_both() {
         let what = refused(&with(vehicle, "mass", "9000.0"));
         assert!(what.contains("too heavy for its floats"), "{what}");
     }
+}
+
+#[test]
+fn the_attachments_are_those_that_the_vehicle_has() {
+    let with_table = |name: &str, text: &str| {
+        let mut table: toml::Table = file(name).parse().expect("valid TOML");
+        let attachments = text.parse::<toml::Table>().expect("valid TOML");
+        table.insert("attachments".to_owned(), toml::Value::Table(attachments));
+        table.to_string()
+    };
+    for (vehicle, text) in [
+        ("car", "wing = 9e4"),
+        ("car", "wheels = 1e4\ntail = 1e4"),
+        ("plane", "wheels = 9e3\nwing = 9e4"),
+        ("seaplane", "wheels = 9e3\nwing = 9e4\ntail = 9e3"),
+        ("helicopter", "wheels = 9e3\ntail = 9e3"),
+        ("helicopter", ""),
+    ] {
+        let what = refused(&with_table(vehicle, text));
+        assert!(
+            what.contains("all that the vehicle has"),
+            "{vehicle}: {what}"
+        );
+    }
+    let what = refused(&with_table("car", "wheels = 0.0"));
+    assert!(what.contains("positive strength"), "{what}");
 }

@@ -4,11 +4,13 @@
 use glam::{DQuat, DVec3};
 use serde::Deserialize;
 
+use super::attachments::{giving, wheel_parts};
 use crate::error::require;
 use crate::{
-    AxleConfig, BodyConfig, BrakeConfig, BuoyancyConfig, ConfigError, Drag, Drivetrain,
-    EngineConfig, Floating, ForceModel, GRAVITY, GearboxConfig, Outboard, OutboardConfig,
-    RunningGear, ShellConfig, SteeringConfig, TractionConfig, TyreConfig, VehicleSpec, WheelConfig,
+    AttachmentSpec, AttachmentsConfig, AxleConfig, BodyConfig, BrakeConfig, BuoyancyConfig,
+    ConfigError, Drag, Drivetrain, EngineConfig, Floating, ForceModel, GRAVITY, GearboxConfig,
+    HullPart, Outboard, OutboardConfig, RunningGear, ShellConfig, SteeringConfig, TractionConfig,
+    TyreConfig, VehicleSpec, WheelConfig,
 };
 
 /// The car shipped with the simulator, also used by the tests.
@@ -46,6 +48,9 @@ pub struct CarConfig {
     /// Bodywork that can be dented. Without it the hull is rigid.
     #[serde(default)]
     pub shell: Option<ShellConfig>,
+    /// What bends when it is hit hard. Without it nothing does, and the wheels hit nothing.
+    #[serde(default)]
+    pub attachments: Option<AttachmentsConfig>,
 }
 
 impl CarConfig {
@@ -87,6 +92,9 @@ impl CarConfig {
                 "a car with an outboard engine must float: it needs [buoyancy]",
             ),
         ])?;
+        if let Some(attachments) = &self.attachments {
+            attachments.check(true, false, false)?;
+        }
         let body = &self.body;
         if let Some(buoyancy) = &self.buoyancy {
             buoyancy.check(body.half_extents[2])?;
@@ -118,6 +126,24 @@ impl CarConfig {
             self.wheel.radius + axle.suspension.rest_length - compression - axle.height
         };
         (height(first, on_first) + height(last, 1.0 - on_first)) / 2.0
+    }
+
+    /// What the wheels hang on, in the order of the telemetry.
+    pub(crate) fn attached(&self) -> Vec<AttachmentSpec> {
+        let tops = self.axles.iter().flat_map(|axle| {
+            [-1.0, 1.0].map(|side| DVec3::new(side * axle.half_track, axle.height, axle.position))
+        });
+        let config = self.attachments.iter();
+        config.flat_map(|a| a.of_wheels(tops.clone())).collect()
+    }
+
+    /// What is solid besides the hull once it can be damaged.
+    pub(crate) fn solids(&self) -> Vec<HullPart> {
+        let wheels = wheel_parts(self.attached().len(), self.wheel.radius, self.wheel.width);
+        let bottom = -self.body.half_extents[1];
+        let fixing = giving(self.body.mass);
+        let outboard = self.outboard.iter().map(|o| o.part(bottom, fixing));
+        wheels.chain(outboard).collect()
     }
 
     fn running_gear(&self) -> RunningGear {

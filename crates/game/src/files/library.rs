@@ -203,6 +203,7 @@ pub fn world(asked: &str, assets: &Path) -> Result<(WorldFile, WorldLook), Box<d
 
 #[cfg(test)]
 mod tests {
+    use super::super::vehicle_look::Shape;
     use super::*;
     use triphibian_sim::WorldConfig;
 
@@ -278,6 +279,45 @@ mod tests {
         for name in names(&assets.join("worlds"), &[]) {
             world(&name, assets).unwrap_or_else(|e| panic!("{e}"));
         }
+    }
+
+    /// What hits things is as large as what is drawn.
+    #[test]
+    fn the_shipped_wheels_and_blades_are_drawn_as_large_as_they_are() {
+        let assets = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets"));
+        let mut seen = 0;
+        let mut same = |name: &str, physics: Option<f64>, drawn: Option<f32>| {
+            let drawn = drawn.expect("a size in the look");
+            let physics = physics.expect("a size in the physics");
+            assert!((physics - f64::from(drawn)).abs() < 1e-6, "{name}: {drawn}");
+            seen += 1;
+        };
+        for name in names(&assets.join("vehicles"), &[]) {
+            let (config, look, _) = vehicle(&name, assets).unwrap_or_else(|e| panic!("{e}"));
+            let width = look.wheels.as_ref().map(|wheels| wheels.width);
+            let (wheel, engine) = match &config {
+                VehicleConfig::Car(car) => (Some(&car.wheel), None),
+                VehicleConfig::Plane(plane) => (plane.wheel.as_ref(), plane.engine.as_ref()),
+                VehicleConfig::Boat(_) => (None, None),
+                VehicleConfig::Helicopter(helicopter) => {
+                    let drawn = look.helicopter.as_ref().map(|own| own.tail_radius);
+                    same(&name, helicopter.tail_rotor.radius, drawn);
+                    (None, None)
+                }
+            };
+            if let Some(wheel) = wheel {
+                same(&name, Some(wheel.width), width);
+            }
+            if let Some(engine) = engine {
+                let blades = look.parts.iter().find_map(|part| match part.shape {
+                    Shape::Blades { radius, .. } => Some(radius),
+                    _ => None,
+                });
+                same(&name, engine.radius, blades);
+            }
+        }
+        // Four cars and three planes on wheels, three propellers, two tail rotors.
+        assert_eq!(seen, 12);
     }
 
     #[test]

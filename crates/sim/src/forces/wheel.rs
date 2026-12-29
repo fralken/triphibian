@@ -56,14 +56,21 @@ pub struct WheelConfig {
     pub radius: f64,
     /// Moment of inertia about the axle, in kg m².
     pub inertia: f64,
+    /// Width in metres, for what it hits. The tyre does not depend on it.
+    #[serde(default = "usual_width")]
+    pub width: f64,
+}
+
+fn usual_width() -> f64 {
+    0.2
 }
 
 impl WheelConfig {
     /// Refuses values that make no physical sense.
     pub(crate) fn check(&self) -> Result<(), ConfigError> {
         require(&[(
-            positive(&[self.radius, self.inertia]),
-            "wheels need a positive radius and inertia",
+            positive(&[self.radius, self.inertia, self.width]),
+            "wheels need a positive radius, width and inertia",
         )])
     }
 }
@@ -95,6 +102,8 @@ pub(crate) struct Wheel {
     suspension: SuspensionConfig,
     wheel: WheelConfig,
     tyre: TyreConfig,
+    /// The attachment it hangs on.
+    on: Option<usize>,
     mount: Option<MountId>,
     deflection: Deflection,
     /// `None` until the first step, when the wheel takes the speed of the ground.
@@ -114,6 +123,7 @@ impl Wheel {
             suspension,
             wheel,
             tyre,
+            on: None,
             mount: None,
             deflection: Deflection::default(),
             spin: None,
@@ -121,8 +131,16 @@ impl Wheel {
         }
     }
 
+    /// The same wheel hanging on an attachment of the vehicle, counted from 0.
+    pub fn on(self, attachment: usize) -> Self {
+        Self {
+            on: Some(attachment),
+            ..self
+        }
+    }
+
     pub fn attach(&mut self, body: &mut dyn Body) {
-        self.mount = Some(body.attach(self.top));
+        self.mount = Some(body.attach_on(self.top, self.on));
     }
 
     pub fn reset(&mut self) {
@@ -218,7 +236,8 @@ impl Wheel {
     ) {
         let dt = step.dt;
         let radius = self.wheel.radius;
-        let state = step.body.mount(self.mount.expect("attached at spawn"));
+        let mount = self.mount.expect("attached at spawn");
+        let state = step.body.mount(mount);
         let heading = state.rotation * (DQuat::from_rotation_y(-steer) * DVec3::NEG_Z);
         let inertia = self.wheel.inertia + torques.inertia;
         let spin = *self
@@ -289,6 +308,7 @@ impl Wheel {
         self.angle = (self.angle + new_spin * dt) % std::f64::consts::TAU;
 
         let length = self.suspension.rest_length - reading.compression;
+        let (top, strut) = step.body.on_hull(mount);
         step.telemetry.wheels.push(WheelTelemetry {
             contact,
             load: if contact.is_some() { load } else { 0.0 },
@@ -300,7 +320,8 @@ impl Wheel {
             spin: new_spin,
             rotation: self.angle,
             steer,
-            hub: self.top - DVec3::Y * length,
+            hub: top - strut * DVec3::Y * length,
+            strut,
             radius,
         });
     }

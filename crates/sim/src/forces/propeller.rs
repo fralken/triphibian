@@ -33,6 +33,9 @@ pub struct PropellerConfig {
     /// it with the throttle closed, in m². None for 0, as for a propeller that is stopped.
     #[serde(default)]
     pub idle_drag_area: f64,
+    /// Radius of the blades, in metres. Without it they touch nothing.
+    #[serde(default)]
+    pub radius: Option<f64>,
 }
 
 impl PropellerConfig {
@@ -47,8 +50,9 @@ impl PropellerConfig {
             ]) && self.efficiency <= 1.0
                 && self.max_rpm >= self.idle_rpm
                 && finite(&self.position)
+                && self.radius.is_none_or(|radius| positive(&[radius]))
                 && not_negative(&[self.idle_drag_area]),
-            "the engine needs positive power and thrust, 0 < efficiency <= 1 and no negative drag",
+            "the engine needs positive power, thrust and radius, 0 < efficiency <= 1 and no negative drag",
         )])
     }
 

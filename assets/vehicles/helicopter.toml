@@ -30,6 +30,7 @@ stiffness = 30000.0
 [tail_rotor]
 position = [0.0, 0.5, 5.8]
 thrust = 1800.0
+radius = 0.75
 
 # The beam from the cabin to the tail rotor.
 [boom]
@@ -56,6 +57,10 @@ strength = 1.0
 share = 0.8
 cells = [3, 2, 5]
 damping = 0.3
+
+# What holds the parts that bend, in N m: a harder blow bends them, and they stay bent. R straightens them.
+[attachments]
+tail = 15000.0
 
 # The bodywork, which is dented by what it hits. See docs/bodywork.md.
 [shell]

@@ -4,10 +4,12 @@
 use glam::{DQuat, DVec3};
 use serde::Deserialize;
 
+use super::attachments::giving;
 use crate::error::require;
 use crate::{
     BodyConfig, BuoyancyConfig, ConfigError, Drag, Floating, Foil, FoilControl, FoilSpec,
-    ForceModel, Outboard, OutboardConfig, ShellConfig, SurfaceConfig, VehicleSpec, WATER_DENSITY,
+    ForceModel, HullPart, Outboard, OutboardConfig, ShellConfig, SurfaceConfig, VehicleSpec,
+    WATER_DENSITY,
 };
 
 /// The boat shipped with the simulator, also used by the tests.
@@ -87,6 +89,12 @@ impl BoatConfig {
     /// Half the width and half the length of the hull, in metres.
     pub fn footprint(&self) -> (f64, f64) {
         (self.body.half_extents[0], self.body.half_extents[2])
+    }
+
+    /// What is solid besides the hull once the boat can be damaged.
+    pub(crate) fn solids(&self) -> Vec<HullPart> {
+        let bottom = -self.body.half_extents[1];
+        vec![self.outboard.part(bottom, giving(self.body.mass))]
     }
 
     /// Height of the centre of the hull above calm water when the boat is at rest.

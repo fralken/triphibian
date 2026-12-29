@@ -161,10 +161,9 @@ impl FloatsConfig {
 
     /// The boxes of the floats, for collisions.
     pub(crate) fn parts(&self) -> impl Iterator<Item = HullPart> {
-        self.pieces().into_iter().map(|piece| HullPart {
-            half_extents: piece.half_extents,
-            position: piece.centre,
-            rotation: DQuat::from_rotation_x(piece.tilt),
+        self.pieces().into_iter().map(|piece| {
+            let rotation = DQuat::from_rotation_x(piece.tilt);
+            HullPart::solid(piece.half_extents, piece.centre, rotation)
         })
     }
 

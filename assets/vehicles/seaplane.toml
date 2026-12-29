@@ -19,6 +19,11 @@ share = 0.3
 cells = [3, 2, 5]
 damping = 0.3
 
+# What holds the parts that bend, in N m: a harder blow bends them, and they stay bent. R straightens them.
+[attachments]
+wing = 100000.0
+tail = 28000.0
+
 # The bodywork, which is dented by what it hits: nodes across, up and along the hull, share of the
 # mass that is in them, stiffness of the springs between them in Hz, the share of its length by
 # which a spring gives before it stays bent, and by which it can be bent at most.
@@ -39,6 +44,7 @@ position = [0.0, 0.0, -2.5]
 # With the throttle closed the air turns the propeller, which brakes the aircraft as a flat plate
 # of this area would. A propeller of 1.9 m has a disc of 2.8 m².
 idle_drag_area = 0.2
+radius = 0.95
 
 [travel]
 aileron = 22.0

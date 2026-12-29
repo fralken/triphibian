@@ -85,6 +85,25 @@ text = "The part in front that narrows."
 name = "width of the bow"
 text = "At its very front, as a share of the full width: near 0 is a point, 1 is square."
 
+[attachments]
+name = "what holds the parts"
+text = "How hard a blow wheels, wings and tail stand before they bend. They stay bent, and a vehicle with bent parts pulls aside."
+
+[attachments.wheels]
+name = "wheels"
+unit = "N m"
+text = "Of each wheel, on its leg or suspension. Smaller, a lighter blow bends it."
+
+[attachments.wing]
+name = "wing"
+unit = "N m"
+text = "Of each half, where it meets the hull. The same blow bends it more easily the nearer it is to the tip."
+
+[attachments.tail]
+name = "tail"
+unit = "N m"
+text = "Of the fin and of each half of the tailplane."
+
 [shell]
 name = "bodywork"
 text = "The skin round the hull that dents: nodes joined by springs. Without this table the hull is rigid."
@@ -240,6 +259,11 @@ name = "radius"
 unit = "m"
 text = "Larger lifts the vehicle, and works like a longer gear."
 
+[wheel.width]
+name = "width"
+unit = "m"
+text = "What of the wheel can hit things. The grip does not change with it."
+
 [wheel.inertia]
 name = "resistance to spinning"
 unit = "kg m²"
@@ -391,6 +415,11 @@ name = "place"
 each = ["x", "y", "z"]
 unit = "m"
 text = "Of the propeller."
+
+[engine.radius]
+name = "propeller radius"
+unit = "m"
+text = "What the propeller can hit things with. The thrust does not change with it."
 
 [engine.idle_drag_area]
 name = "drag at idle"
@@ -656,6 +685,11 @@ text = "Of the tail rotor."
 name = "thrust"
 unit = "N"
 text = "The most it pushes to either side. More turns faster."
+
+[tail_rotor.radius]
+name = "radius"
+unit = "m"
+text = "What the rotor can hit things with. The thrust does not change with it."
 
 [boom]
 name = "tail boom"

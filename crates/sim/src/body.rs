@@ -14,14 +14,24 @@ pub struct MountState {
     pub position: DVec3,
     /// Velocity in m/s, including the effect of rotation.
     pub velocity: DVec3,
-    /// Orientation of the hull the mount belongs to.
+    /// Orientation of what the mount is fixed to: the hull, or a part of it that may be bent.
     pub rotation: DQuat,
 }
 
 /// What a force model can do to the hull carrying it.
 pub trait Body {
     /// Registers a point given in hull coordinates (metres from the centre of the hull).
-    fn attach(&mut self, local: DVec3) -> MountId;
+    fn attach(&mut self, local: DVec3) -> MountId {
+        self.attach_on(local, None)
+    }
+
+    /// The same for a point that hangs on one of the attachments of the vehicle, counted from 0, and
+    /// moves with it when it bends. With no such attachment it is fixed to the hull.
+    fn attach_on(&mut self, local: DVec3, attachment: Option<usize>) -> MountId;
+
+    /// Where a mount is on the hull, and how what it is fixed to is turned there: as registered,
+    /// unless its attachment is bent.
+    fn on_hull(&self, id: MountId) -> (DVec3, DQuat);
 
     /// State of a mount at the start of the current step.
     fn mount(&self, id: MountId) -> MountState;
@@ -43,14 +53,20 @@ pub trait Body {
     fn response(&self, point: DVec3, direction: DVec3) -> f64;
 }
 
-/// [`Body`] for a rigid hull.
+/// Pivot and rotation of an attachment that is bent, in hull coordinates.
+pub(crate) type Bend = Option<(DVec3, DQuat)>;
+
+/// [`Body`] for a rigid hull, some parts of which may be bent.
 ///
 /// Models read a snapshot taken at the start of the step, and their forces are summed here and
 /// handed to Rapier together. No model sees the effect of another within a step, so the order in
 /// which models and vehicles are processed does not matter.
 #[derive(Default)]
 pub(crate) struct RigidMounts {
-    mounts: Vec<DVec3>,
+    /// Place on the hull, and attachment it hangs on.
+    mounts: Vec<(DVec3, Option<usize>)>,
+    /// One for each attachment.
+    pub bends: Vec<Bend>,
     position: DVec3,
     rotation: DQuat,
     centre_of_mass: DVec3,
@@ -87,14 +103,22 @@ impl RigidMounts {
     }
 
     fn world_point(&self, id: MountId) -> DVec3 {
-        self.position + self.rotation * self.mounts[id.0]
+        self.position + self.rotation * self.on_hull(id).0
     }
 }
 
 impl Body for RigidMounts {
-    fn attach(&mut self, local: DVec3) -> MountId {
-        self.mounts.push(local);
+    fn attach_on(&mut self, local: DVec3, attachment: Option<usize>) -> MountId {
+        self.mounts.push((local, attachment));
         MountId(self.mounts.len() - 1)
+    }
+
+    fn on_hull(&self, id: MountId) -> (DVec3, DQuat) {
+        let (local, attachment) = self.mounts[id.0];
+        match attachment.and_then(|on| *self.bends.get(on)?) {
+            Some((pivot, bend)) => (pivot + bend * (local - pivot), bend),
+            None => (local, DQuat::IDENTITY),
+        }
     }
 
     fn mount(&self, id: MountId) -> MountState {
@@ -102,7 +126,7 @@ impl Body for RigidMounts {
         MountState {
             position,
             velocity: self.velocity_at(position),
-            rotation: self.rotation,
+            rotation: self.rotation * self.on_hull(id).1,
         }
     }
 

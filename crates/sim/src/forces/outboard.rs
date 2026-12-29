@@ -3,13 +3,15 @@
 
 use std::f64::consts::TAU;
 
-use glam::DVec3;
+use glam::{DQuat, DVec3};
 use serde::Deserialize;
 
 use super::model::same;
 use super::propeller::thrust_at;
 use crate::error::{finite, positive, require};
-use crate::{Body, ConfigError, EngineTelemetry, ForceModel, Medium, MountId, Step};
+use crate::{
+    Body, ConfigError, EngineTelemetry, Fixing, ForceModel, HullPart, Medium, MountId, Step, Touch,
+};
 
 /// Radius of the propeller disc, in metres: the thrust fades as the disc leaves the water.
 const DISC: f64 = 0.18;
@@ -55,6 +57,25 @@ impl OutboardConfig {
                 && (0.0..=90.0).contains(&self.max_angle),
             "the outboard engine needs positive power and thrust, 0 < efficiency <= 1 and a helm of 0 to 90 degrees",
         )])
+    }
+}
+
+/// Half width and half length of the leg that carries the propeller, in metres.
+const LEG: [f64; 2] = [0.05, 0.12];
+
+impl OutboardConfig {
+    /// The leg under a hull whose bottom is at height `bottom`, down to the lowest blade. What pushes it
+    /// forwards is left to the stern in front of it.
+    pub(crate) fn part(&self, bottom: f64, fixing: Fixing) -> HullPart {
+        let [x, y, z] = self.position;
+        let (low, high) = (y - DISC, (y + DISC).max(bottom));
+        let half_extents = DVec3::new(LEG[0], (high - low) / 2.0, LEG[1]);
+        let position = DVec3::new(x, (low + high) / 2.0, z);
+        HullPart {
+            fixing,
+            touch: Touch::Except(DVec3::NEG_Z),
+            ..HullPart::solid(half_extents, position, DQuat::IDENTITY)
+        }
     }
 }
 

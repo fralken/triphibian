@@ -7,29 +7,87 @@ use glam::{DQuat, DVec3};
 use rapier3d_f64::prelude::*;
 use triphibian_environment::{Environment, ObstacleConfig, ObstacleShape, Surface, SurfaceKind};
 
+use crate::attachment::{Attached, Contacts, Yield};
 use crate::body::{Body, RigidMounts};
 use crate::ground::{RapierGround, vehicle_of};
-use crate::impact::pushes;
+use crate::impact::{Push, pushes};
 use crate::shell::{Shell, box_inertia, core_box, core_groups};
 use crate::terrain::Terrain;
 use crate::{
-    Controls, Dents, ForceModel, GRAVITY, Ground, Impact, STEP, ShellConfig, Splash, Step,
-    Telemetry,
+    AttachmentSpec, Controls, Dents, ForceModel, GRAVITY, Ground, Impact, STEP, ShellConfig,
+    Splash, Step, Telemetry,
 };
 
 /// Identifies a vehicle of a [`Simulation`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct VehicleId(pub(crate) usize);
 
-/// A further box of a hull, such as a wing: it collides but adds no mass of its own.
+/// The shape of a [`HullPart`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PartShape {
+    /// A box, given by its half sizes in metres.
+    Box(DVec3),
+    /// A wheel or the disc of a propeller, turning about its x axis.
+    Disc {
+        /// In metres.
+        radius: f64,
+        /// Along the axis, in metres.
+        width: f64,
+    },
+}
+
+/// How a [`HullPart`] is fixed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Fixing {
+    /// It is one with the hull.
+    Rigid,
+    /// It hangs on the one of the [`VehicleSpec::attachments`] with this number, and bends with it. With
+    /// no such attachment it is one with the hull.
+    Attachment(usize),
+    /// It is hit with this force at most, in newtons, and lets go of what pushes harder, as the
+    /// blades of a propeller do. Nothing of it stays bent.
+    Gives(f64),
+}
+
+/// Which contacts of a [`HullPart`] count.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Touch {
+    /// All of them.
+    All,
+    /// It is the wheel with this number in the telemetry, and follows it on its springs. They carry
+    /// it over the ground and whatever does not reach the height of its hub; the rest it hits.
+    Wheel(usize),
+    /// All but those that push it along this unit vector of the hull: they are left to the bodywork
+    /// that it stands in front of, as a propeller before the nose.
+    Except(DVec3),
+}
+
+/// A further part of a hull, such as a wing: it collides but adds no mass of its own.
 #[derive(Clone, Copy, Debug)]
 pub struct HullPart {
-    /// Half sizes in metres.
-    pub half_extents: DVec3,
-    /// Centre of the box in hull coordinates.
+    /// Its shape and size.
+    pub shape: PartShape,
+    /// Centre in hull coordinates.
     pub position: DVec3,
     /// Orientation in hull coordinates.
     pub rotation: DQuat,
+    /// How it is fixed.
+    pub fixing: Fixing,
+    /// Which contacts count.
+    pub touch: Touch,
+}
+
+impl HullPart {
+    /// A box that is one with the hull.
+    pub fn solid(half_extents: DVec3, position: DVec3, rotation: DQuat) -> Self {
+        Self {
+            shape: PartShape::Box(half_extents),
+            position,
+            rotation,
+            fixing: Fixing::Rigid,
+            touch: Touch::All,
+        }
+    }
 }
 
 /// Everything needed to put a vehicle in the world. The hull is a box.
@@ -42,8 +100,11 @@ pub struct VehicleSpec {
     pub centre_of_mass: DVec3,
     /// Moments of inertia about the hull axes, in kg m². `None` for that of an even box.
     pub inertia: Option<DVec3>,
-    /// Further boxes that collide with the world.
+    /// What collides with the world besides the hull.
     pub parts: Vec<HullPart>,
+    /// What holds the parts that bend when they are hit hard. Wheels and strips of wing know which one
+    /// they hang on; where there is none, they are one with the hull.
+    pub attachments: Vec<AttachmentSpec>,
     /// Friction coefficient of the hull when it scrapes something.
     pub friction: f64,
     /// Position of the centre of the hull.
@@ -69,6 +130,7 @@ impl VehicleSpec {
             centre_of_mass: DVec3::ZERO,
             inertia: None,
             parts: Vec::new(),
+            attachments: Vec::new(),
             friction: 0.5,
             position: DVec3::ZERO,
             rotation: DQuat::IDENTITY,
@@ -232,6 +294,8 @@ pub struct Simulation {
     hulls: Vec<RigidBodyHandle>,
     /// Shells, in the same order as `vehicles`. The hull of a vehicle that has one is its core.
     shells: Vec<Option<Shell>>,
+    /// Parts that bend, in the same order as `vehicles`.
+    attached: Vec<Attached>,
     surfaces: HashMap<ColliderHandle, Surface>,
     /// Colliders have changed since ray queries were last brought up to date.
     stale_queries: bool,
@@ -253,6 +317,7 @@ impl Simulation {
             vehicles: Vec::new(),
             hulls: Vec::new(),
             shells: Vec::new(),
+            attached: Vec::new(),
             surfaces: HashMap::new(),
             stale_queries: false,
             steps: 0,
@@ -324,14 +389,9 @@ impl Simulation {
             kind: SurfaceKind::Metal,
         };
         self.surfaces.insert(collider, skin);
+        let mut attached = Attached::new(&spec.attachments);
         for part in &spec.parts {
-            let half = part.half_extents;
-            let collider = ColliderBuilder::cuboid(half.x, half.y, half.z)
-                .position(Pose::from_parts(part.position, part.rotation))
-                .density(0.0)
-                .collision_groups(groups)
-                .friction(spec.friction);
-            let collider = self.world.insert_collider(collider, Some(hull));
+            let collider = attached.add(*part, hull, groups, spec.friction, &mut self.world);
             self.surfaces.insert(collider, skin);
         }
         let shell = spec.shell.map(|config| {
@@ -365,11 +425,12 @@ impl Simulation {
         });
         self.hulls.push(hull);
         self.shells.push(shell);
+        self.attached.push(attached);
     }
 
     /// Puts another vehicle in the place of this one, as when a number of its file is changed while it
     /// moves. The new one goes on from the position, the motion and the controls of the old, and its
-    /// parts from the state of the old ones: engines go on turning. It is not dented, and its
+    /// parts from the state of the old ones: engines go on turning. It is not dented or bent, and its
     /// telemetry is that of the old one until the next step.
     ///
     /// # Panics
@@ -393,6 +454,7 @@ impl Simulation {
         let old = self.vehicles.swap_remove(index);
         let hull = self.hulls.swap_remove(index);
         let shell = self.shells.swap_remove(index);
+        self.attached.swap_remove(index);
 
         let new = &mut self.vehicles[index];
         for model in &mut new.models {
@@ -455,7 +517,7 @@ impl Simulation {
     }
 
     /// Moves a vehicle and stops it, as after a crash. Its controls stay as they are, and its
-    /// telemetry is cleared: what it recorded was about the place it left. Dents stay: see
+    /// telemetry is cleared: what it recorded was about the place it left. Dents and bends stay: see
     /// [`Simulation::repair`].
     pub fn place(&mut self, vehicle: VehicleId, position: DVec3, rotation: DQuat) {
         let body = &mut self.world.bodies[self.hulls[vehicle.0]];
@@ -473,13 +535,16 @@ impl Simulation {
         self.vehicles[vehicle.0].telemetry.clear();
         self.vehicles[vehicle.0].splashes.clear();
         self.vehicles[vehicle.0].impacts.clear();
+        self.attached[vehicle.0].owed();
         self.stale_queries = true;
         self.prepare(true);
     }
 
-    /// Takes the dents out of a vehicle, wherever it is and however it moves. Nothing happens to
-    /// one without a shell.
+    /// Takes the dents out of a vehicle and straightens what is bent, wherever it is and however it
+    /// moves. Nothing happens to one that is rigid.
     pub fn repair(&mut self, vehicle: VehicleId) {
+        self.attached[vehicle.0].straighten();
+        self.vehicles[vehicle.0].mounts.bends.clear();
         if let Some(shell) = &mut self.shells[vehicle.0] {
             shell.repair(self.hulls[vehicle.0], &mut self.world);
             self.stale_queries = true;
@@ -532,23 +597,44 @@ impl Simulation {
                 .mounts
                 .apply_force_at(reaction.point, reaction.force);
         }
+        for (vehicle, attached) in self.vehicles.iter_mut().zip(&mut self.attached) {
+            for (point, force) in attached.owed() {
+                vehicle.mounts.apply_force_at(point, force);
+            }
+            attached.arrange(&vehicle.telemetry.wheels, &mut self.world);
+        }
         for (vehicle, hull) in self.vehicles.iter().zip(&self.hulls) {
             vehicle.mounts.load(&mut self.world.bodies[*hull]);
         }
-        self.world.step();
+        let contacts = Contacts::new(&self.attached, self.dt);
+        self.world.step_with_events(&contacts, &());
+        let yielded = contacts
+            .met()
+            .bend(&mut self.attached, &self.hulls, &self.world);
+        for (vehicle, attached) in self.vehicles.iter_mut().zip(&self.attached) {
+            vehicle.mounts.bends = attached.bent();
+        }
         self.steps += 1;
         for (shell, hull) in self.shells.iter_mut().zip(&self.hulls) {
             if let Some(shell) = shell {
                 shell.notice(*hull, &self.world);
             }
         }
-        self.gather_impacts();
+        self.gather_impacts(&yielded);
     }
 
-    /// Adds what the hulls touched in this step to the impacts. It only reads the world, so that
-    /// the motion does not depend on what is gathered, or taken.
-    fn gather_impacts(&mut self) {
-        for push in pushes(&self.world, &self.hulls, &self.shells) {
+    /// Adds what the hulls touched in this step, and what made their parts yield, to the impacts. It
+    /// only reads the world, so that the motion does not depend on what is gathered, or taken.
+    fn gather_impacts(&mut self, yielded: &[Yield]) {
+        let yielded = yielded.iter().map(|y| Push {
+            vehicle: y.vehicle,
+            other: y.other,
+            point: y.point,
+            normal: y.normal,
+            impulse: y.push * self.dt,
+        });
+        let pushes = pushes(&self.world, &self.hulls, &self.shells);
+        for push in pushes.into_iter().chain(yielded) {
             let velocity_of = |body: RigidBodyHandle| {
                 let core = vehicle_of(body, &self.hulls, &self.shells);
                 let body = core.map_or(body, |v| self.hulls[v]);
@@ -605,8 +691,8 @@ impl Simulation {
         std::mem::take(&mut self.vehicles[vehicle.0].splashes)
     }
 
-    /// What the hull of a vehicle hit or scraped since this was last asked, and forgets it. Wheels
-    /// are not part of the hull.
+    /// What the hull of a vehicle and its parts hit or scraped since this was last asked, and forgets
+    /// it. Wheels count only for what they hit, and not for the ground they roll on.
     pub fn take_impacts(&mut self, vehicle: VehicleId) -> Vec<Impact> {
         let taken = std::mem::take(&mut self.vehicles[vehicle.0].impacts);
         taken.into_iter().map(|(_, impact)| impact).collect()
@@ -616,6 +702,12 @@ impl Simulation {
     pub fn dents(&self, vehicle: VehicleId) -> Option<Dents<'_>> {
         let shell = self.shells[vehicle.0].as_ref()?;
         Some(shell.dents(self.hulls[vehicle.0], &self.world))
+    }
+
+    /// How far each of the attachments of a vehicle is bent, in hull coordinates and in the order of
+    /// [`VehicleSpec::attachments`].
+    pub fn bends(&self, vehicle: VehicleId) -> Vec<DQuat> {
+        self.attached[vehicle.0].bends()
     }
 
     /// What the models of a vehicle reported during the last step.
@@ -671,7 +763,9 @@ impl Simulation {
         }
         if self.stale_queries {
             // Rapier only shows new colliders to ray queries after a collision detection pass.
-            self.world.detect_collisions(&(), &());
+            // What it finds yielding is not kept: the step finds it again.
+            let contacts = Contacts::new(&self.attached, self.dt);
+            self.world.detect_collisions(&contacts, &());
             self.stale_queries = false;
         }
     }

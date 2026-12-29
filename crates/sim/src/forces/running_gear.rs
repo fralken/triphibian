@@ -148,7 +148,8 @@ pub struct RunningGear {
 }
 
 impl RunningGear {
-    /// Builds the axles, listed from front to back, with wheels all alike.
+    /// Builds the axles, listed from front to back, with wheels all alike. Each wheel hangs on the
+    /// attachment of the same number, counting left and then right of each axle.
     pub fn new(
         axles: &[AxleConfig],
         wheel: WheelConfig,
@@ -163,14 +164,15 @@ impl RunningGear {
         let wheelbase = rear - positions().fold(f64::MAX, f64::min);
         let axles = axles
             .iter()
-            .map(|axle| {
+            .enumerate()
+            .map(|(index, axle)| {
                 let on_side = |side: f64| {
                     let top = DVec3::new(side * axle.half_track, axle.height, axle.position);
                     Wheel::new(top, axle.suspension, wheel, tyre)
                 };
                 Axle {
                     config: axle.clone(),
-                    wheels: [on_side(-1.0), on_side(1.0)],
+                    wheels: [on_side(-1.0).on(2 * index), on_side(1.0).on(2 * index + 1)],
                 }
             })
             .collect();

@@ -172,14 +172,19 @@ pub struct TailRotorConfig {
     pub position: [f64; 3],
     /// Greatest push to either side, in newtons.
     pub thrust: f64,
+    /// Radius of the blades, in metres. Without it they touch nothing.
+    #[serde(default)]
+    pub radius: Option<f64>,
 }
 
 impl TailRotorConfig {
     /// Refuses values that make no physical sense.
     pub(crate) fn check(&self) -> Result<(), ConfigError> {
         require(&[(
-            finite(&self.position) && positive(&[self.thrust]),
-            "a tail rotor needs a place and a positive push",
+            finite(&self.position)
+                && positive(&[self.thrust])
+                && self.radius.is_none_or(|radius| positive(&[radius])),
+            "a tail rotor needs a place, a positive push and no negative radius",
         )])
     }
 }

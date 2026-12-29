@@ -63,8 +63,8 @@ impl VehicleConfig {
         }
     }
 
-    /// The bodywork the file asks for. [`VehicleConfig::vehicle`] leaves it out: whoever wants a
-    /// vehicle that can be dented puts it in [`VehicleSpec::shell`].
+    /// The bodywork the file asks for. [`VehicleConfig::vehicle`] leaves it out, and
+    /// [`VehicleConfig::damageable`] puts it in.
     pub fn shell(&self) -> Option<ShellConfig> {
         match self {
             Self::Car(car) => car.shell,
@@ -74,14 +74,16 @@ impl VehicleConfig {
         }
     }
 
-    /// Leaves out the bodywork that can be dented.
+    /// Leaves out the bodywork that can be dented and the attachments that can be bent.
     pub fn make_rigid(&mut self) {
-        *match self {
-            Self::Car(car) => &mut car.shell,
-            Self::Plane(plane) => &mut plane.shell,
-            Self::Boat(boat) => &mut boat.shell,
-            Self::Helicopter(helicopter) => &mut helicopter.shell,
-        } = None;
+        match self {
+            Self::Car(car) => (car.shell, car.attachments) = (None, None),
+            Self::Plane(plane) => (plane.shell, plane.attachments) = (None, None),
+            Self::Boat(boat) => boat.shell = None,
+            Self::Helicopter(helicopter) => {
+                (helicopter.shell, helicopter.attachments) = (None, None);
+            }
+        }
     }
 
     /// Half width, half height and half length of the hull, in metres.
@@ -168,6 +170,24 @@ impl VehicleConfig {
             Self::Boat(boat) => boat.ride_height(),
             Self::Helicopter(helicopter) => helicopter.ride_height(),
         }
+    }
+
+    /// The same as [`vehicle`](Self::vehicle), but with bodywork that is dented and attachments that
+    /// bend, if the file asks for either: all that is drawn then hits what it meets.
+    pub fn damageable(&self, ground: DVec3, rotation: DQuat) -> VehicleSpec {
+        let mut spec = self.vehicle(ground, rotation);
+        spec.shell = self.shell();
+        let (attachments, solids) = match self {
+            Self::Car(car) => (car.attached(), car.solids()),
+            Self::Plane(plane) => (plane.attached(), plane.solids()),
+            Self::Boat(boat) => (Vec::new(), boat.solids()),
+            Self::Helicopter(helicopter) => (helicopter.attached(), helicopter.solids()),
+        };
+        if spec.shell.is_some() || !attachments.is_empty() {
+            spec.attachments = attachments;
+            spec.parts.extend(solids);
+        }
+        spec
     }
 
     /// The vehicle standing on `ground`, turned by `rotation`; one that is

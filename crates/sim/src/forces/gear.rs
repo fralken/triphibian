@@ -133,7 +133,7 @@ pub struct Gear {
 }
 
 impl Gear {
-    /// Builds the legs, with wheels all alike. `stall_speed` of the aircraft, in m/s, is what those
+    /// Builds the legs, with wheels all alike. Each hangs on the attachment of the same number. `stall_speed` of the aircraft, in m/s, is what those
     /// that fold go by.
     pub fn new(
         legs: &[LegConfig],
@@ -144,9 +144,11 @@ impl Gear {
     ) -> Self {
         let legs = legs
             .iter()
-            .map(|leg| {
+            .enumerate()
+            .map(|(index, leg)| {
                 let top = DVec3::from_array(leg.position);
-                (*leg, Wheel::new(top, leg.suspension, wheel, tyre))
+                let wheel = Wheel::new(top, leg.suspension, wheel, tyre);
+                (*leg, wheel.on(index))
             })
             .collect();
         Self {

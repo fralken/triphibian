@@ -27,6 +27,7 @@ stiffness = 40000.0
 [tail_rotor]
 position = [0.0, 0.6, 6.5]
 thrust = 2400.0
+radius = 0.85
 
 [boom]
 height = 0.35
@@ -65,6 +66,10 @@ strength = 1.0
 share = 0.8
 cells = [3, 2, 5]
 damping = 0.3
+
+# What holds the parts that bend, in N m: a harder blow bends them, and they stay bent. R straightens them.
+[attachments]
+tail = 19000.0
 
 [shell]
 nodes = [3, 2, 7]

@@ -16,6 +16,10 @@ share = 0.35
 cells = [3, 2, 5]
 damping = 0.3
 
+# What holds the parts that bend, in N m: a harder blow bends them, and they stay bent. R straightens them.
+[attachments]
+wheels = 12000.0
+
 # The bodywork, which is dented by what it hits: nodes across, up and along the hull, share of the
 # mass that is in them, stiffness of the springs between them in Hz, the share of its length by
 # which a spring gives before it stays bent, and by which it can be bent at most.
@@ -59,6 +63,7 @@ limit = 1.3
 [wheel]
 radius = 0.33
 inertia = 1.2
+width = 0.22
 
 [tyre]
 grip = 1.25

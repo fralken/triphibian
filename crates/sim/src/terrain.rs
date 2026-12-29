@@ -19,6 +19,9 @@ const KEEP_REACH: f64 = 40.0;
 /// height of a chunk is taken.
 const CLEAR_ABOVE: f64 = 50.0;
 
+/// What the terrain belongs to, so that wheels, which their springs carry over it, can leave it out.
+pub(crate) const TERRAIN_GROUP: Group = Group::GROUP_4;
+
 /// Index of a chunk along x and z.
 type Key = (i64, i64);
 
@@ -135,6 +138,11 @@ fn chunk(environment: &dyn Environment, (cx, cz): Key) -> ColliderBuilder {
         .expect("a regular grid is a valid mesh")
         .translation(Vector::new(west, 0.0, north))
         .friction(friction)
+        .collision_groups(InteractionGroups::new(
+            TERRAIN_GROUP,
+            Group::ALL,
+            InteractionTestMode::And,
+        ))
 }
 
 #[cfg(test)]

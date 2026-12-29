@@ -245,7 +245,7 @@ pub struct HelicopterLook {
     /// Blades of the main rotor. The more there are the narrower they are, and the quicker their
     /// beat.
     pub blades: usize,
-    /// Radius of the tail rotor, in metres: the physics only has its push.
+    /// Radius of the tail rotor, in metres.
     pub tail_radius: f32,
     /// Paints of the blades and hubs of both rotors, of the boom and of the skids, if it has them.
     pub blade: String,

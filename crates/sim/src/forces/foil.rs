@@ -237,6 +237,8 @@ pub struct Foil {
     forward: DVec3,
     normal: DVec3,
     across: DVec3,
+    /// The attachment it hangs on.
+    on: Option<usize>,
     mount: Option<MountId>,
 }
 
@@ -249,7 +251,16 @@ impl Foil {
             normal: spec.normal * cos - DVec3::NEG_Z * sin,
             across: spec.across(),
             spec,
+            on: None,
             mount: None,
+        }
+    }
+
+    /// The same strip hanging on an attachment of the vehicle, counted from 0, if on any.
+    pub fn on(self, attachment: Option<usize>) -> Self {
+        Self {
+            on: attachment,
+            ..self
         }
     }
 }
@@ -338,7 +349,7 @@ impl Foil {
 
 impl ForceModel for Foil {
     fn attach(&mut self, body: &mut dyn Body) {
-        self.mount = Some(body.attach(self.spec.position));
+        self.mount = Some(body.attach_on(self.spec.position, self.on));
     }
 
     fn apply(&mut self, step: &mut Step<'_>) {

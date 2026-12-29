@@ -1,15 +1,17 @@
 //! Aircraft described in text files: a hull, lifting surfaces, a propeller or a jet, and landing
 //! gear or floats.
 
-use glam::{DMat3, DQuat, DVec3};
+use glam::{DQuat, DVec3};
 use serde::Deserialize;
 
+use super::attachments::{Roots, propeller_part, strip_part, wheel_parts};
 use crate::error::{not_negative, require};
 use crate::{
-    AIR_DENSITY, AirBrake, AirBrakeConfig, BuoyancyConfig, ConfigError, Drag, FloatPiece, Floating,
-    FloatsConfig, Foil, FoilControl, FoilSpec, ForceModel, GRAVITY, Gear, GroundSteeringConfig,
-    HullPart, Jet, JetConfig, LegConfig, PlaneBodyConfig, Propeller, PropellerConfig, ShellConfig,
-    Stabiliser, StabiliserConfig, SurfaceConfig, TyreConfig, VehicleSpec, WheelConfig,
+    AIR_DENSITY, AirBrake, AirBrakeConfig, AttachmentSpec, AttachmentsConfig, BuoyancyConfig,
+    ConfigError, Drag, FloatPiece, Floating, FloatsConfig, Foil, FoilControl, FoilSpec, ForceModel,
+    GRAVITY, Gear, GroundSteeringConfig, HullPart, Jet, JetConfig, LegConfig, PlaneBodyConfig,
+    Propeller, PropellerConfig, ShellConfig, Stabiliser, StabiliserConfig, SurfaceConfig,
+    TyreConfig, VehicleSpec, WheelConfig,
 };
 
 /// The aircraft shipped with the simulator, also used by the tests.
@@ -80,6 +82,9 @@ pub struct PlaneConfig {
     /// Bodywork that can be dented. Without it the hull is rigid.
     #[serde(default)]
     pub shell: Option<ShellConfig>,
+    /// What bends when it is hit hard. Without it nothing does, and the wheels hit nothing.
+    #[serde(default)]
+    pub attachments: Option<AttachmentsConfig>,
 }
 
 impl PlaneConfig {
@@ -159,6 +164,10 @@ impl PlaneConfig {
                 "a mirrored rudder would push both ways: write a surface for each side",
             ),
         ])?;
+        if let Some(attachments) = &self.attachments {
+            let roots = self.roots();
+            attachments.check(!self.gear.is_empty(), roots.has_wing(), roots.has_tail())?;
+        }
         let body = &self.body;
         if let Some(buoyancy) = &self.buoyancy {
             buoyancy.check(body.half_extents[2])?;
@@ -192,12 +201,50 @@ impl PlaneConfig {
         })
     }
 
+    /// Where the tail begins, along the hull.
+    fn tail(&self) -> f64 {
+        self.body.centre_of_mass[2] + 1.0
+    }
+
     /// The strips of the wing: the level ones, without those of the tail.
     fn wing(&self) -> impl Iterator<Item = FoilSpec> {
-        let behind = self.body.centre_of_mass[2] + 1.0;
+        let tail = self.tail();
         self.strips()
             .into_iter()
-            .filter(move |s| s.normal.y > 0.5 && s.position.z < behind)
+            .filter(move |s| s.normal.y > 0.5 && s.position.z < tail)
+    }
+
+    /// What holds the strips.
+    fn roots(&self) -> Roots {
+        Roots::new(&self.strips(), -self.body.half_extents[1], self.tail())
+    }
+
+    /// Every strip with the attachment it hangs on: those of the legs come first.
+    fn held_strips(&self) -> Vec<(FoilSpec, Option<usize>)> {
+        let on: Vec<_> = self.roots().on(self.gear.len()).collect();
+        self.strips().into_iter().zip(on).collect()
+    }
+
+    /// What legs, wing and tail hang on.
+    pub(crate) fn attached(&self) -> Vec<AttachmentSpec> {
+        let Some(config) = &self.attachments else {
+            return Vec::new();
+        };
+        let tops = self.gear.iter().map(|leg| DVec3::from_array(leg.position));
+        let mut attached = config.of_legs(tops);
+        attached.extend(self.roots().attachments(config));
+        attached
+    }
+
+    /// What is solid besides fuselage, wings, tail and floats once the aircraft can be damaged.
+    pub(crate) fn solids(&self) -> Vec<HullPart> {
+        let wheel = self.wheel.filter(|_| self.attachments.is_some());
+        let wheels = wheel.map(|w| wheel_parts(self.gear.len(), w.radius, w.width));
+        let propeller = self.engine.and_then(|engine| {
+            let position = DVec3::from_array(engine.position);
+            Some(propeller_part(engine.radius?, position, self.body.mass))
+        });
+        wheels.into_iter().flatten().chain(propeller).collect()
     }
 
     /// Lowest speed, in m/s, at which the wing alone can carry the weight, from the shape of its
@@ -289,17 +336,9 @@ impl PlaneConfig {
 
     /// The boxes of the surfaces and floats, so that a wing tip or the tail can touch the ground.
     fn parts(&self) -> Vec<HullPart> {
-        self.strips()
+        self.held_strips()
             .iter()
-            .map(|strip| {
-                let across = strip.across();
-                HullPart {
-                    half_extents: DVec3::new(strip.span / 2.0, 0.04, strip.chord / 2.0),
-                    // The strip is placed at a quarter of the chord; the box is in the middle.
-                    position: strip.position + DVec3::Z * (strip.chord / 4.0),
-                    rotation: DQuat::from_mat3(&DMat3::from_cols(across, strip.normal, DVec3::Z)),
-                }
-            })
+            .map(|(strip, on)| strip_part(strip, *on))
             .chain(self.floats.iter().flat_map(FloatsConfig::parts))
             .collect()
     }
@@ -348,8 +387,8 @@ impl PlaneConfig {
         if let Some(air_brake) = self.air_brake {
             models.push(Box::new(AirBrake::new(air_brake)));
         }
-        for strip in self.strips() {
-            models.push(Box::new(Foil::new(strip)));
+        for (strip, on) in self.held_strips() {
+            models.push(Box::new(Foil::new(strip).on(on)));
         }
         if let Some(floating) = self.floating() {
             models.push(Box::new(floating));
