@@ -46,13 +46,15 @@ modules and data; it does not change the force models that exist.**
 | M9b | Jet | done | [airplane.md](airplane.md#a-jet) |
 | M9c | Helicopter | done | [helicopter.md](helicopter.md) |
 | M11 | User interface | done | [interface.md](interface.md) |
-| M12 | Editor of vehicles and worlds | next | [below](#m12-editor-of-vehicles-and-worlds) |
+| M14 | Parts that hit and bend | in progress | [below](#m14-parts-that-hit-and-bend) |
+| M12 | Editor of vehicles and worlds | after M14 | [below](#m12-editor-of-vehicles-and-worlds) |
 | M13 | Objects that move | after M12 | [below](#m13-objects-that-move) |
 | M9 | More extensions | not planned yet | [below](#m9-extensions-to-choose-from) |
 
 M6 was put off until after M8: water needed only the three interfaces, and the reference results of M7 are
 what M6 was checked against. M10 came before M6 because M6 bends the parts that are drawn: with those as
-data, that was written once for every vehicle. The numbers were kept.
+data, that was written once for every vehicle. M14 comes before M12 and M13: objects that move are worth more when all of a
+vehicle can hit them. The numbers were kept.
 
 ### What each one gave
 
@@ -83,6 +85,58 @@ data, that was written once for every vehicle. The numbers were kept.
 - **M11.** A menu for vehicle, world and conditions, and sessions that are built again without starting the program anew; starting from a
   place found while driving; instruments that are drawn, with a compass, the place and the hour; a panel that changes any number of a
   vehicle while it moves, each with its name, unit and explanation.
+
+## M14. Parts that hit and bend
+
+**Aim.** What is drawn on a vehicle hits what it meets. Wheels, legs of the landing gear, wings and tail bend about the point where they
+are fixed, and stay bent in the physics and so in the drawing: a bent wing rolls the plane, a wheel out of line pulls the car aside.
+
+**Before.** Wings, tail, floats, skids, boom and main rotor collide as rigid boxes of the hull. Wheels only feel the ground under them, by a
+ray. Propeller, outboard and tail rotor touch nothing. Nose and tail of the hull are dented by a soft shell ([decision 0016](decisions/0016-rigid-core-in-a-shell.md)).
+
+**What a trial showed.** A gentle contact is left to Rapier. One that closes faster than the attachment can stop in one step is taken away from
+the solver: the part turns about its attachment until it is out of the way, and the hull gets the force `strength / arm`, constant while it yields.
+
+| Trial | Before | Hits, does not bend | Hits and bends |
+|---|---|---|---|
+| pole 3 m out on the wing, 30 m/s | 162 g | 162 g | 9 g, wing 37 degrees back |
+| post at a main wheel of the plane, 15 m/s | passes through | 162 g | 3 g, leg 66 degrees back |
+| post of 35 cm at a front wheel of the car, 10 m/s | climbed | 233 g | 3 g, wheel 41 degrees back |
+| kerb up to 25 cm | climbed | the same | the same |
+
+Without contact 20 s of driving are the same to the bit (within 1e-9 m with an outboard: Rapier rounds the centre of mass of a body with
+one more collider otherwise), and the cost of a step is within the noise. Hitting without bending is not worth having by itself.
+
+| Topic | Decision | Why |
+|---|---|---|
+| Method | attachments that yield, no further bodies and no joints | the handling stays the same to the bit; no mass to share out |
+| What bends | wheels of cars, legs of gear, each half of the wing, each half of the tailplane, the fin | one attachment each |
+| What gives way and does not stay bent | propeller, outboard, tail rotor: past three times the weight of the vehicle they let through what they hit | rigid, a propeller that brushed the ground shook the plane with 50 to 70 g; now 7 to 10 g |
+| What only hits | floats, skids, boom, main rotor | they stay as they are |
+| Propeller and outboard | what pushes them towards the hull they are in front of, or behind, is left to the hull | a rigid propeller would stop the core before the nose is dented |
+| Legs of floats and skids | touch nothing | whatever could reach them meets a float, a skid or the cabin |
+| Wheels and ground | wheels do not collide with terrain at all: its colliders have a group of their own | they caught on the seams between tiles, and the springs carry them already |
+| Wheels and obstacles | a contact counts only if it reaches the height of the hub, within a tenth of the radius, does not point up along the strut by more than 0.2, and the wheel is not already deep in the obstacle | lower things are climbed as before; a wheel half way up a kerb is not hit by it |
+| Continuous detection | refused to these parts | Rapier holds back the core and not the shell, and the two jerk: false peaks of 20 to 30 g |
+| At the end of the bend | the part goes on pushing with the same force and stops nothing more | a rigid stop gives hundreds of g. A thin post then goes through a wheel bent all the way: the price until parts can come off |
+| When | as the shell: only if asked for. The game asks, tests and `lab` stay rigid, `--rigid` turns both off | no reference moves |
+| Numbers | optional table `[attachments]` with `wheels`, `wing`, `tail`, in N m; the most they bend is a constant: wheels 40 degrees, legs 80, wing and tail 90 | a new key changes nothing by default |
+| Repair | `R` straightens, `T` does not; a change in the parameters panel straightens | as for dents |
+
+**No reference of the lab and no pinned value may change.** Commits when asked for.
+
+1. **The physics** (done). `crates/sim/src/attachment.rs`; mounts, strips, wheels and parts know which attachment they hang on; `WheelTelemetry` gives the bent hub
+   and strut; `Simulation::bends`; `repair` straightens, `replace` starts straight, `take_impacts` tells of yielding contacts too.
+   Tests: the table above as bounds; the same path without contact; the same twice; a wing tip that touches; a hard landing.
+2. **The files** (done). `[attachments]`, the width of a wheel, the radius of propeller and tail rotor; explanations in `assets/docs/parameters.toml`; values in the shipped files.
+   Tests: every shipped vehicle is driven, flown or sailed, and lands hard, without bending.
+3. **The drawing.** Strips of one attachment hang on one entity at its pivot; the middle piece over the cabin stays on the hull; wheels and struts follow the bent hub.
+   The game asks for vehicles that bend. **Stop and let the user try**: the strengths are a matter of taste.
+4. **Effects.** Sound and sparks come from `take_impacts`; a bending part is heard once and not at every step.
+5. **Documents.** `bodywork.md`, `car.md`, `airplane.md`, `assets.md`, `architecture.md`, `testing.md`, `rapier-spike.md`, decision 0021; this section to one line.
+
+**Stop and go back to planning** if the path without contact is not the same but for rounding, if a reference moves, or if a sound vehicle bends in ordinary use.
+Not included: parts that come off, blades that break, floats and skids that bend, a cabin that dents.
 
 ## M12. Editor of vehicles and worlds
 
@@ -132,8 +186,7 @@ worlds and in generated ones.
 ## M9. Extensions to choose from
 
 - **Vehicles:** a flying boat with one central hull; for the helicopter, loads on a rope and dust under the rotor.
-- **Bodywork:** damage that changes the driving and the flying, with wheels and wings that bend in the physics and
-  so in the drawing; parts that come off, which needs meshes that can split; a cabin that dents.
+- **Bodywork:** parts that come off, which needs meshes that can split; a cabin that dents; floats and skids that bend.
 - **World:** lakes, rivers and roads (rivers and roads are hard in a world without edges), gusts, earthquakes.
 - **Several vehicles** at once, and several players.
 - **Watching:** replay, with a second vehicle that repeats an earlier drive, replay cameras, slow motion, photo mode.
