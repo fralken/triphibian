@@ -191,7 +191,8 @@ impl Obstacle {
             shape,
             ..
         } = *described;
-        let yaw = heading.to_radians();
+        // Headings go round like the hands of a clock, rotations the other way.
+        let yaw = -heading.to_radians();
         (0..count).map(move |i| {
             let at = at + step * f64::from(i);
             match shape {

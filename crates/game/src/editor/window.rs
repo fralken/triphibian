@@ -1,4 +1,5 @@
-//! What is on the window of the editor: the fields on the left, the map in the rest, and the questions.
+//! What is on the window of the editor: the fields on the left, the world from above in the rest, and the
+//! questions.
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
@@ -6,9 +7,11 @@ use std::process::{Child, Command};
 use bevy::prelude::*;
 use bevy::window::WindowCloseRequested;
 use bevy_egui::{EguiContexts, egui};
+use triphibian_sim::PATCHED;
 
 use super::PLAY;
-use super::desk::{Desk, Side};
+use super::course::{Change, Course, Thing};
+use super::desk::{Desk, Made, Side};
 use super::map::Map;
 use super::pair::Refusal;
 use crate::fields::{self, paint::colour};
@@ -42,6 +45,7 @@ enum Question {
     /// The name of a new world, and why the last one was refused.
     New {
         name: String,
+        flat: bool,
         refused: Option<Refusal>,
     },
 }
@@ -53,11 +57,13 @@ pub struct Bench {
     desk: Desk,
     side: Side,
     map: Map,
+    course: Course,
     question: Option<Question>,
     /// What was done last, or could not be.
     said: String,
     worlds: Vec<String>,
-    vehicles: Vec<String>,
+    /// With whether they need water.
+    vehicles: Vec<(String, bool)>,
     /// What to try the world with.
     vehicle: String,
     games: Vec<Child>,
@@ -70,10 +76,20 @@ impl Bench {
             desk: Desk::open(world, seed, &assets)?,
             side: Side::World,
             map: Map::default(),
+            course: Course::default(),
             question: None,
             said: String::new(),
-            worlds: library::generated_worlds(&assets),
-            vehicles: library::vehicles(&assets),
+            worlds: library::worlds(&assets),
+            vehicles: library::vehicles(&assets)
+                .into_iter()
+                .filter_map(|name| {
+                    let afloat = library::vehicle_files(&name, &assets)
+                        .ok()?
+                        .vehicle()
+                        .ok()?;
+                    Some((name, afloat.0.afloat()))
+                })
+                .collect(),
             vehicle: "car".into(),
             games: Vec::new(),
             leaving: false,
@@ -100,6 +116,7 @@ impl Bench {
             Wish::New => {
                 self.question = Some(Question::New {
                     name: String::new(),
+                    flat: self.desk.made().is_flat(),
                     refused: None,
                 });
             }
@@ -110,6 +127,11 @@ impl Bench {
     fn put(&mut self, desk: Desk) {
         self.desk = desk;
         self.map.home();
+        self.course.home();
+        let afloat = |(name, afloat): &(String, bool)| *afloat && *name == self.vehicle;
+        if self.desk.made().is_flat() && self.vehicles.iter().any(afloat) {
+            self.vehicle = "car".into();
+        }
         self.said.clear();
     }
 
@@ -136,7 +158,7 @@ impl Bench {
 
     fn saved(&mut self, then: Option<Wish>) {
         self.question = None;
-        self.worlds = library::generated_worlds(&self.assets);
+        self.worlds = library::worlds(&self.assets);
         self.said = format!("saved as {}", self.desk.name);
         if let Some(wish) = then {
             self.grant(wish);
@@ -182,7 +204,8 @@ impl Bench {
             format!("--vehicle={}", self.vehicle),
             format!("--assets={}", self.assets.display()),
         ];
-        if let Some(at) = self.map.chosen {
+        let flat = self.desk.made().is_flat();
+        if let Some(at) = self.map.chosen.filter(|_| !flat) {
             options.push(format!("--at={:.0},{:.0}", at.x, at.y));
         }
         options
@@ -240,10 +263,21 @@ fn draw(all: &mut egui::Ui, bench: &mut Bench) {
         .show(all, |ui| changing = left(ui, bench));
     egui::Panel::top("try")
         .frame(frame.inner_margin(egui::vec2(12.0, 8.0)))
-        .show(all, |ui| bar(ui, bench));
+        .show(all, |ui| {
+            bar(ui, bench);
+            if bench.desk.made().is_flat() {
+                tools(ui, bench);
+            }
+        });
     egui::CentralPanel::default()
         .frame(egui::Frame::new().fill(egui::Color32::BLACK))
-        .show(all, |ui| bench.map.show(ui, bench.desk.made(), changing));
+        .show(all, |ui| match bench.desk.made() {
+            Made::Land(land) => bench.map.show(ui, land, changing),
+            Made::Flat(flat) => {
+                let flat = flat.clone();
+                course(ui, bench, &flat);
+            }
+        });
     question(&ctx, bench);
 }
 
@@ -332,6 +366,9 @@ fn left(ui: &mut egui::Ui, bench: &mut Bench) -> bool {
         .auto_shrink([false, false])
         .max_height(room.max(80.0));
     let changed = list.show(ui, |ui| fields::groups(ui, shown)).inner;
+    if let Some(thing) = shown.clicked.take().and_then(|path| Thing::at(&path)) {
+        bench.course.chosen = Some(thing);
+    }
     ui.separator();
     fields::explain(ui, shown);
     let going = ui.ctx().egui_is_using_pointer();
@@ -345,16 +382,13 @@ fn left(ui: &mut egui::Ui, bench: &mut Bench) -> bool {
 
 /// The seed, and how to try the world.
 fn bar(ui: &mut egui::Ui, bench: &mut Bench) {
+    let flat = bench.desk.made().is_flat();
     ui.horizontal(|ui| {
-        ui.label(dim("seed"));
-        let mut seed = bench.desk.seed();
-        let field = egui::DragValue::new(&mut seed).speed(0.1);
-        ui.add(field).on_hover_text(
-            "Another seed is another world with the same numbers. It is not in the file: the game takes it with --seed.",
-        );
-        bench.desk.set_seed(seed);
-        ui.separator();
-        let place = if bench.map.chosen.is_some() {
+        if !flat {
+            seed(ui, bench);
+        }
+        let chosen = !flat && bench.map.chosen.is_some();
+        let place = if chosen {
             "Try it here"
         } else {
             "Try it in the game"
@@ -371,16 +405,179 @@ fn bar(ui: &mut egui::Ui, bench: &mut Bench) {
         egui::ComboBox::from_id_salt("vehicle")
             .selected_text(bench.vehicle.as_str())
             .show_ui(ui, |ui| {
-                for name in &bench.vehicles {
+                // Nothing floats in a world without water.
+                for (name, _) in bench.vehicles.iter().filter(|(_, afloat)| !(flat && *afloat)) {
                     ui.selectable_value(&mut bench.vehicle, name.clone(), name);
                 }
             });
-        if bench.map.chosen.is_some() && ui.button("From the start").clicked() {
+        if chosen && ui.button("From the start").clicked() {
             bench.map.chosen = None;
         }
         ui.separator();
-        ui.label(dim("Drag the map to move it, turn the wheel to come closer, click to choose a place.").small());
+        ui.label(dim(match flat {
+            true => "Click to choose, drag to move, with Shift to turn. The wheel comes closer.",
+            false => "Drag the map to move it, turn the wheel to come closer, click to choose a place.",
+        }).small());
     });
+}
+
+fn seed(ui: &mut egui::Ui, bench: &mut Bench) {
+    ui.label(dim("seed"));
+    let mut seed = bench.desk.seed();
+    let field = egui::DragValue::new(&mut seed).speed(0.1);
+    ui.add(field).on_hover_text(
+        "Another seed is another world with the same numbers. It is not in the file: the game takes it with --seed.",
+    );
+    bench.desk.set_seed(seed);
+    ui.separator();
+}
+
+/// A flat world from above, and what the mouse does there.
+fn course(ui: &mut egui::Ui, bench: &mut Bench, flat: &std::sync::Arc<super::desk::Flat>) {
+    let before = bench.course.chosen;
+    let changes = bench.course.show(ui, flat);
+    if !changes.is_empty() {
+        bench.desk.put(&changes, true);
+    }
+    if bench.course.chosen != before
+        && let Some(thing) = bench.course.chosen
+    {
+        bench.show_fields(thing);
+    }
+    // Not while a word is typed.
+    if bench.question.is_none()
+        && !ui.ctx().egui_wants_keyboard_input()
+        && ui.input(|input| input.key_pressed(egui::Key::Delete))
+    {
+        bench.remove();
+    }
+}
+
+/// What can be added to a flat world, and done with what is chosen.
+fn tools(ui: &mut egui::Ui, bench: &mut Bench) {
+    ui.horizontal(|ui| {
+        ui.label(dim("new"));
+        for new in [New::Box, New::Ramp, New::Patch] {
+            if ui.button(new.name()).clicked() {
+                bench.add(new);
+            }
+        }
+        ui.separator();
+        let chosen = bench.course.chosen;
+        let list = chosen.and_then(Thing::place);
+        if ui
+            .add_enabled(list.is_some(), egui::Button::new("Copy"))
+            .clicked()
+        {
+            bench.copy();
+        }
+        if ui
+            .add_enabled(list.is_some(), egui::Button::new("Remove"))
+            .clicked()
+        {
+            bench.remove();
+        }
+        // Of two that overlap the first in the file is seen.
+        if let Some(Thing::Patch(at)) = chosen {
+            let last = bench.desk.count("patches").saturating_sub(1);
+            for (word, may, to) in [
+                ("To the top", at > 0, 0),
+                ("To the bottom", at < last, last),
+            ] {
+                if ui.add_enabled(may, egui::Button::new(word)).clicked() {
+                    bench.desk.shift("patches", at, to);
+                    bench.choose(Thing::Patch(to));
+                }
+            }
+        }
+    });
+}
+
+/// What can be added to a flat world.
+#[derive(Clone, Copy, Debug)]
+enum New {
+    Box,
+    Ramp,
+    Patch,
+}
+
+impl New {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Box => "Box",
+            Self::Ramp => "Ramp",
+            Self::Patch => "Patch",
+        }
+    }
+
+    /// The list it goes in, and what the file says of it.
+    fn text(self, x: f64, z: f64) -> (&'static str, String) {
+        let obstacle = |name: &str, shape: &str| {
+            let at = format!("[{x:?}, 0.0, {z:?}]");
+            format!(
+                "name = \"{name}\"\nkind = \"{name}\"\n{shape}\nat = {at}\nsurface = \"metal\"\n"
+            )
+        };
+        match self {
+            Self::Box => ("obstacles", obstacle("box", "size = [1.0, 1.0, 1.0]")),
+            Self::Ramp => {
+                let shape = "length = 10.0\nwidth = 5.0\nangle = 12.0";
+                ("obstacles", obstacle("ramp", shape))
+            }
+            Self::Patch => {
+                // Twenty metres wide, where there can be patches.
+                let edges = |at: f64, range: &std::ops::RangeInclusive<f64>| {
+                    let at = at.clamp(range.start() + 10.0, range.end() - 10.0);
+                    format!("[{:?}, {:?}]", at - 10.0, at + 10.0)
+                };
+                let [x, z] = [edges(x, &PATCHED[0]), edges(z, &PATCHED[1])];
+                let text = format!("surface = \"asphalt\"\nx = {x}\nz = {z}\n");
+                ("patches", text)
+            }
+        }
+    }
+}
+
+impl Bench {
+    /// Chooses something of a flat world and shows its fields.
+    fn choose(&mut self, thing: Thing) {
+        self.course.chosen = Some(thing);
+        self.show_fields(thing);
+    }
+
+    fn show_fields(&mut self, thing: Thing) {
+        self.side = Side::World;
+        self.desk.fields(Side::World).reveal = Some(thing.path());
+    }
+
+    fn add(&mut self, new: New) {
+        let at = self.course.middle();
+        let (list, text) = new.text(at.x, at.y);
+        // A new patch lies over the others.
+        let at = self.desk.add(list, &text, matches!(new, New::Patch));
+        self.choose(match new {
+            New::Patch => Thing::Patch(at),
+            New::Box | New::Ramp => Thing::Obstacle(at),
+        });
+    }
+
+    fn copy(&mut self) {
+        let Some(thing) = self.course.chosen else {
+            return;
+        };
+        let (Some((list, at)), Made::Flat(flat)) = (thing.place(), self.desk.made()) else {
+            return;
+        };
+        let changes: Vec<Change> = thing.beside(flat);
+        self.desk.copy(list, at, &changes);
+        self.choose(thing.next());
+    }
+
+    fn remove(&mut self) {
+        if let Some((list, at)) = self.course.chosen.take().and_then(Thing::place) {
+            self.desk.remove(list, at);
+        }
+    }
 }
 
 /// Asks what has to be known first.
@@ -433,7 +630,7 @@ fn answers(ui: &mut egui::Ui, open: &str, question: &mut Question) -> Option<Ans
             ui.label("Its files are not as they were when they were opened. Saving replaces them.");
             ("Replace them", None)
         }
-        Question::SaveAs { name, refused, .. } | Question::New { name, refused } => {
+        Question::SaveAs { name, refused, .. } | Question::New { name, refused, .. } => {
             head(ui, "The name of the world".into());
             let field = ui.add(egui::TextEdit::singleline(name).desired_width(f32::INFINITY));
             if field.changed() {
@@ -450,6 +647,11 @@ fn answers(ui: &mut egui::Ui, open: &str, question: &mut Question) -> Option<Ans
             (if taken { "Replace it" } else { "Go on" }, None)
         }
     };
+    if let Question::New { flat, .. } = question {
+        ui.add_space(6.0);
+        ui.radio_value(flat, false, "generated: land and sea without end");
+        ui.radio_value(flat, true, "flat: a meadow to put things on");
+    }
     ui.add_space(8.0);
     ui.horizontal(|ui| {
         // A new world never takes the place of another.
@@ -503,12 +705,13 @@ impl Bench {
                     }
                 }
             }
-            (Question::New { name, .. }, _) => {
-                match Desk::new(&name, self.desk.seed(), &self.assets) {
+            (Question::New { name, flat, .. }, _) => {
+                match Desk::new(&name, flat, self.desk.seed(), &self.assets) {
                     Ok(desk) => self.put(desk),
                     Err(why) => {
                         self.question = Some(Question::New {
                             name,
+                            flat,
                             refused: Some(why),
                         });
                     }
@@ -545,7 +748,7 @@ mod tests {
 
     fn name(bench: &mut Bench, new: &str) {
         match bench.question.as_mut() {
-            Some(Question::SaveAs { name, refused, .. } | Question::New { name, refused }) => {
+            Some(Question::SaveAs { name, refused, .. } | Question::New { name, refused, .. }) => {
                 *name = new.into();
                 *refused = None;
             }
@@ -727,5 +930,95 @@ mod tests {
         );
         assert!(bench.question.is_none(), "{:?}", bench.question);
         assert!(folder.read("worlds/typed.toml").contains("33.0"));
+    }
+
+    #[test]
+    fn a_box_is_added_dragged_put_back_and_removed() {
+        let folder = Folder::new("course");
+        let mut bench = bench(&folder);
+        bench.put(Desk::new("mine", true, 42, &folder.0).unwrap());
+        let ctx = egui::Context::default();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 720.0));
+        let frame = |bench: &mut Bench, events: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                screen_rect: Some(screen),
+                events,
+                ..Default::default()
+            };
+            ctx.run_ui(input, |ui| draw(ui, bench))
+                .textures_delta
+                .clear();
+        };
+        let to = |at| vec![egui::Event::PointerMoved(at)];
+        let button = |pos, pressed| {
+            vec![egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            }]
+        };
+        frame(&mut bench, Vec::new());
+        let was = bench.desk.pair.files();
+        bench.add(New::Box);
+        let added = bench.desk.pair.files();
+        assert_eq!(bench.course.chosen, Some(Thing::Obstacle(0)));
+        // It is in the middle of the picture.
+        bench.course.chosen = None;
+        let found = (330..450)
+            .step_by(6)
+            .map(|y| egui::pos2(860.0, y as f32))
+            .find(|at| {
+                frame(&mut bench, to(*at));
+                frame(&mut bench, button(*at, true));
+                frame(&mut bench, button(*at, false));
+                bench.course.chosen == Some(Thing::Obstacle(0))
+            });
+        let at = found.expect("a click chooses it");
+        assert_eq!(bench.desk.pair.files(), added, "a click moves nothing");
+
+        frame(&mut bench, button(at, true));
+        for k in 1..=5 {
+            frame(&mut bench, to(at + egui::vec2(20.0 * k as f32, 0.0)));
+        }
+        frame(&mut bench, button(at + egui::vec2(100.0, 0.0), false));
+        frame(&mut bench, Vec::new());
+        let Made::Flat(flat) = bench.desk.made() else {
+            panic!("it is flat");
+        };
+        let place = flat.world.config().obstacles[0].at;
+        assert!(
+            (15.0..30.0).contains(&place.x) && place.x % 0.5 == 0.0,
+            "{place}"
+        );
+        bench.desk.undo();
+        assert_eq!(bench.desk.pair.files(), added, "a drag is one step");
+
+        let delete = egui::Event::Key {
+            key: egui::Key::Delete,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(&mut bench, vec![delete]);
+        assert_eq!(bench.desk.pair.files(), was);
+        assert_eq!(bench.course.chosen, None);
+    }
+
+    #[test]
+    fn everything_new_is_accepted_wherever_the_picture_is() {
+        let folder = Folder::new("pieces");
+        let mut bench = Bench::new("proving", 42, folder.0.clone()).unwrap();
+        for new in [New::Box, New::Ramp, New::Patch] {
+            for (x, z) in [(0.0, 0.0), (900.0, -900.0)] {
+                let (list, text) = new.text(x, z);
+                bench.desk.add(list, &text, false);
+                assert_eq!(bench.desk.wrong, None, "{new:?}");
+            }
+            bench.add(new);
+            bench.copy();
+            assert_eq!(bench.desk.wrong, None, "{new:?}");
+        }
     }
 }

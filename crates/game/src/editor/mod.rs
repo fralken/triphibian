@@ -1,10 +1,12 @@
 //! The program that makes and changes vehicles and worlds. What it writes are the files that the
 //! game reads. See `docs/assets.md`.
 
+mod course;
 mod desk;
 mod document;
 mod map;
 mod pair;
+mod view;
 mod window;
 
 use std::path::PathBuf;
@@ -25,11 +27,11 @@ pub const PLAY: &str = "play";
 #[derive(Parser)]
 #[command(name = "editor")]
 struct Options {
-    /// The generated world to open: a file in the `worlds` folder of the assets, without `.toml`, or the
+    /// The world to open: a file in the `worlds` folder of the assets, without `.toml`, or the
     /// path of one.
     #[arg(long, default_value = "endless")]
     world: String,
-    /// Seed to look at the world with.
+    /// Seed to look at a generated world with.
     #[arg(long, default_value_t = 42)]
     seed: u64,
     /// Folder of the descriptions of vehicles and worlds.

@@ -140,17 +140,20 @@ Nothing is written to the file: a new session begins with its numbers again. A v
 
 ### The editor
 
-Opens a generated world, or begins a new one, and saves the [text files](docs/assets.md#worlds) that the game reads: they can be changed by hand as well, and
-their comments stay. On the left are the numbers and the colours, orange where they are not as in `endless`; point at a name to read what it is. The rest is a map:
-drag it, turn the wheel to come closer, click to choose a place. *Try it in the game* starts the game on the world as it is, without saving it.
-`Ctrl+S` saves, `Ctrl+Z` undoes and `Ctrl+Shift+Z` does it again.
+Opens a world, or begins a new one, and saves the [text files](docs/assets.md#worlds) that the game reads: they can be changed by hand as well, and
+their comments stay. On the left are the numbers and the colours, orange where they are not as usual; point at a name to read what it is. The rest is the
+world seen from above. *Try it in the game* starts the game on it as it is, without saving it. `Ctrl+S` saves, `Ctrl+Z` undoes and `Ctrl+Shift+Z` does it again.
 
-Flat worlds and vehicles come next.
+- A generated world is a map: drag it, turn the wheel to come closer, click to choose a place to try it from.
+- In a flat world a click chooses an obstacle, a patch of ground or the start. A drag moves it by half metres, with `Shift` it turns by 15 degrees; a patch is
+  moved, or stretched by its edges, once it is chosen. New boxes, ramps and patches appear in the middle of the picture; `Delete` removes what is chosen.
+
+Vehicles come next.
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--world <name or path>` | `endless` | the generated world to open |
-| `--seed <number>` | 42 | seed to look at it with. It is not part of the file |
+| `--world <name or path>` | `endless` | the world to open |
+| `--seed <number>` | 42 | seed to look at a generated world with. It is not part of the file |
 | `--assets <folder>` | `assets` | where worlds are looked up and saved |
 | `--screenshot <file>` | none | save one frame to this image and quit |
 | `--after <seconds>` | 2 | how long to wait before `--screenshot` |

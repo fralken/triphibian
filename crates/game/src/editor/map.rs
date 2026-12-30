@@ -2,6 +2,7 @@
 //! again whenever the world or the part that is seen changes. Until then the old picture is shown where
 //! it belongs.
 
+use std::ops::RangeInclusive;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -14,8 +15,8 @@ use bevy::{
 use bevy_egui::egui;
 use triphibian_sim::{Environment, SEA_LEVEL, SurfaceKind};
 
-use super::desk::Made;
-use crate::style;
+use super::desk::Land;
+use super::view::{View, scale, write};
 use crate::world::terrain;
 
 /// Pixels across, from the first picture to the last.
@@ -24,32 +25,7 @@ const PASSES: [usize; 3] = [128, 384, 896];
 const STRIP: usize = 8;
 /// Metres across when a world is opened, and the least and most there can be.
 const ACROSS: f64 = 24_000.0;
-const REACH: (f64, f64) = (1_000.0, 150_000.0);
-
-/// The part of the world that is seen.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct View {
-    centre: DVec2,
-    /// Metres from side to side.
-    across: f64,
-    /// Height as a share of the width.
-    shape: f64,
-}
-
-impl View {
-    /// Where a point of the world is on the screen, when the view fills `on`.
-    fn shown(&self, on: egui::Rect, point: DVec2) -> egui::Pos2 {
-        let from = (point - self.centre) / self.across * f64::from(on.width());
-        on.center() + egui::vec2(from.x as f32, from.y as f32)
-    }
-
-    /// The point of the world at a place on the screen.
-    fn point(&self, on: egui::Rect, at: egui::Pos2) -> DVec2 {
-        let from = at - on.center();
-        let metres = self.across / f64::from(on.width());
-        self.centre + DVec2::new(from.x.into(), from.y.into()) * metres
-    }
-}
+const REACH: RangeInclusive<f64> = 1_000.0..=150_000.0;
 
 /// A picture being made.
 struct Pass {
@@ -63,7 +39,7 @@ struct Pass {
 
 #[derive(Default)]
 pub struct Map {
-    made: Option<Arc<Made>>,
+    land: Option<Arc<Land>>,
     view: Option<View>,
     /// The picture is not that of the world and of the view as they are.
     stale: bool,
@@ -91,7 +67,7 @@ impl Map {
     /// Takes in what the other threads have done, and gives them more to do. While something is `moving` only the coarse
     /// picture is made, so that it keeps up.
     fn follow(&mut self, ctx: &egui::Context, moving: bool) {
-        let (Some(made), Some(view)) = (&self.made, self.view) else {
+        let (Some(made), Some(view)) = (&self.land, self.view) else {
             return;
         };
         if let Some(pass) = &mut self.pass {
@@ -122,9 +98,9 @@ impl Map {
     }
 
     /// Draws the map over all the room there is.
-    pub fn show(&mut self, ui: &mut egui::Ui, made: &Arc<Made>, changing: bool) {
-        if !self.made.as_ref().is_some_and(|old| Arc::ptr_eq(old, made)) {
-            self.made = Some(made.clone());
+    pub fn show(&mut self, ui: &mut egui::Ui, made: &Arc<Land>, changing: bool) {
+        if !self.land.as_ref().is_some_and(|old| Arc::ptr_eq(old, made)) {
+            self.land = Some(made.clone());
             self.stale = true;
         }
         let start = made.world.start();
@@ -134,27 +110,16 @@ impl Map {
         if on.width() < 50.0 || on.height() < 50.0 {
             return;
         }
-        let shape = f64::from(on.height() / on.width());
         let old = self.view;
         let mut view = old.unwrap_or(View {
             centre: start,
             across: ACROSS,
-            shape,
+            shape: 1.0,
         });
-        view.shape = shape;
-        let drag = map.drag_delta();
-        view.centre -= view.point(on, on.center() + drag) - view.centre;
-        let wheel = ui.input(|input| input.smooth_scroll_delta.y);
-        if let Some(at) = map.hover_pos().filter(|_| wheel != 0.0) {
-            // What is under the mouse stays there.
-            let held = view.point(on, at);
-            let across = view.across * f64::from(-wheel * 0.004).exp();
-            view.across = across.clamp(REACH.0, REACH.1);
-            view.centre += held - view.point(on, at);
-        }
+        let moved = view.follow(ui, on, &map, true, REACH);
         self.stale |= old != Some(view);
         self.view = Some(view);
-        let moving = changing || map.dragged() || wheel != 0.0;
+        let moving = changing || moved;
         self.follow(ui.ctx(), moving);
 
         let painter = ui.painter_at(on);
@@ -184,12 +149,12 @@ impl Map {
             let said = said(made, view.point(on, at));
             write(&painter, on.left_bottom() + egui::vec2(12.0, -26.0), &said);
         }
-        scale(&painter, on, view.across / f64::from(on.width()));
+        scale(&painter, on, &view);
     }
 }
 
 /// A place, as on the instruments, and how high it is.
-fn said(made: &Made, at: DVec2) -> String {
+fn said(made: &Land, at: DVec2) -> String {
     let height = made.world.height(at.x, at.y) - SEA_LEVEL;
     let height = match height < 0.0 {
         true => format!("{:.0} m deep", -height),
@@ -198,38 +163,8 @@ fn said(made: &Made, at: DVec2) -> String {
     format!("x {:.0}   z {:.0}   {height}", at.x, at.y)
 }
 
-/// Letters that can be read over any ground.
-fn write(painter: &egui::Painter, at: egui::Pos2, text: &str) {
-    let letters = egui::FontId::proportional(style::SMALL);
-    let text = painter.layout_no_wrap(
-        text.into(),
-        letters,
-        crate::fields::paint::colour(style::TEXT),
-    );
-    let ground = egui::Rect::from_min_size(at, text.size()).expand2(egui::vec2(6.0, 3.0));
-    painter.rect_filled(ground, 4.0, crate::fields::paint::colour(style::GROUND));
-    painter.galley(at, text, egui::Color32::WHITE);
-}
-
-/// A round length, drawn as long as it is.
-fn scale(painter: &egui::Painter, on: egui::Rect, metres: f64) {
-    let longest = metres * 160.0;
-    let ten = 10_f64.powf(longest.log10().floor());
-    let round = [5.0, 2.0, 1.0].map(|n| n * ten);
-    let length = round.into_iter().find(|l| *l <= longest).unwrap_or(ten);
-    let to = on.right_bottom() - egui::vec2(16.0, 14.0);
-    let from = to - egui::vec2((length / metres) as f32, 0.0);
-    painter.line_segment([from, to], egui::Stroke::new(5.0, egui::Color32::BLACK));
-    painter.line_segment([from, to], egui::Stroke::new(3.0, egui::Color32::WHITE));
-    let said = match length >= 1000.0 {
-        true => format!("{} km", length / 1000.0),
-        false => format!("{length} m"),
-    };
-    write(painter, from - egui::vec2(-6.0, 26.0), &said);
-}
-
 impl Pass {
-    fn new(number: usize, view: View, made: &Arc<Made>) -> Self {
+    fn new(number: usize, view: View, made: &Arc<Land>) -> Self {
         let columns = PASSES[number];
         let rows = ((columns as f64 * view.shape).ceil() as usize).max(1);
         let strips = (0..rows).step_by(STRIP).map(|from| {
@@ -264,7 +199,7 @@ impl Pass {
 
 /// The colours of some rows of a picture.
 fn colours(
-    made: &Made,
+    made: &Land,
     view: View,
     [columns, rows]: [usize; 2],
     strip: std::ops::Range<usize>,
@@ -296,7 +231,7 @@ fn colours(
 }
 
 /// The ground as the game colours it, and the sea over it.
-fn shade(made: &Made, at: DVec2, height: f64, lean: f64) -> egui::Color32 {
+fn shade(made: &Land, at: DVec2, height: f64, lean: f64) -> egui::Color32 {
     let kind = made.world.surface(at.x, at.y).kind;
     if kind == SurfaceKind::Asphalt {
         return egui::Color32::BLACK;
@@ -317,36 +252,13 @@ fn shade(made: &Made, at: DVec2, height: f64, lean: f64) -> egui::Color32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::editor::view::tests::view;
     use crate::files::world_look::WorldLook;
     use triphibian_sim::EndlessWorld;
 
-    const ON: egui::Rect = egui::Rect {
-        min: egui::pos2(100.0, 50.0),
-        max: egui::pos2(900.0, 450.0),
-    };
-
-    fn view() -> View {
-        View {
-            centre: DVec2::new(3000.0, -500.0),
-            across: 8000.0,
-            shape: 0.5,
-        }
-    }
-
-    #[test]
-    fn north_is_up_and_a_place_is_where_it_is_shown() {
-        let view = view();
-        let centre = ON.center();
-        assert_eq!(view.point(ON, centre), view.centre);
-        // Ten metres a point.
-        let north_east = view.point(ON, centre + egui::vec2(5.0, -7.0));
-        assert_eq!(north_east, view.centre + DVec2::new(50.0, -70.0));
-        assert_eq!(view.shown(ON, north_east), centre + egui::vec2(5.0, -7.0));
-    }
-
     #[test]
     fn strips_join_into_the_same_picture_as_the_whole() {
-        let made = Made {
+        let made = Land {
             world: EndlessWorld::new(42),
             look: WorldLook::default(),
         };

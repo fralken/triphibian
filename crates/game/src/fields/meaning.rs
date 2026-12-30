@@ -23,6 +23,16 @@ pub struct Meaning {
     /// The names of the numbers of a row.
     #[serde(default)]
     pub each: Vec<String>,
+    /// The words there are to choose from.
+    #[serde(default)]
+    pub one_of: Vec<String>,
+    /// It is a word of one's own.
+    #[serde(default)]
+    pub written: bool,
+    /// The furthest from zero that a number may go, and how far it goes for each point the mouse is
+    /// dragged, if that does not follow from the number in the file.
+    pub most: Option<f64>,
+    pub drag: Option<f64>,
     /// The numbers are red, green and blue.
     pub colour: Option<Space>,
 }
@@ -49,13 +59,16 @@ impl Meanings {
     }
 
     /// What a table or a row is. What is inside a table within a table, such as a spring, is written
-    /// without the outer one.
+    /// without the outer one. A key that whoever writes the file has made up is explained as `*`, without
+    /// a name.
     pub fn of(&self, path: &[Step]) -> Option<&Meaning> {
         let keys = keys(path);
         match keys[..] {
             [table] => self.0.get(table),
-            _ => (0..keys.len().saturating_sub(1))
-                .find_map(|from| self.0.get(keys[from..].join(".").as_str())),
+            [ref outer @ .., _] => (0..outer.len())
+                .find_map(|from| self.0.get(keys[from..].join(".").as_str()))
+                .or_else(|| self.0.get(&format!("{}.*", outer.join(".")))),
+            [] => None,
         }
     }
 }
@@ -103,10 +116,20 @@ pub fn keys(path: &[Step]) -> Vec<&str> {
         .collect()
 }
 
-/// Which of several alike an axle, a leg or a surface is, from what the file says of it.
+/// Which of several alike an axle, a leg, a surface, a patch or an obstacle is, from what the file says of it.
 pub fn which(table: &Value) -> Option<String> {
     let number = |value: &Value| value.as_float();
     let end = |z: f64, front: &str, back: &str| if z < 0.0 { front } else { back }.to_owned();
+    let word = |key| table.get(key).and_then(Value::as_str);
+    if let (Some(name), Some(_)) = (word("name"), table.get("at")) {
+        return Some(match table.get("count").and_then(Value::as_integer) {
+            Some(count) if count > 1 => format!("{name}, {count} in a row"),
+            _ => name.to_owned(),
+        });
+    }
+    if let (Some(surface), Some(_)) = (word("surface"), table.get("x")) {
+        return Some(surface.to_owned());
+    }
     let position = table.get("position")?;
     if let Some(z) = number(position) {
         return Some(end(z, "front", "rear"));
@@ -163,6 +186,10 @@ mod tests {
                     assert!(each == 0 || each == numbers, "{what}: {about:?}");
                     assert!(units == 0 || units == numbers, "{what}: {about:?}");
                     assert!(about.colour.is_none() || numbers == 3, "{what}");
+                    let word = table::value(&file, &row.path).and_then(Value::as_str);
+                    if let Some(word) = word.filter(|_| !about.one_of.is_empty()) {
+                        assert!(about.one_of.iter().any(|one| one == word), "{what}: {word}");
+                    }
                 }
             }
         }
@@ -184,22 +211,38 @@ mod tests {
     }
 
     #[test]
-    fn every_number_of_a_generated_world_is_explained_and_nothing_else() {
-        let files = library::usual_world();
-        let read = |text: &str| -> toml::Table {
-            let mut file: toml::Table = toml::from_str(text).unwrap();
-            file.remove("kind");
-            file
-        };
-        explains(&WORLD, vec![("endless".into(), read(files.text()))]);
-        let look = files.look_text().unwrap();
-        explains(&WORLD_LOOK, vec![("its look".into(), read(look))]);
+    fn every_number_of_every_world_is_explained_and_nothing_else() {
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets");
+        let (mut worlds, mut looks) = (Vec::new(), Vec::new());
+        for name in library::worlds(&assets) {
+            let files = library::world_files(&name, &assets).unwrap();
+            // What it is, and the shape of an obstacle, are not to be changed.
+            let mut world: toml::Table = toml::from_str(files.text()).unwrap();
+            world.remove("kind");
+            let obstacles = world.get_mut("obstacles").and_then(Value::as_array_mut);
+            for obstacle in obstacles.into_iter().flatten() {
+                obstacle.as_table_mut().unwrap().remove("kind");
+            }
+            looks.extend(
+                files
+                    .look_text()
+                    .map(|text| (name.clone(), toml::from_str(text).unwrap())),
+            );
+            worlds.push((name, world));
+        }
+        explains(&WORLD, worlds);
+        explains(&WORLD_LOOK, looks);
     }
 
     #[test]
     fn several_alike_are_told_apart() {
         let which = |text: &str| which(&Value::Table(toml::from_str(text).unwrap()));
         let told = [
+            (
+                "name = \"post\"\nat = [0.0, 0.0, 1.0]\ncount = 3",
+                "post, 3 in a row",
+            ),
+            ("surface = \"sand\"\nx = [0.0, 1.0]", "sand"),
             ("position = -1.3", "front"),
             ("position = 1.3", "rear"),
             ("position = [0.0, -0.5, -3.6]\n[suspension]", "nose"),

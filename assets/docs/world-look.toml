@@ -20,7 +20,7 @@ text = "Two for each material: the ground goes from one to the other from place 
 [ground.asphalt]
 name = "asphalt"
 colour = "srgb"
-text = "Of the runways."
+text = "Of runways and tracks."
 
 [ground.grass]
 name = "grass"
@@ -51,6 +51,15 @@ text = "Of high ground."
 name = "sea bed"
 colour = "srgb"
 text = "Of sand under water, as seen in the shallows."
+
+[obstacles]
+name = "colours of obstacles"
+text = "In a flat world, one for each name."
+
+[obstacles."*"]
+name = ""
+colour = "srgb"
+text = "Of every obstacle with this name."
 
 [sea]
 name = "sea"

@@ -70,7 +70,7 @@ pub struct StartConfig {
     pub x: f64,
     /// Position in metres.
     pub z: f64,
-    /// Degrees to the left of -z.
+    /// Heading of the compass in degrees: 0 is north, towards -z, and 90 east, towards x.
     pub heading: f64,
 }
 
@@ -81,7 +81,8 @@ pub struct ObstacleConfig {
     pub name: String,
     /// The middle of its base, or of the foot of a ramp, in metres.
     pub at: DVec3,
-    /// Degrees it is turned to the left. A ramp turned by 0 rises towards -z.
+    /// Heading of the compass in degrees that its side towards -z has once it is turned. A ramp rises
+    /// that way.
     pub heading: f64,
     /// What it is made of.
     pub surface: SurfaceKind,
@@ -322,7 +323,7 @@ impl FlatWorld {
         Start {
             x,
             z,
-            yaw: heading.to_radians(),
+            yaw: -heading.to_radians(),
         }
     }
 
@@ -391,6 +392,14 @@ mod tests {
         assert_eq!(at(5.0, 5.0).friction, 0.4);
         assert_eq!(at(-5.0, 5.0).kind, SurfaceKind::Asphalt);
         assert_eq!(at(50.0, 5.0).kind, SurfaceKind::Snow);
+    }
+
+    #[test]
+    fn headings_are_those_of_the_compass() {
+        let text = "kind = \"flat\"\n[start]\nheading = 90.0";
+        let start = FlatWorld::new(FlatConfig::from_toml(text).expect("valid")).start();
+        let ahead = glam::DQuat::from_rotation_y(start.yaw) * DVec3::NEG_Z;
+        assert!(ahead.abs_diff_eq(DVec3::X, 1e-12), "east: {ahead}");
     }
 
     #[test]

@@ -132,7 +132,7 @@ in the running game, with names, units and explanations; a [session](interface.m
    comments; undo; a refused file is not saved; one changed on disk is noticed.
 3. **The window, and generated worlds** (done). List of files, *New*, *Save*, *Save as*, *Try in the game*, *Undo*, *Redo*, a question before closing with changes. The map: strips on
    other threads, coarse then finer; drag, wheel, place and height under the mouse, start, seed; *Try here*. `world.toml` and `world-look.toml`. **Stop and let the user try.**
-4. **Flat worlds.** Seen from above. A click chooses an obstacle, a patch or the start; a drag moves it by half metres, with Shift it turns by 15 degrees; the edges of a patch can be dragged. *Copy*,
+4. **Flat worlds** (done). Seen from above, painted like the map rather than with the scene of the game: it follows every movement at once, and the game shows the rest. A click chooses an obstacle, a patch or the start; a drag moves it by half metres, with Shift it turns by 15 degrees; the edges of a patch can be dragged. *Copy*,
    *Remove*, *New box*, *New ramp*, *New patch*, order of the patches; a new name of obstacle gets a colour. *New* for the world itself. Headings of the compass.
    Tests: a drag changes one line; the obstacle under a point, also when turned or in a row; a heading of 90 looks east. **Stop and let the user try.**
 5. **Vehicles.** First a trial of *New*: which numbers follow the mass and which the sizes, and how far from the shipped vehicle they still give one that stands, starts, turns, takes off or floats, measured

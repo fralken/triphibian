@@ -4,10 +4,144 @@
 #   name    what the editor calls it, at most 24 letters
 #   text    what it is and what changing it does, at most 190 letters
 #   unit    of the number
+#   one_of  the words to choose from
+#   written the word is one's own
+#   most    how far from zero the number may go, if not ten times what it usually is
+#   drag    how far it goes for each point that the mouse is dragged
 #
 # A value that is not in a file is that of endless.toml. How the numbers work together is in docs/world.md.
 
-# --- Generated worlds ---
+# --- Flat worlds ---
+
+[base]
+name = "ground"
+text = "What the ground is made of outside the patches."
+one_of = ["asphalt", "grass", "gravel", "sand", "rock", "snow"]
+
+[start]
+name = "start"
+text = "Where vehicles start."
+
+[start.x]
+name = "to the east"
+unit = "m"
+text = "Of the middle of the world. To the west it is less than 0."
+most = 2500.0
+drag = 0.1
+
+[start.z]
+name = "to the south"
+unit = "m"
+text = "Of the middle of the world. To the north it is less than 0."
+most = 2500.0
+drag = 0.1
+
+[start.heading]
+name = "heading"
+unit = "°"
+text = "Of the compass: 0 is north, 90 east."
+most = 360.0
+drag = 0.5
+
+[patches]
+name = "patch"
+text = "A rectangle of another ground. Where two overlap, the first in the file is seen."
+
+[patches.surface]
+name = "made of"
+text = "What the ground is made of there."
+one_of = ["asphalt", "grass", "gravel", "sand", "rock", "snow"]
+
+[patches.x]
+name = "west and east edges"
+unit = "m"
+text = "From -255 to 255 east of the middle: the part of the ground that is drawn in detail."
+most = 255.0
+drag = 0.2
+
+[patches.z]
+name = "north and south edges"
+unit = "m"
+text = "From -335 to 175 south of the middle: the part of the ground that is drawn in detail."
+most = 335.0
+drag = 0.2
+
+[obstacles]
+name = "obstacle"
+text = "A solid thing that does not move, or a row of equal ones."
+
+# In quotes, as the obstacle above has a name here too.
+["obstacles.name"]
+name = "name"
+text = "Gives the colour: that of this name in the look of the world. Several may have the same."
+written = true
+
+[obstacles.at]
+name = "place"
+unit = "m"
+text = "East, up and south of the middle of the world: the middle of its base, or of the foot of a ramp. Below 0 it is sunk in the ground."
+most = 2500.0
+drag = 0.1
+
+[obstacles.size]
+name = "size"
+unit = "m"
+text = "From west to east, height, and from north to south, before it is turned."
+most = 1000.0
+drag = 0.05
+
+[obstacles.length]
+name = "length"
+unit = "m"
+text = "Of the ramp, along its slope."
+most = 1000.0
+drag = 0.05
+
+[obstacles.width]
+name = "width"
+unit = "m"
+text = "Of the ramp."
+most = 1000.0
+drag = 0.05
+
+[obstacles.angle]
+name = "slope"
+unit = "°"
+text = "Of the ramp, from 1 to 60. That of the proving ground is about 11."
+most = 60.0
+drag = 0.1
+
+[obstacles.heading]
+name = "heading"
+unit = "°"
+text = "How far it is turned, as on a compass. A ramp rises that way: 0 is north, 90 east."
+most = 360.0
+drag = 0.5
+
+[obstacles.surface]
+name = "made of"
+text = "Gives its grip, and what flies up where a hull scrapes it: sparks from metal, asphalt and rock. It does not give the colour."
+one_of = ["metal", "asphalt", "grass", "gravel", "sand", "rock", "snow"]
+
+[obstacles.friction]
+name = "grip"
+text = "From 0.05 to 1.5. Usually that of what it is made of."
+most = 1.5
+drag = 0.005
+
+[obstacles.count]
+name = "how many"
+text = "1 for a single one, more for a row."
+most = 2000.0
+
+[obstacles.step]
+name = "from one to the next"
+unit = "m"
+text = "In a row: how far the next one is to the east, up and to the south."
+most = 1000.0
+drag = 0.05
+
+# --- Generated worlds, and the grip of both ---
 
 [land]
 name = "land and sea"
@@ -175,7 +309,7 @@ text = "Of tyres and hulls on each material, from 0.05 to 1.5. Dry asphalt is ab
 
 [friction.asphalt]
 name = "asphalt"
-text = "Of the runways."
+text = "Of runways and tracks."
 
 [friction.grass]
 name = "grass"

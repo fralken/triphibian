@@ -298,17 +298,6 @@ pub fn usual_world() -> Files {
     built_in(&WORLDS[0])
 }
 
-/// The names of the worlds made from a seed.
-pub fn generated_worlds(assets: &Path) -> Vec<String> {
-    let mut names = worlds(assets);
-    names.retain(|name| {
-        let read = world_files(name, assets).ok();
-        let read = read.and_then(|files| WorldFile::from_toml(files.text()).ok());
-        matches!(read, Some(WorldFile::Generated(_)))
-    });
-    names
-}
-
 /// The vehicle of this name or path, how it is drawn, and the files that say so.
 pub fn vehicle(
     asked: &str,

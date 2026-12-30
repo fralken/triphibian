@@ -20,7 +20,7 @@ const WET: f64 = -0.3;
 pub type Pair = [[f32; 3]; 2];
 
 /// Obstacles whose colour is not said.
-const CONCRETE: [f32; 3] = [0.55, 0.54, 0.5];
+pub const CONCRETE: [f32; 3] = [0.55, 0.54, 0.5];
 
 /// The colours of a world. Every key is optional.
 #[derive(Resource, Clone, Debug, PartialEq, Deserialize)]

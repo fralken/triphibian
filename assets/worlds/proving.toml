@@ -1,6 +1,7 @@
 # The proving ground, and the list of everything a flat world can set. Every key is optional but
 # `kind` and those that describe a patch or an obstacle.
-# Lengths are in metres, angles in degrees. x points to the right of the start, z behind it.
+# Lengths are in metres, angles in degrees. x points to the east and z to the south; headings are those of
+# the compass: 0 is north, 90 east.
 
 kind = "flat"
 base = "grass"         # the ground outside the patches: asphalt, grass, gravel, sand, rock or snow
@@ -8,7 +9,7 @@ base = "grass"         # the ground outside the patches: asphalt, grass, gravel,
 [start]
 x = 0.0
 z = 0.0
-heading = 0.0          # to the left of -z
+heading = 0.0
 
 # Where the ground is made of something else. The first patch that holds a point wins.
 # They lie from -255 to 255 along x and from -335 to 175 along z.
@@ -38,7 +39,7 @@ snow = 0.35
 metal = 0.8
 
 # Solid things, which do not move. `at` is the middle of the base, or of the foot of a ramp;
-# `heading` turns them to the left; `friction` replaces that of the surface; `count` and `step`
+# `heading` turns them; `friction` replaces that of the surface; `count` and `step`
 # make a row. The name gives the colour, in the look of the world.
 
 # Straight ahead of the start, rising away from it.
@@ -49,7 +50,7 @@ length = 10.0                 # along the slope
 width = 6.0
 angle = 11.459155902616466    # a fifth of a radian
 at = [0.0, 0.0, -45.0]
-heading = 0.0                 # 0 rises towards -z
+heading = 0.0                 # rises to the north
 surface = "metal"
 
 # A slalom on the left.

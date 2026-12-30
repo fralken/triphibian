@@ -673,7 +673,8 @@ fn a_row_stands_on_its_base_and_turns_to_its_heading() {
         width: 4.0,
         angle: 15.0,
     };
-    for (heading, ahead) in [(0.0, DVec3::NEG_Z), (90.0, DVec3::NEG_X)] {
+    // North, and east as on a compass.
+    for (heading, ahead) in [(0.0, DVec3::NEG_Z), (90.0, DVec3::X)] {
         let ramp = Obstacle::row(&described(ramp, heading), surface)
             .next()
             .expect("there are three");

@@ -296,7 +296,7 @@ A flat world is level ground, dry, with patches of other surfaces and solid thin
 |---|---|
 | `kind = "flat"` | the only one that is needed |
 | `base` | the ground outside the patches: `asphalt`, `grass`, `gravel`, `sand`, `rock` or `snow` |
-| `[start]` | `x`, `z` and `heading`, to the left of `-z` |
+| `[start]` | `x`, `z` and `heading`, that of the compass: 0 is north, towards `-z`, and 90 east, towards `x` |
 | `[[patches]]` | `surface`, `x = [from, to]`, `z = [from, to]`; the first that holds a point wins |
 | `[friction]` | as in a generated world |
 | `[[obstacles]]` | `name`, `kind`, `at` (the middle of the base, or of the foot of a ramp), `surface`; optional `heading`, `friction`, and `count` with `step` for a row |
@@ -304,7 +304,7 @@ A flat world is level ground, dry, with patches of other surfaces and solid thin
 | `kind` of obstacle | Keys |
 |---|---|
 | `box` | `size` |
-| `ramp` | `length` along the slope, `width`, `angle`; with a heading of 0 it rises towards `-z` |
+| `ramp` | `length` along the slope, `width`, `angle`; it rises towards its `heading`: 0 is north |
 
 Patches lie within 255 m of the middle along `x`, and from -335 to 175 along `z`, the part of the ground
 that is drawn in detail. Obstacles do not move, whatever hits them.

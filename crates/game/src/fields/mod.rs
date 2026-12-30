@@ -32,7 +32,7 @@ enum Against {
 
 /// The numbers in use, and those that they are compared with.
 pub struct Fields {
-    /// The numbers that a row can be put back to.
+    /// The numbers that a row can be put back to. Some rows may have none.
     pub file: Table,
     pub now: Table,
     pub groups: Vec<Group>,
@@ -40,6 +40,10 @@ pub struct Fields {
     pub wrong: Option<(Place, String)>,
     /// The group, and the row in it, that was pointed at last.
     about: Option<(usize, Option<usize>)>,
+    /// The group to open, with all the others closed, when they are drawn next.
+    pub reveal: Option<Vec<Step>>,
+    /// The group whose name was clicked.
+    pub clicked: Option<Vec<Step>>,
     meanings: &'static Meanings,
     against: Against,
 }
@@ -55,6 +59,8 @@ impl Fields {
             file,
             wrong: None,
             about: None,
+            reveal: None,
+            clicked: None,
         }
     }
 
@@ -68,9 +74,10 @@ impl Fields {
         }
     }
 
-    /// Other numbers for the same fields.
-    pub fn renew(&mut self, now: Table) {
+    /// Other numbers, with those that hold for what the file leaves out.
+    pub fn renew(&mut self, usual: Table, now: Table) {
         self.groups = table::groups(&now);
+        self.file = usual;
         self.now = now;
     }
 
@@ -100,9 +107,9 @@ const NAMES: f32 = 178.0;
 fn called(meanings: &Meanings, path: &[Step], name: &str) -> String {
     match (meanings.of(path), path.last()) {
         (Some(about), Some(Step::At(at))) => format!("{} {}", about.name, at + 1),
-        (Some(about), _) => about.name.clone(),
-        // Not explained: as in the file.
-        (None, _) => name.to_owned(),
+        (Some(about), _) if !about.name.is_empty() => about.name.clone(),
+        // As in the file.
+        _ => name.to_owned(),
     }
 }
 
@@ -114,19 +121,22 @@ pub fn groups(ui: &mut egui::Ui, fields: &mut Fields) -> Option<Place> {
         groups,
         wrong,
         about,
+        reveal,
+        clicked,
         meanings,
         against,
     } = fields;
+    let reveal = reveal.take();
     let mut changed = None;
     let pointed = |ui: &egui::Ui, rect| {
         // Not at what the mouse passes over while it drags a number.
         ui.rect_contains_pointer(rect) && !ui.input(|input| input.pointer.any_down())
     };
     for (g, group) in groups.iter().enumerate() {
-        let differs = group
-            .rows
-            .iter()
-            .any(|row| table::value(now, &row.path) != table::value(file, &row.path));
+        let differs = group.rows.iter().any(|row| {
+            let usual = table::value(file, &row.path);
+            usual.is_some() && table::value(now, &row.path) != usual
+        });
         let mut title = called(meanings, &group.path, &group.name);
         if let Some(which) = table::value(now, &group.path).and_then(meaning::which)
             && matches!(group.path.last(), Some(Step::At(_)))
@@ -138,11 +148,10 @@ pub fn groups(ui: &mut egui::Ui, fields: &mut Fields) -> Option<Place> {
         )
         .id_salt(g)
         .default_open(g == 0)
+        .open(reveal.as_ref().map(|path| *path == group.path))
         .show(ui, |ui| {
             for (r, row) in group.rows.iter().enumerate() {
-                let Some(original) = table::value(file, &row.path) else {
-                    continue;
-                };
+                let original = table::value(file, &row.path);
                 let (rect, touched) = line(ui, row, now, original, meanings, *against);
                 if touched {
                     changed = Some((g, r));
@@ -158,6 +167,12 @@ pub fn groups(ui: &mut egui::Ui, fields: &mut Fields) -> Option<Place> {
                 }
             }
         });
+        if header.header_response.clicked() {
+            *clicked = Some(group.path.clone());
+        }
+        if reveal.as_ref() == Some(&group.path) {
+            ui.scroll_to_rect(header.header_response.rect, Some(egui::Align::TOP));
+        }
         if pointed(ui, header.header_response.rect) {
             *about = Some((g, None));
         }
@@ -202,13 +217,13 @@ fn tint(differs: bool, usual: Color) -> egui::Color32 {
     colour(if differs { style::HEAD } else { usual })
 }
 
-/// One row: name, value, and a button to put it back if it is not the `original`. Gives where it is, and
+/// One row: name, value, and a button to put it back if there is an `original` and it is another. Gives where it is, and
 /// whether it was changed.
 fn line(
     ui: &mut egui::Ui,
     row: &Row,
     now: &mut Table,
-    original: &Value,
+    original: Option<&Value>,
     meanings: &Meanings,
     against: Against,
 ) -> (egui::Rect, bool) {
@@ -218,7 +233,7 @@ fn line(
     let about = meanings.of(&row.path);
     let mut changed = false;
     let all = ui.horizontal(|ui| {
-        let differs = value != original;
+        let differs = original.is_some_and(|original| value != original);
         let name = egui::RichText::new(called(meanings, &row.path, &row.name))
             .color(tint(differs, style::DIM));
         let left = egui::Layout::left_to_right(egui::Align::Center);
@@ -228,9 +243,12 @@ fn line(
         });
         changed = match about.and_then(|about| about.colour) {
             Some(space) => paint(ui, value, space),
-            None => values(ui, value, size(original), about),
+            None => {
+                let size = size(original.unwrap_or(value));
+                values(ui, value, size, about)
+            }
         };
-        if differs
+        if let Some(original) = original.filter(|_| differs)
             && ui
                 .small_button("⟲")
                 .on_hover_text(match against {
@@ -264,7 +282,12 @@ fn paint(ui: &mut egui::Ui, value: &mut Value, space: Space) -> bool {
             .to_f32_array_no_alpha(),
         Space::Linear => given,
     };
-    if !ui.color_edit_button_rgb(&mut light).changed() {
+    // The button is as wide as the least that anything is, which is nothing in our style.
+    let changed = ui.scope(|ui| {
+        ui.spacing_mut().interact_size.x = 40.0;
+        ui.color_edit_button_rgb(&mut light).changed()
+    });
+    if !changed.inner {
         return false;
     }
     let chosen = match space {
@@ -284,8 +307,12 @@ fn values(ui: &mut egui::Ui, value: &mut Value, size: f64, about: Option<&Meanin
     // One unit for all is written once, after them.
     let shared = about.and_then(|about| about.unit.as_deref());
     let after = |unit: &str| format!(" {unit}");
+    if let Value::String(word) = value {
+        return choose(ui, word, about);
+    }
+    let reach = Reach::of(size, about);
     let Value::Array(list) = value else {
-        return edit(ui, value, size, "", &shared.map(after).unwrap_or_default());
+        return edit(ui, value, reach, "", &shared.map(after).unwrap_or_default());
     };
     let mut changed = false;
     for (at, value) in list.iter_mut().enumerate() {
@@ -293,7 +320,7 @@ fn values(ui: &mut egui::Ui, value: &mut Value, size: f64, about: Option<&Meanin
         let name = name.map(|name| format!("{name} ")).unwrap_or_default();
         let unit = about.and_then(|about| about.units.get(at));
         let unit = unit.map(|unit| after(unit)).unwrap_or_default();
-        changed |= edit(ui, value, size, &name, &unit);
+        changed |= edit(ui, value, reach, &name, &unit);
     }
     if let Some(unit) = shared {
         ui.label(egui::RichText::new(unit).color(colour(style::DIM)));
@@ -321,16 +348,66 @@ fn size(value: &Value) -> f64 {
     }
 }
 
-/// How far a number may go, when it is `size` in the file. Vehicles were tried up to there: far
-/// beyond, a slip in typing would keep the simulator busy for minutes.
-fn limit(size: f64) -> f64 {
-    if size > 0.0 { 10.0 * size } else { 1000.0 }
+/// A word: one of those there are, or one's own. Says whether it was changed.
+fn choose(ui: &mut egui::Ui, word: &mut String, about: Option<&Meaning>) -> bool {
+    let words = about.map_or(&[][..], |about| &about.one_of);
+    let id = ui.next_auto_id();
+    let before = word.clone();
+    if !words.is_empty() {
+        egui::ComboBox::from_id_salt(id)
+            .selected_text(before.as_str())
+            .show_ui(ui, |ui| {
+                for one in words {
+                    ui.selectable_value(word, one.clone(), one);
+                }
+            });
+    } else if about.is_some_and(|about| about.written) {
+        // It counts when it is finished.
+        let id = id.with("word");
+        let mut typed = ui
+            .data(|data| data.get_temp(id))
+            .unwrap_or_else(|| before.clone());
+        let field = egui::TextEdit::singleline(&mut typed).id(id);
+        let field = ui.add(field.desired_width(130.0));
+        if field.has_focus() {
+            ui.data_mut(|data| data.insert_temp(id, typed));
+        } else if field.lost_focus() {
+            ui.data_mut(|data| data.remove::<String>(id));
+            if !typed.trim().is_empty() {
+                typed.trim().clone_into(word);
+            }
+        }
+    } else {
+        ui.weak(before.as_str());
+    }
+    *word != before
 }
 
-/// What changes a value, without changing its type; `size` is that of the row in the file. Says
-/// whether it did.
-fn edit(ui: &mut egui::Ui, value: &mut Value, size: f64, before: &str, after: &str) -> bool {
-    let (most, speed) = (limit(size), if size > 0.0 { size * 0.005 } else { 0.01 });
+/// How far a number may go, and how much for each point that the mouse is dragged.
+#[derive(Clone, Copy)]
+struct Reach {
+    most: f64,
+    drag: f64,
+}
+
+impl Reach {
+    /// For a number that is `size` in the file. Vehicles were tried up to there: far beyond, a slip in
+    /// typing would keep the simulator busy for minutes.
+    fn of(size: f64, about: Option<&Meaning>) -> Self {
+        let (most, drag) = match size > 0.0 {
+            true => (10.0 * size, 0.005 * size),
+            false => (1000.0, 0.01),
+        };
+        Self {
+            most: about.and_then(|about| about.most).unwrap_or(most),
+            drag: about.and_then(|about| about.drag).unwrap_or(drag),
+        }
+    }
+}
+
+/// What changes a number or a switch, without changing its type. Says whether it did.
+fn edit(ui: &mut egui::Ui, value: &mut Value, reach: Reach, before: &str, after: &str) -> bool {
+    let Reach { most, drag } = reach;
     // A typed number counts when it is finished: on the way to 2400 there is 2.
     match value {
         Value::Float(number) => ui
@@ -338,7 +415,7 @@ fn edit(ui: &mut egui::Ui, value: &mut Value, size: f64, before: &str, after: &s
                 egui::DragValue::new(number)
                     .prefix(before)
                     .suffix(after)
-                    .speed(speed)
+                    .speed(drag)
                     .range(-most..=most)
                     .custom_formatter(|number, decimals| short(number, *decimals.end()))
                     .update_while_editing(false),
@@ -349,7 +426,7 @@ fn edit(ui: &mut egui::Ui, value: &mut Value, size: f64, before: &str, after: &s
                 egui::DragValue::new(number)
                     .prefix(before)
                     .suffix(after)
-                    .speed(speed.max(0.05))
+                    .speed(drag.max(0.05))
                     .range(-(most as i64)..=most as i64)
                     .update_while_editing(false),
             )
@@ -358,11 +435,7 @@ fn edit(ui: &mut egui::Ui, value: &mut Value, size: f64, before: &str, after: &s
             let word = if *on { "yes" } else { "no" };
             ui.checkbox(on, word).changed()
         }
-        // Words choose between things that the look knows too.
-        _ => {
-            ui.weak(value.as_str().unwrap_or_default());
-            false
-        }
+        _ => false,
     }
 }
 
@@ -374,11 +447,26 @@ mod tests {
     fn a_number_can_go_up_to_ten_times_the_largest_of_its_line() {
         let line = |text: &str| {
             let file: Table = toml::from_str(text).unwrap();
-            limit(size(&file["a"]))
+            Reach::of(size(&file["a"]), None).most
         };
         assert_eq!(line("a = -0.5"), 5.0);
         assert_eq!(line("a = [0.0, -2.0, 1.0]"), 20.0);
         assert_eq!(line("a = 0.0"), 1000.0);
+    }
+
+    #[test]
+    fn a_colour_has_a_button_that_can_be_seen() {
+        let ctx = egui::Context::default();
+        ctx.global_style_mut(|style| style.spacing.interact_size.x = 0.0);
+        let mut wide = 0.0;
+        let mut value = Value::Array([0.1, 0.5, 0.9].map(Value::Float).to_vec());
+        ctx.run_ui(egui::RawInput::default(), |ui| {
+            let button = ui.horizontal(|ui| assert!(!paint(ui, &mut value, Space::Srgb)));
+            wide = button.response.rect.width();
+        })
+        .textures_delta
+        .clear();
+        assert!(wide > 20.0, "{wide}");
     }
 
     #[test]
