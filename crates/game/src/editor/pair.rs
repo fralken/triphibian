@@ -2,7 +2,7 @@
 //! the disk.
 
 use std::fmt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::editor::document::Document;
 use crate::files::library::{self, Files};
@@ -10,6 +10,7 @@ use crate::files::library::{self, Files};
 /// What a pair of files describes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
+    #[cfg_attr(not(test), expect(dead_code, reason = "for the editor of vehicles"))]
     Vehicle,
     World,
 }
@@ -47,7 +48,7 @@ impl fmt::Display for Refusal {
             Self::Wrong(why) | Self::Disk(why) => f.write_str(why),
             Self::Nameless => f.write_str("this one is part of the program: save it under a name"),
             Self::BadName => f.write_str("a name has letters, digits, - and _"),
-            Self::Taken(name) => write!(f, "there is already a {name}"),
+            Self::Taken(name) => write!(f, "the name {name} is taken"),
             Self::Changed => f.write_str("the files have changed on disk since they were opened"),
         }
     }
@@ -66,6 +67,8 @@ pub struct Pair {
     future: Vec<Texts>,
     /// A change is going on that began with the last of `past`.
     going: bool,
+    /// It has never been on the disk.
+    fresh: bool,
 }
 
 impl Pair {
@@ -75,6 +78,19 @@ impl Pair {
             Kind::Vehicle => library::vehicle_files(asked, assets)?,
             Kind::World => library::world_files(asked, assets)?,
         };
+        Self::from(kind, saved, false)
+    }
+
+    /// Something new with this text and without a look, to be saved under `name` in the folder of the assets.
+    pub fn new(kind: Kind, name: &str, text: &str, assets: &Path) -> Result<Self, Refusal> {
+        let path = path(kind, name, assets)?;
+        if Files::taken(&path) {
+            return Err(Refusal::Taken(name.into()));
+        }
+        Self::from(kind, Files::new(text.into(), path), true).map_err(Refusal::Wrong)
+    }
+
+    fn from(kind: Kind, saved: Files, fresh: bool) -> Result<Self, String> {
         check(kind, &saved)?;
         let document = |text: &str| Document::new(text).map_err(|e| e.to_string());
         Ok(Self {
@@ -87,6 +103,7 @@ impl Pair {
             past: Vec::new(),
             future: Vec::new(),
             going: false,
+            fresh,
         })
     }
 
@@ -104,7 +121,12 @@ impl Pair {
 
     /// Whether there is something to save.
     pub fn differs(&self) -> bool {
-        self.files() != self.saved
+        self.fresh || self.files() != self.saved
+    }
+
+    /// What of a file is on the disk already, as far as is known.
+    pub fn saved(&self) -> &Files {
+        &self.saved
     }
 
     /// Changes one of the files, or both, as one step to go back over. A change that is still `going`, such
@@ -164,7 +186,8 @@ impl Pair {
 
     /// Says why the game would refuse the files as they are now, if it would.
     pub fn check(&self) -> Result<(), String> {
-        check(self.kind, &self.files())
+        let files = self.files();
+        check(self.kind, &files).map_err(|why| files.without_name(&why))
     }
 
     /// Writes the files where they came from. With `over`, also if they are no longer as they were.
@@ -182,14 +205,10 @@ impl Pair {
     /// Writes the files under another name in the folder of the assets, and goes on with those. With
     /// `over`, also if there are others.
     pub fn save_as(&mut self, name: &str, assets: &Path, over: bool) -> Result<(), Refusal> {
-        let good = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
-        if name.is_empty() || !name.chars().all(good) {
-            return Err(Refusal::BadName);
-        }
+        let path = path(self.kind, name, assets)?;
         self.check().map_err(Refusal::Wrong)?;
-        let path = assets.join(self.kind.folder()).join(format!("{name}.toml"));
         let files = self.files().at(path.clone());
-        if !over && Files::on_disk(&path).map_err(Refusal::Disk)?.is_some() {
+        if !over && Files::taken(&path) {
             return Err(Refusal::Taken(name.into()));
         }
         self.write(files)
@@ -198,8 +217,18 @@ impl Pair {
     fn write(&mut self, files: Files) -> Result<(), Refusal> {
         files.write().map_err(Refusal::Disk)?;
         self.saved = files;
+        self.fresh = false;
         Ok(())
     }
+}
+
+/// Where something of this name is kept.
+fn path(kind: Kind, name: &str, assets: &Path) -> Result<PathBuf, Refusal> {
+    let good = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
+    if name.is_empty() || !name.chars().all(good) {
+        return Err(Refusal::BadName);
+    }
+    Ok(assets.join(kind.folder()).join(format!("{name}.toml")))
 }
 
 fn check(kind: Kind, files: &Files) -> Result<(), String> {
@@ -210,18 +239,18 @@ fn check(kind: Kind, files: &Files) -> Result<(), String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use std::fs;
-    use std::path::PathBuf;
 
     use super::*;
     use crate::fields::table::Step;
 
     /// A copy of some of the shipped files, removed at the end of the test.
-    struct Folder(PathBuf);
+    /// A folder of assets to write in, taken away at the end.
+    pub struct Folder(pub PathBuf);
 
     impl Folder {
-        fn new(name: &str) -> Self {
+        pub fn new(name: &str) -> Self {
             let at = format!("triphibian-pair-{name}-{}", std::process::id());
             let folder = Self(std::env::temp_dir().join(at));
             let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets");
@@ -239,7 +268,7 @@ mod tests {
             folder
         }
 
-        fn read(&self, file: &str) -> String {
+        pub fn read(&self, file: &str) -> String {
             fs::read_to_string(self.0.join(file)).unwrap()
         }
 
@@ -349,6 +378,38 @@ mod tests {
         pair.save_as("car", &folder.0, false).unwrap();
         assert_eq!(folder.files(), 8);
         pair.save(false).unwrap();
+    }
+
+    #[test]
+    fn a_world_without_a_look_leaves_none_behind() {
+        let folder = Folder::new("bare");
+        let look = folder.0.join("worlds/alps.look.toml");
+        assert!(look.exists());
+        let mut pair =
+            Pair::new(Kind::World, "mine", "[hills]\nheight = 9.0\n", &folder.0).unwrap();
+        pair.save_as("alps", &folder.0, true).unwrap();
+        assert!(!look.exists(), "it was that of the world replaced");
+        assert_eq!(pair.save(false), Ok(()), "nobody else has changed it");
+        // A look alone is somebody's too.
+        fs::write(folder.0.join("worlds/other.look.toml"), "hour = 9.0\n").unwrap();
+        let taken = Err(Refusal::Taken("other".into()));
+        assert_eq!(pair.save_as("other", &folder.0, false), taken);
+        assert!(Pair::new(Kind::World, "other", "", &folder.0).is_err());
+    }
+
+    #[test]
+    fn something_new_is_not_on_the_disk_until_it_is_saved() {
+        let folder = Folder::new("new");
+        let new = |name| Pair::new(Kind::World, name, "kind = \"generated\"\n", &folder.0);
+        assert!(matches!(new("alps"), Err(Refusal::Taken(_))));
+        assert!(matches!(new("no/where"), Err(Refusal::BadName)));
+        let mut pair = new("mine").unwrap();
+        assert!(pair.differs() && !pair.can_undo());
+        assert_eq!(folder.files(), 6);
+        pair.save(false).unwrap();
+        assert!(!pair.differs());
+        assert_eq!(folder.read("worlds/mine.toml"), "kind = \"generated\"\n");
+        assert_eq!(folder.files(), 7);
     }
 
     #[test]

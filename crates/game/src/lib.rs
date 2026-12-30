@@ -24,5 +24,19 @@ mod style;
 mod view;
 mod world;
 
-pub use editor::main as edit;
-pub use game::main as play;
+/// Runs the game with the options this program was started with.
+pub fn play() -> std::process::ExitCode {
+    game::main(&std::env::args_os().collect::<Vec<_>>())
+}
+
+/// Runs the editor with the options this program was started with. It starts itself again to try what is
+/// being made in the game, which needs no other program beside it: with `play` as the first option it is the
+/// game.
+pub fn edit() -> std::process::ExitCode {
+    let mut arguments: Vec<_> = std::env::args_os().collect();
+    if arguments.get(1).is_some_and(|first| first == editor::PLAY) {
+        arguments.remove(1);
+        return game::main(&arguments);
+    }
+    editor::main()
+}

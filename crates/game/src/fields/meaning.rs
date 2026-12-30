@@ -1,5 +1,5 @@
-//! What the numbers of a vehicle file are called, their units and what they do, as written in
-//! `assets/docs/parameters.toml`.
+//! What the numbers of a file are called, their units and what they do, as written in `assets/docs/`:
+//! one list for each kind of file, as the same key can mean different things.
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -8,8 +8,6 @@ use serde::Deserialize;
 use toml::{Table, Value};
 
 use super::table::Step;
-
-const FILE: &str = include_str!("../../../../assets/docs/parameters.toml");
 
 /// What the file says of a table or of a row.
 #[derive(Debug, Deserialize)]
@@ -25,15 +23,60 @@ pub struct Meaning {
     /// The names of the numbers of a row.
     #[serde(default)]
     pub each: Vec<String>,
+    /// The numbers are red, green and blue.
+    pub colour: Option<Space>,
 }
 
-/// By key, such as `engine.max_rpm`.
-static MEANINGS: LazyLock<HashMap<String, Meaning>> = LazyLock::new(|| {
-    let mut all = HashMap::new();
-    let file = toml::from_str(FILE).expect("the shipped file is valid");
-    gather("", file, &mut all);
-    all
-});
+/// What the numbers of a colour stand for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Space {
+    /// As in pictures.
+    Srgb,
+    /// Amounts of light.
+    Linear,
+}
+
+/// What a file of one kind can say, by key, such as `engine.max_rpm`.
+pub struct Meanings(HashMap<String, Meaning>);
+
+impl Meanings {
+    fn read(text: &str) -> Self {
+        let mut all = HashMap::new();
+        let file = toml::from_str(text).expect("the shipped file is valid");
+        gather("", file, &mut all);
+        Self(all)
+    }
+
+    /// What a table or a row is. What is inside a table within a table, such as a spring, is written
+    /// without the outer one.
+    pub fn of(&self, path: &[Step]) -> Option<&Meaning> {
+        let keys = keys(path);
+        match keys[..] {
+            [table] => self.0.get(table),
+            _ => (0..keys.len().saturating_sub(1))
+                .find_map(|from| self.0.get(keys[from..].join(".").as_str())),
+        }
+    }
+}
+
+macro_rules! meanings {
+    ($($(#[$about:meta])* $name:ident: $file:literal,)+) => {$(
+        $(#[$about])*
+        pub static $name: LazyLock<Meanings> = LazyLock::new(|| {
+            Meanings::read(include_str!(concat!("../../../../assets/docs/", $file)))
+        });
+    )+};
+}
+
+meanings! {
+    /// What the physics reads of a vehicle.
+    VEHICLE: "parameters.toml",
+    /// What a world is made from.
+    WORLD: "world.toml",
+    /// How a world is drawn.
+    WORLD_LOOK: "world-look.toml",
+}
 
 /// Adds what a table says of the key it is named after, and what the tables in it say.
 fn gather(key: &str, table: Table, all: &mut HashMap<String, Meaning>) {
@@ -58,17 +101,6 @@ pub fn keys(path: &[Step]) -> Vec<&str> {
             Step::At(_) => None,
         })
         .collect()
-}
-
-/// What a table or a row is. What is inside a table within a table, such as a spring, is written
-/// without the outer one.
-pub fn of(path: &[Step]) -> Option<&'static Meaning> {
-    let keys = keys(path);
-    match keys[..] {
-        [table] => MEANINGS.get(table),
-        _ => (0..keys.len().saturating_sub(1))
-            .find_map(|from| MEANINGS.get(keys[from..].join(".").as_str())),
-    }
 }
 
 /// Which of several alike an axle, a leg or a surface is, from what the file says of it.
@@ -105,19 +137,23 @@ mod tests {
     use crate::fields::table;
     use crate::files::library;
 
-    #[test]
-    fn the_file_explains_every_number_of_every_vehicle_and_nothing_else() {
-        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets");
+    /// Every number of these files is explained, and nothing else is.
+    fn explains(meanings: &Meanings, files: Vec<(String, toml::Table)>) {
         let mut used = std::collections::HashSet::new();
-        for vehicle in library::vehicles(&assets) {
-            let (.., files) = library::vehicle(&vehicle, &assets).unwrap();
-            let file: toml::Table = toml::from_str(files.text()).unwrap();
+        for (from, file) in files {
             for group in table::groups(&file) {
-                let about = of(&group.path).unwrap_or_else(|| panic!("{} is missing", group.name));
-                used.insert(&about.text);
+                if !group.path.is_empty() {
+                    let about = meanings.of(&group.path);
+                    used.insert(
+                        &about
+                            .unwrap_or_else(|| panic!("{} is missing", group.name))
+                            .text,
+                    );
+                }
                 for row in group.rows {
-                    let what = format!("{vehicle}: {}, {}", group.name, row.name);
-                    let about = of(&row.path).unwrap_or_else(|| panic!("{what} is missing"));
+                    let what = format!("{from}: {}, {}", group.name, row.name);
+                    let about = meanings.of(&row.path);
+                    let about = about.unwrap_or_else(|| panic!("{what} is missing"));
                     used.insert(&about.text);
                     let numbers = match table::value(&file, &row.path) {
                         Some(Value::Array(list)) => list.len(),
@@ -126,14 +162,38 @@ mod tests {
                     let (each, units) = (about.each.len(), about.units.len());
                     assert!(each == 0 || each == numbers, "{what}: {about:?}");
                     assert!(units == 0 || units == numbers, "{what}: {about:?}");
+                    assert!(about.colour.is_none() || numbers == 3, "{what}");
                 }
             }
         }
-        for (key, about) in &*MEANINGS {
-            assert!(used.contains(&about.text), "no vehicle has {key}");
+        for (key, about) in &meanings.0 {
+            assert!(used.contains(&about.text), "no file has {key}");
             assert!(about.name.len() <= 24, "{key}: too long a name");
             assert!(about.text.len() <= 190, "{key}: too long to be shown");
         }
+    }
+
+    #[test]
+    fn every_number_of_every_vehicle_is_explained_and_nothing_else() {
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets");
+        let files = library::vehicles(&assets).into_iter().map(|name| {
+            let files = library::vehicle_files(&name, &assets).unwrap();
+            (name, toml::from_str(files.text()).unwrap())
+        });
+        explains(&VEHICLE, files.collect());
+    }
+
+    #[test]
+    fn every_number_of_a_generated_world_is_explained_and_nothing_else() {
+        let files = library::usual_world();
+        let read = |text: &str| -> toml::Table {
+            let mut file: toml::Table = toml::from_str(text).unwrap();
+            file.remove("kind");
+            file
+        };
+        explains(&WORLD, vec![("endless".into(), read(files.text()))]);
+        let look = files.look_text().unwrap();
+        explains(&WORLD_LOOK, vec![("its look".into(), read(look))]);
     }
 
     #[test]

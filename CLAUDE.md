@@ -22,7 +22,7 @@ features for games made in separate projects: no goals of play (races, scores, m
 - Notes, documentation and decision records carry no calendar dates: the history in git has them.
 - A new key of a vehicle file also needs an entry in `assets/docs/parameters.toml`, which the parameters panel reads.
 - Vehicles and worlds are files (`docs/assets.md`): what is drawn goes in `X.look.toml`, never in the file
-  the libraries read. A new key needs a default that changes nothing, a check, and a line in the docs.
+  the libraries read. A new key needs a default that changes nothing, a check, a line in the docs and an explanation in `assets/docs/`.
 - Record design decisions in `docs/decisions/`.
 - The work plan is `docs/plan.md`: follow the milestone planned there and keep its state up to date.
 

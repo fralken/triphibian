@@ -1,5 +1,6 @@
 //! The program of the game: its options, and the parts it is put together from.
 
+use std::ffi::OsString;
 use std::path::PathBuf;
 use std::process::{ExitCode, Termination};
 
@@ -44,7 +45,7 @@ fn waves(text: &str) -> Result<f64, String> {
 
 /// Drive a car, fly a plane or steer a boat across a generated world.
 #[derive(Parser)]
-struct Options {
+pub struct Options {
     /// `endless`, the generated world without edges; `proving`, flat ground with a ramp and
     /// obstacles; another file in the `worlds` folder of the assets, without `.toml`; or the path
     /// of a world description.
@@ -109,9 +110,9 @@ struct Options {
     after: f64,
 }
 
-/// Runs the game with the options it was started with.
-pub fn main() -> ExitCode {
-    match play() {
+/// Runs the game with these arguments, of which the first is the name of the program.
+pub fn main(arguments: &[OsString]) -> ExitCode {
+    match play(arguments) {
         Ok(exit) => exit.report(),
         // As text: what is wrong in a file takes several lines to show.
         Err(error) => {
@@ -121,13 +122,10 @@ pub fn main() -> ExitCode {
     }
 }
 
-fn play() -> Result<AppExit, Box<dyn std::error::Error>> {
-    let options = Options::parse();
+fn play(arguments: &[OsString]) -> Result<AppExit, Box<dyn std::error::Error>> {
+    let options = Options::parse_from(arguments);
     let opens = |what| options.open.as_deref() == Some(what);
-    let (menu, parameters) = (
-        opens("menu") || std::env::args_os().len() == 1,
-        opens("parameters"),
-    );
+    let (menu, parameters) = (opens("menu") || arguments.len() == 1, opens("parameters"));
     let choice = Choice {
         vehicle: options.vehicle,
         world: options.world,

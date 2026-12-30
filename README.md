@@ -34,12 +34,13 @@ There are three programs, all started from the root of the repository:
 | Program | What it does | Start it with |
 |---|---|---|
 | [the game](#the-game) | drive, fly and sail | `cargo run --release -p triphibian-game -- [options]` |
+| [the editor](#the-editor) | makes and changes worlds | `cargo run --release -p triphibian-game --bin editor -- [options]` |
 | [the lab](#the-lab) | runs a scenario without graphics and writes its numbers | `cargo run --release -p triphibian-lab -- <scenario> [options]` |
 | [the map](#the-map) | draws a generated world from above | `cargo run --release -p triphibian-environment --example map -- [arguments]` |
 
 What comes before the lone `--` is for cargo, what comes after is for the program. `--release` takes
 longer to build and runs faster; without it everything works the same. `--help` after the `--` lists
-the options of the game and of the lab.
+the options of the game, of the editor and of the lab.
 
 ### The game
 
@@ -136,6 +137,23 @@ Every number has its unit. Point at a name and the foot of the panel says what i
 called in the file. The panel keeps to its corner of the window; drag its lower left corner to change its size. All the explanations are in [one file](assets/docs/parameters.toml).
 
 Nothing is written to the file: a new session begins with its numbers again. A vehicle that is changed loses its dents, and what was bent is straight.
+
+### The editor
+
+Opens a generated world, or begins a new one, and saves the [text files](docs/assets.md#worlds) that the game reads: they can be changed by hand as well, and
+their comments stay. On the left are the numbers and the colours, orange where they are not as in `endless`; point at a name to read what it is. The rest is a map:
+drag it, turn the wheel to come closer, click to choose a place. *Try it in the game* starts the game on the world as it is, without saving it.
+`Ctrl+S` saves, `Ctrl+Z` undoes and `Ctrl+Shift+Z` does it again.
+
+Flat worlds and vehicles come next.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--world <name or path>` | `endless` | the generated world to open |
+| `--seed <number>` | 42 | seed to look at it with. It is not part of the file |
+| `--assets <folder>` | `assets` | where worlds are looked up and saved |
+| `--screenshot <file>` | none | save one frame to this image and quit |
+| `--after <seconds>` | 2 | how long to wait before `--screenshot` |
 
 ### The lab
 

@@ -8,7 +8,7 @@
 use bevy::prelude::*;
 use bevy_egui::{EguiContexts, EguiPrimaryContextPass, PrimaryEguiContext, egui};
 
-use crate::fields::{self, Fields, Place, paint, paint::colour, taken, taken::Taken};
+use crate::fields::{self, Fields, Place, meaning, paint, paint::colour, taken, taken::Taken};
 use crate::files::library::Files;
 use crate::files::vehicle_look::VehicleLook;
 use crate::menu::{Menu, menu_closed};
@@ -64,7 +64,10 @@ impl Trial {
     fn new(files: &Files) -> Self {
         Self {
             // The session has already read it.
-            fields: Fields::new(toml::from_str(files.text()).unwrap_or_default()),
+            fields: Fields::new(
+                toml::from_str(files.text()).unwrap_or_default(),
+                &meaning::VEHICLE,
+            ),
             look: None,
         }
     }

@@ -1,0 +1,216 @@
+# What each number of a world file (assets/worlds/*.toml) means, its unit, and what a larger or smaller one does. The editor shows it,
+# and there is no other list.
+#
+#   name    what the editor calls it, at most 24 letters
+#   text    what it is and what changing it does, at most 190 letters
+#   unit    of the number
+#
+# A value that is not in a file is that of endless.toml. How the numbers work together is in docs/world.md.
+
+# --- Generated worlds ---
+
+[land]
+name = "land and sea"
+text = "Where there is land and how high it lies. The sea is always at height 0."
+
+[land.size]
+name = "size of the lands"
+unit = "m"
+text = "Distance from one land to the next. Larger gives continents, smaller gives islands."
+
+[land.share_bias]
+name = "more land or sea"
+text = "From -1 to 1. More gives more land, less gives more sea: 0.3 leaves a few lakes, -0.15 a few islands."
+
+[land.warp]
+name = "bent coasts"
+unit = "m"
+text = "How far the coasts are bent out of round. At most 0.6 times the size of the bends."
+
+[land.warp_size]
+name = "size of the bends"
+unit = "m"
+text = "Length of the bays and capes along a coast."
+
+[land.shore]
+name = "height of the shore"
+unit = "m"
+text = "Where the plains begin, just inland of the beach."
+
+[land.plains]
+name = "rise of the plains"
+unit = "m"
+text = "How much higher the plains are far inland than at the shore."
+
+[land.sea_slope]
+name = "fall of the sea bed"
+unit = "m"
+text = "Larger makes the bed fall faster away from the coast, smaller gives wide shallows."
+
+[land.sea_depth]
+name = "depth of the sea"
+unit = "m"
+text = "Where the bed stops falling."
+
+[mountains]
+name = "mountains"
+text = "Ranges of peaks, only inland, with lowlands between them."
+
+[mountains.height]
+name = "height of the peaks"
+unit = "m"
+text = "Above the land around. At most 0.6 times the distance between peaks. With 0 there are no mountains."
+
+[mountains.size]
+name = "distance of the peaks"
+unit = "m"
+text = "From one peak to the next. With the same height, larger is gentler."
+
+[mountains.region]
+name = "size of the ranges"
+unit = "m"
+text = "Of the ranges, and of the lowlands between them."
+
+[mountains.from]
+name = "ranges begin at"
+text = "On a scale from about -1 to 1 that varies from place to place: lower means more mountains."
+
+[mountains.to]
+name = "full height at"
+text = "On the same scale. Close to where they begin gives sudden ranges, far from it wide foothills."
+
+[hills]
+name = "hills"
+text = "Rolling ground everywhere on land, higher in some regions than in others."
+
+[hills.height]
+name = "height of the hills"
+unit = "m"
+text = "Where they are highest. At most 0.15 times the distance between them."
+
+[hills.size]
+name = "distance of the hills"
+unit = "m"
+text = "From one hill to the next. With the same height, larger is gentler."
+
+[hills.least]
+name = "least height"
+text = "Share of that height where they are lowest, from 0 to 1. With 0 some regions are flat, with 1 all are alike."
+
+[hills.region]
+name = "size of the regions"
+unit = "m"
+text = "Of those with higher and lower hills."
+
+[bumps]
+name = "bumps"
+text = "Small unevenness of the ground, in two layers. It cannot be seen on the map, but is felt while driving."
+
+[bumps.height]
+name = "height of the bumps"
+unit = "m"
+text = "Of the larger ones. At most 0.03 times the distance between them."
+
+[bumps.size]
+name = "distance of the bumps"
+unit = "m"
+text = "Between the larger ones."
+
+[bumps.pebble_height]
+name = "height of the pebbles"
+unit = "m"
+text = "Of the smaller bumps. At most 0.03 times the distance between them."
+
+[bumps.pebble_size]
+name = "distance of the pebbles"
+unit = "m"
+text = "Between the smaller bumps."
+
+[airstrips]
+name = "airstrips"
+text = "Runways of asphalt on levelled ground, besides the one at the start."
+
+[airstrips.one_in]
+name = "one square in"
+text = "Of the squares of 3 km, one in this many may hold a runway, if its ground is fit. 1 is the most; with 0 there is only that at the start."
+
+[ground]
+name = "what the ground is"
+text = "The first rule that holds wins, in this order; where none does there is grass."
+
+[ground.sand_below]
+name = "beaches up to"
+unit = "m"
+text = "Height above the sea. Lower ground is sand."
+
+[ground.rock_slope]
+name = "rock from a slope of"
+text = "Rise over run: 1 is 45 degrees. Steeper ground is bare rock."
+
+[ground.snow_above]
+name = "snow from"
+unit = "m"
+text = "Height above the sea."
+
+[ground.snow_edge]
+name = "edge of the snow"
+unit = "m"
+text = "How far the line of the snow wanders up and down."
+
+[ground.gravel_slope]
+name = "gravel from a slope of"
+text = "Rise over run. Steeper ground, up to that of rock, is gravel."
+
+[ground.dry_below]
+name = "dry land below"
+text = "Sand where a moisture from about -1 to 1 is below this. Higher gives deserts, -1 gives none."
+
+[ground.gravel_over]
+name = "patches of gravel over"
+text = "Gravel in the meadows where a scale from about -1 to 1 is above this. Higher gives fewer patches."
+
+[friction]
+name = "grip"
+text = "Of tyres and hulls on each material, from 0.05 to 1.5. Dry asphalt is about 1, ice 0.1."
+
+[friction.asphalt]
+name = "asphalt"
+text = "Of the runways."
+
+[friction.grass]
+name = "grass"
+text = "Of the meadows."
+
+[friction.gravel]
+name = "gravel"
+text = "Of loose stones, on slopes and in patches."
+
+[friction.sand]
+name = "sand"
+text = "Of beaches and dry land."
+
+[friction.rock]
+name = "rock"
+text = "Of steep ground."
+
+[friction.snow]
+name = "snow"
+text = "Of high ground."
+
+[friction.metal]
+name = "metal"
+text = "Of built things, which only flat worlds have."
+
+[conditions]
+name = "wind and waves"
+text = "As the game starts. The options --wind and --waves win over them."
+
+[conditions.wind]
+name = "wind"
+unit = "m/s"
+text = "Its direction follows from the seed. 5 is a breeze; a small plane has a hard time above 10."
+
+[conditions.waves]
+name = "waves"
+unit = "m"
+text = "Height of the higher waves, from 0 (calm) to 2. Boats and floats are tried up to 1."

@@ -108,6 +108,24 @@ impl Files {
         }
     }
 
+    /// Files that are not on the disk yet, to be kept at `path`.
+    pub fn new(text: String, path: PathBuf) -> Self {
+        Self {
+            text,
+            from: path.display().to_string(),
+            look: None,
+            path: Some(path),
+        }
+    }
+
+    /// Why something was refused, without the name of the file it is about.
+    pub fn without_name(&self, why: &str) -> String {
+        let look = self.look.as_ref().map(|look| look.1.as_str());
+        let mut names = [Some(self.from.as_str()), look].into_iter().flatten();
+        let rest = names.find_map(|name| why.strip_prefix(name)?.strip_prefix(": "));
+        rest.unwrap_or(why).to_owned()
+    }
+
     /// The files at this path as they are on disk, or `None` if there is none.
     pub fn on_disk(path: &Path) -> Result<Option<Self>, String> {
         let Some(text) = read(path)? else {
@@ -120,6 +138,11 @@ impl Files {
             look: read(&beside)?.map(|look| (look, beside.display().to_string())),
             path: Some(path.to_owned()),
         }))
+    }
+
+    /// Whether one of the two files is on the disk.
+    pub fn taken(path: &Path) -> bool {
+        path.exists() || look_beside(path).exists()
     }
 
     /// Writes both files. They are written beside the old ones first, which are replaced only when all of
@@ -145,6 +168,11 @@ impl Files {
         }
         for (beside, path) in ready {
             fs::rename(beside, path).map_err(|e| format!("{}: {e}", path.display()))?;
+        }
+        // One that is left would be taken for the look of these.
+        let look = look_beside(path);
+        if self.look.is_none() && look.exists() {
+            fs::remove_file(&look).map_err(|e| format!("{}: {e}", look.display()))?;
         }
         Ok(())
     }
@@ -229,8 +257,17 @@ pub fn worlds(assets: &Path) -> Vec<String> {
     names(&assets.join("worlds"), &WORLDS)
 }
 
+fn built_in((name, text, look): &BuiltIn) -> Files {
+    Files {
+        text: (*text).to_owned(),
+        from: format!("built-in {name}"),
+        look: look.map(|look| (look.to_owned(), format!("built-in look of {name}"))),
+        path: None,
+    }
+}
+
 /// Finds what was asked for. Anything with a folder or `.toml` in it is a path; the rest is a name.
-fn find(asked: &str, folder: &Path, built_in: &[BuiltIn]) -> Result<Files, String> {
+fn find(asked: &str, folder: &Path, shipped: &[BuiltIn]) -> Result<Files, String> {
     if asked.ends_with(".toml") || Path::new(asked).components().count() > 1 {
         return Files::on_disk(Path::new(asked))?
             .ok_or_else(|| format!("there is no file {asked}"));
@@ -238,15 +275,10 @@ fn find(asked: &str, folder: &Path, built_in: &[BuiltIn]) -> Result<Files, Strin
     if let Some(found) = Files::on_disk(&folder.join(format!("{asked}.toml")))? {
         return Ok(found);
     }
-    if let Some((name, text, look)) = built_in.iter().find(|b| b.0 == asked) {
-        return Ok(Files {
-            text: (*text).to_owned(),
-            from: format!("built-in {name}"),
-            look: look.map(|look| (look.to_owned(), format!("built-in look of {name}"))),
-            path: None,
-        });
+    if let Some(found) = shipped.iter().find(|b| b.0 == asked) {
+        return Ok(built_in(found));
     }
-    let known = names(folder, built_in).join(", ");
+    let known = names(folder, shipped).join(", ");
     Err(format!("{asked:?} is not one of: {known}"))
 }
 
@@ -258,6 +290,23 @@ pub fn vehicle_files(asked: &str, assets: &Path) -> Result<Files, String> {
 /// The files of the world of this name or path.
 pub fn world_files(asked: &str, assets: &Path) -> Result<Files, String> {
     find(asked, &assets.join("worlds"), &WORLDS)
+}
+
+/// The files of the world shipped with the simulator, which list every key of a generated world with the value
+/// that it has when another file leaves it out.
+pub fn usual_world() -> Files {
+    built_in(&WORLDS[0])
+}
+
+/// The names of the worlds made from a seed.
+pub fn generated_worlds(assets: &Path) -> Vec<String> {
+    let mut names = worlds(assets);
+    names.retain(|name| {
+        let read = world_files(name, assets).ok();
+        let read = read.and_then(|files| WorldFile::from_toml(files.text()).ok());
+        matches!(read, Some(WorldFile::Generated(_)))
+    });
+    names
 }
 
 /// The vehicle of this name or path, how it is drawn, and the files that say so.

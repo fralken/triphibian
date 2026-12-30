@@ -313,8 +313,9 @@ fn shift(
     }
 }
 
-/// The colour of the ground of a kind at a height, varied from place to place.
-fn colour(look: &WorldLook, kind: SurfaceKind, height: f64, x: f64, z: f64) -> [f32; 4] {
+/// The colour of the ground of a kind at a height, varied from place to place, in linear light. Under
+/// the level of the sea it is as seen through the water.
+pub fn colour(look: &WorldLook, kind: SurfaceKind, height: f64, x: f64, z: f64) -> [f32; 4] {
     let [one, other] = look.pair(kind, height);
     let broad = noise(x / 90.0, z / 90.0, None);
     let fine = 0.9 + 0.2 * noise(x / 7.0, z / 7.0, None);

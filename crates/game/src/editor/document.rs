@@ -84,6 +84,10 @@ impl Document {
     }
 
     /// Removes one of the tables of a list. What is said of the place goes to the next, if there is one.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "for the obstacles of flat worlds")
+    )]
     pub fn remove(&mut self, list: &str, at: usize) {
         self.arrange(list, |tables, places| {
             if at >= tables.len() {
@@ -105,6 +109,10 @@ impl Document {
     }
 
     /// Repeats one of the tables of a list right after itself, without what is said of it.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "for the obstacles of flat worlds")
+    )]
     pub fn copy(&mut self, list: &str, at: usize) {
         self.arrange(list, |tables, places| {
             if let Some(mut copy) = tables.get(at).cloned() {
@@ -116,6 +124,10 @@ impl Document {
     }
 
     /// Moves one of the tables of a list to another place in it.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "for the patches of flat worlds")
+    )]
     pub fn shift(&mut self, list: &str, from: usize, to: usize) {
         self.arrange(list, |tables, _| {
             if from < tables.len() && to < tables.len() {

@@ -90,7 +90,7 @@ vehicle can hit them. The numbers were kept.
 
 ## M12. Editor of vehicles and worlds
 
-**Aim.** A second program, `triphibian-editor`, that opens or makes a vehicle, a generated world or a flat world, changes it on the
+**Aim.** A second program, `editor`, that opens or makes a vehicle, a generated world or a flat world, changes it on the
 screen, tries it in the game, and saves the same pair of text files described in [assets.md](assets.md): what it writes can be changed by hand, and
 the other way round.
 
@@ -124,13 +124,13 @@ in the running game, with names, units and explanations; a [session](interface.m
 
 **No reference of the lab may change.** Commits when asked for.
 
-1. **One library, two programs**. `lib.rs`, `game.rs`, `editor/`, `bin/triphibian-editor.rs`, which only opens a window. `fields/` takes from `panel/` the
+1. **One library, two programs** (done). `lib.rs`, `game.rs`, `editor/`, `bin/editor.rs`, which only opens a window. `fields/` takes from `panel/` the
    rows, their explanations, letters and colours, and what keeps mouse and keys from the rest; keys outside any table go in one group.
-2. **The document.** `editor/document.rs` (set, take out, copy, remove, move) and `editor/pair.rs` (open, undo, redo, save, save as); `files/library.rs` and
+2. **The document** (done). `editor/document.rs` (set, take out, copy, remove, move) and `editor/pair.rs` (open, undo, redo, save, save as); `files/library.rs` and
    `session.rs` read a vehicle or a world from texts.
    Tests: every shipped file unchanged by opening and writing; each value changed alone changes one line, keeps every comment and its column; the rule of the
    comments; undo; a refused file is not saved; one changed on disk is noticed.
-3. **The window, and generated worlds.** List of files, *New*, *Save*, *Save as*, *Try in the game*, *Undo*, *Redo*, a question before closing with changes. The map: strips on
+3. **The window, and generated worlds** (done). List of files, *New*, *Save*, *Save as*, *Try in the game*, *Undo*, *Redo*, a question before closing with changes. The map: strips on
    other threads, coarse then finer; drag, wheel, place and height under the mouse, start, seed; *Try here*. `world.toml` and `world-look.toml`. **Stop and let the user try.**
 4. **Flat worlds.** Seen from above. A click chooses an obstacle, a patch or the start; a drag moves it by half metres, with Shift it turns by 15 degrees; the edges of a patch can be dragged. *Copy*,
    *Remove*, *New box*, *New ramp*, *New patch*, order of the patches; a new name of obstacle gets a colour. *New* for the world itself. Headings of the compass.

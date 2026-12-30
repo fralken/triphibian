@@ -1,0 +1,81 @@
+# What each number of the look of a world (assets/worlds/*.look.toml) means. The editor shows it, and there is no other list.
+#
+#   name     what the editor calls it, at most 24 letters
+#   text     what it is and what changing it does, at most 190 letters
+#   unit     of the number
+#   each     the name of each number of a list
+#   colour   for red, green and blue from 0 to 1: "srgb", as in pictures, or "linear", as light
+#
+# A value that is not in a file is that of endless.look.toml.
+
+[hour]
+name = "hour at the start"
+unit = "h"
+text = "From 0 to 24. The sun rises at 6 and sets at 18. The option --time wins over it."
+
+[ground]
+name = "colours of the ground"
+text = "Two for each material: the ground goes from one to the other from place to place. Dust and ruts follow them."
+
+[ground.asphalt]
+name = "asphalt"
+colour = "srgb"
+text = "Of the runways."
+
+[ground.grass]
+name = "grass"
+colour = "srgb"
+text = "Of the meadows."
+
+[ground.gravel]
+name = "gravel"
+colour = "srgb"
+text = "On slopes and in patches."
+
+[ground.sand]
+name = "sand"
+colour = "srgb"
+text = "Of beaches and dry land."
+
+[ground.rock]
+name = "rock"
+colour = "srgb"
+text = "Of steep ground."
+
+[ground.snow]
+name = "snow"
+colour = "srgb"
+text = "Of high ground."
+
+[ground.sea_bed]
+name = "sea bed"
+colour = "srgb"
+text = "Of sand under water, as seen in the shallows."
+
+[sea]
+name = "sea"
+text = "How the water looks, and how its bed is lost with depth."
+
+[sea.colour]
+name = "surface"
+colour = "srgb"
+text = "Of the water itself, over the bed."
+
+[sea.opacity]
+name = "opacity"
+text = "How much the surface hides what is below, from 0 to 1."
+
+[sea.deep]
+name = "deep water"
+colour = "linear"
+text = "What is seen where the water is very deep. It is light and not paint: small numbers are already bright."
+
+[sea.clear]
+name = "clearness"
+unit = "m"
+text = "Depth over which the bed fades to the colour of deep water. Larger shows it further down."
+
+[sea.fade]
+name = "fading"
+each = ["red", "green", "blue"]
+text = "How much faster than that each colour is lost. In real water red goes first."
