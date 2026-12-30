@@ -48,7 +48,7 @@ modules and data; it does not change the force models that exist.**
 | M11 | User interface | done | [interface.md](interface.md) |
 | M14 | Parts that hit and bend | done | [bodywork.md](bodywork.md#parts-that-bend) |
 | M12 | Editor of vehicles and worlds | done | [editor.md](editor.md) |
-| M13 | Objects that move | not started | [below](#m13-objects-that-move) |
+| M13 | Objects that move | in progress | [below](#m13-objects-that-move) |
 | M9 | More extensions | not planned yet | [below](#m9-extensions-to-choose-from) |
 
 M6 was put off until after M8: water needed only the three interfaces, and the reference results of M7 are
@@ -92,29 +92,43 @@ vehicle can hit them. The numbers were kept.
 
 ## M13. Objects that move
 
-**Aim.** Things in the world that have mass: they are pushed, knocked over, roll, fall and float. They can be placed in flat
-worlds and in generated ones.
+**Aim.** Crates, barrels, cones and balls in flat worlds that are pushed, knocked over, roll and fall. An obstacle **that has a mass
+moves**; without one it is fixed, as before. A trial in a copy of the project gave the numbers below.
 
-**Today.** `Simulation::add_obstacle` adds boxes that never move, and only flat worlds have them.
+**Decisions**
 
-**To include**
-- Boxes, cylinders and spheres with a mass, a surface and a colour, described in the file of the world: crates, barrels, cones, balls.
-- Floating, with the model of hulls that vehicles use.
-- Dents, sparks and sounds of a vehicle that hits them, as with fixed obstacles.
-- Placing them in the editor.
+| Topic | Decision | Why |
+|---|---|---|
+| Format | `mass` in `[[obstacles]]`, 0 by default: fixed. New kinds `cylinder`, `cone` and `ball`, fixed or not. A ramp cannot have a mass | one list, one way to place, colour and make rows |
+| Limits | a mass from 0.1 to 50 000 kg and lengths up to 20 m for what moves; at most 200 that move | a step with 200 takes 0.05 ms at rest and 0.4 ms with all awake; with 800 in motion it took over 3 ms |
+| Materials | wood and rubber, for obstacles only: neither sparks nor dust | a rubber cone does not throw sparks |
+| Ground | each thing, asleep or not, keeps the ground under it. Away from vehicles, level ground is made of larger triangles | ground that comes back under a thing wakes it: a car coming near woke a whole wall. Large triangles take a small part of the time |
+| Wheels | the rays of a wheel do not see a thing lighter than a tenth of the hull; its disc pushes it aside | a wheel standing on a ball of 1 kg shot it off at 280 m/s |
+| Parts that bend | what a wing or a wheel hits is as hard to push as its mass says | or a cone would bend a wing as a wall does |
+| Standing | cylinders and cones have a hidden square foot | round on round does not stand: a tower of barrels fell by itself |
+| Rolling | a resistance of 5% of the weight | nothing else stops a ball |
+| `R` | makes all things anew where they were; `T` does not | moved back by hand they keep something of their old contacts, and piles then fell by themselves |
 
-**To decide, with a trial**
-- **Ground far from the vehicle.** The ground is solid only around vehicles, so an object left behind would fall through it.
-  Either it is held still while there is no ground under it, or it has ground of its own.
-- **Generated worlds.** Objects placed one by one near the start, or scattered from the seed as the airstrips are.
-- **How many.** A step has to stay under 1 ms; objects at rest should cost almost nothing.
-- **Same input, same path.** It has to stay true with objects that touch each other.
+**Not included:** generated worlds and floating (tried: things float well, but a crate in a landscape without edges is seldom met,
+and serves no plane); things that break or dent, or are tied together; the sound of things that hit each other.
+
+**Steps.** `scripts/check.sh` passes at the end of each, and no reference result of the lab of a vehicle changes.
+
+1. **The file** (done): the keys, their limits and explanations, the materials.
+2. **The simulation** (done): obstacles of every shape, fixed or not, with tests and a budget. The simulation no longer asks
+   Rapier for contacts between steps, only shows rays where things are: outside a step the engine loses track of bodies that
+   come and go. Two reference results changed for it, of boxes that slide, by 2 mm in 4 s.
+3. **The game**: drawing, `R`, sparks and sounds, a world `yard` full of them. Then the user tries it.
+4. **The editor**: buttons for a barrel, a cone and a ball; round things drawn round; what moves told apart. Then the user tries it.
+5. **Documents**, with decision 0023.
 
 ## M9. Extensions to choose from
 
 - **Vehicles:** a flying boat with one central hull; for the helicopter, loads on a rope and dust under the rotor.
 - **Bodywork:** parts that come off, which needs meshes that can split; a cabin that dents; floats and skids that bend.
 - **World:** lakes and rivers (rivers are hard in a world without edges), gusts, earthquakes.
+- **Flat worlds of water:** a course for boats and floats, with waves, and buoys and barrels that float. Things that float were
+  tried with M13, with the model of hulls: about 20 µs a step for each, as they never come to rest on waves.
 - **Flat worlds:** a paved circuit with bends, which needs patches that follow a line. Stretches of road in the generated
   worlds were tried and left out: they drive well, but a road that begins and ends in a meadow looks out of place there.
 - **Several vehicles** at once, and several players.
