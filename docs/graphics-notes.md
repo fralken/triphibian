@@ -64,6 +64,14 @@ limited precision, and the error grows with the size of the triangle. With squar
 largest jump was 0.12 of a pixel, and with 64 m 0.03. **Do not draw anything that the camera moves
 close to with triangles much larger than what is seen.**
 
+The surfaces are painted on one texture of 50 cm a texel, enough for grass and gravel. The lines on the
+asphalt were part of it, and close by they were a blur a metre wide. `flat.wesl` works them out for each pixel
+instead: the share of the pixel that they cover. They are sharp close by, and far away they fade into the
+asphalt without flickering. The alpha of the texture tells the shader where there is asphalt.
+
+The texture ends 256 m from its middle. Its edge used to be stretched to the horizon, and from a plane the grass
+was all stripes. A second texture, with the ground that has no patches, now repeats all round it.
+
 ## Clouds
 
 One flat sheet, 20 km wide, 700 m above the sea, that follows the camera while its pattern stays over

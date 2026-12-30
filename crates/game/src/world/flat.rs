@@ -1,7 +1,14 @@
 //! Draws the flat worlds: the ground with its patches, painted on a texture, and the obstacles.
 //! What there is and where comes from the file of the world, which the physics reads too.
 
-use bevy::{mesh::VertexAttributeValues, prelude::*};
+use bevy::{
+    asset::{embedded_asset, embedded_path},
+    mesh::VertexAttributeValues,
+    pbr::{ExtendedMaterial, MaterialExtension},
+    prelude::*,
+    render::render_resource::AsBindGroup,
+    shader::ShaderRef,
+};
 use triphibian_sim::{Environment, FlatWorld, Obstacle, ObstacleShape, SurfaceKind};
 
 use super::textures::mipmapped;
@@ -13,7 +20,33 @@ pub struct FlatPlugin;
 
 impl Plugin for FlatPlugin {
     fn build(&self, app: &mut App) {
+        embedded_asset!(app, "flat.wesl");
+        app.add_plugins(MaterialPlugin::<GroundMaterial>::default());
         app.add_systems(NewSession, build);
+    }
+}
+
+/// The standard material, with lines on the asphalt so that speed can be seen, and with ground all
+/// round the part that has patches.
+type GroundMaterial = ExtendedMaterial<StandardMaterial, Around>;
+
+/// Bindings start at 100: Bevy keeps the lower ones for the standard material.
+#[derive(Asset, AsBindGroup, Reflect, Debug, Clone, Default)]
+struct Around {
+    /// The ground without patches, which repeats for ever.
+    #[texture(100)]
+    #[sampler(101)]
+    texture: Handle<Image>,
+}
+
+/// Where the shader is, as embedded in the program.
+fn shader_path() -> String {
+    format!("embedded://{}", embedded_path!("flat.wesl").display())
+}
+
+impl MaterialExtension for Around {
+    fn fragment_shader() -> ShaderRef {
+        ShaderRef::Path(shader_path().into())
     }
 }
 
@@ -24,18 +57,23 @@ fn build(
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut grounds: ResMut<Assets<GroundMaterial>>,
 ) {
     let Scene::Flat(world) = &*scene else {
         return;
     };
     let texture = images.add(ground_texture(world, &look));
+    let around = images.add(texture_around(world, &look));
     commands.spawn((
         Mesh3d(meshes.add(ground_mesh())),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            base_color_texture: Some(texture),
-            perceptual_roughness: 0.95,
-            reflectance: 0.2,
-            ..default()
+        MeshMaterial3d(grounds.add(GroundMaterial {
+            base: StandardMaterial {
+                base_color_texture: Some(texture),
+                perceptual_roughness: 0.95,
+                reflectance: 0.2,
+                ..default()
+            },
+            extension: Around { texture: around },
         })),
     ));
     let mut paint = |colour| {
@@ -81,6 +119,9 @@ const TEXTURED: f32 = 512.0;
 const CENTRE_Z: f32 = -80.0;
 /// Texels along each side.
 const TEXELS: u32 = 1024;
+/// Texels along each side of the texture that repeats all round it. `flat.wesl` knows that it is half
+/// as large.
+const AROUND: u32 = TEXELS / 2;
 
 /// Side of the whole ground in metres.
 const GROUND: f32 = 6000.0;
@@ -89,8 +130,7 @@ const GROUND: f32 = 6000.0;
 /// than a pixel from frame to frame when driving fast. Squares of 50 m keep it still.
 const SQUARES: u32 = 120;
 
-/// A large square whose texture coordinates run from 0 to 1 over the textured part and beyond it
-/// repeat the edge.
+/// A large square whose texture coordinates run from 0 to 1 over the part with patches.
 fn ground_mesh() -> Mesh {
     let mesh = Plane3d::default()
         .mesh()
@@ -119,8 +159,21 @@ fn speckle(x: u32, y: u32) -> f32 {
     (h & 0xFFFF) as f32 / 32767.5 - 1.0
 }
 
-/// Paints the surfaces of the ground, each speckled between its two colours, with a line every ten metres on the asphalt so that
-/// speed can be seen. Includes the smaller versions used at a distance.
+/// The colour of a texel of the ground, speckled between the two of its surface. The alpha is 1 on
+/// asphalt and 0 elsewhere: it tells the shader where to draw the lines.
+fn painted(kind: SurfaceKind, i: u32, j: u32, look: &WorldLook) -> [u8; 4] {
+    let [light, dark] = look.pair(kind, 0.0);
+    // From 0 to 1: single texels, and patches of 4 m.
+    let share = 0.5 + (speckle(i, j) + speckle(i / 8, j / 8) * 0.5) / 3.0;
+    let channel = |c: usize| {
+        let mixed = dark[c] + (light[c] - dark[c]) * share;
+        (mixed * 255.0).clamp(0.0, 255.0) as u8
+    };
+    let asphalt = if kind == SurfaceKind::Asphalt { 255 } else { 0 };
+    [channel(0), channel(1), channel(2), asphalt]
+}
+
+/// Paints the surfaces of the part with patches. Includes the smaller versions used at a distance.
 fn ground_texture(world: &FlatWorld, look: &WorldLook) -> Image {
     let texel = TEXTURED / TEXELS as f32;
     let level: Vec<[u8; 4]> = (0..TEXELS * TEXELS)
@@ -128,22 +181,19 @@ fn ground_texture(world: &FlatWorld, look: &WorldLook) -> Image {
             let (i, j) = (k % TEXELS, k / TEXELS);
             let x = (i as f32 + 0.5) * texel - TEXTURED / 2.0;
             let z = (j as f32 + 0.5) * texel - TEXTURED / 2.0 + CENTRE_Z;
-            let kind = world.surface(x.into(), z.into()).kind;
-            let [light, dark] = look.pair(kind, 0.0);
-            // From 0 to 1: single texels, and patches of 4 m.
-            let share = 0.5 + (speckle(i, j) + speckle(i / 8, j / 8) * 0.5) / 3.0;
-            let line = kind == SurfaceKind::Asphalt
-                && (x.rem_euclid(10.0) < texel || z.rem_euclid(10.0) < texel);
-            let shade = if line { 40.0 } else { 0.0 };
-            let channel = |c: usize| {
-                let mixed = dark[c] + (light[c] - dark[c]) * share;
-                (mixed * 255.0 + shade).clamp(0.0, 255.0) as u8
-            };
-            [channel(0), channel(1), channel(2), 255]
+            painted(world.surface(x.into(), z.into()).kind, i, j, look)
         })
         .collect();
-
     mipmapped(TEXELS, level, false)
+}
+
+/// Paints the ground there is where there are no patches, with texels of the same size.
+fn texture_around(world: &FlatWorld, look: &WorldLook) -> Image {
+    let base = world.config().base;
+    let level = (0..AROUND * AROUND)
+        .map(|k| painted(base, k % AROUND, k / AROUND, look))
+        .collect();
+    mipmapped(AROUND, level, true)
 }
 
 #[cfg(test)]
@@ -153,7 +203,7 @@ mod tests {
 
     #[test]
     fn every_patch_there_can_be_lies_inside_the_texture() {
-        // The texels at the edge repeat for ever, so they too must be free of patches.
+        // The texels at the edge mix with the ground around, so they too must be free of patches.
         let half = f64::from(TEXTURED / 2.0) - f64::from(TEXTURED) / f64::from(TEXELS);
         for (range, centre) in PATCHED.iter().zip([0.0, f64::from(CENTRE_Z)]) {
             assert!(*range.start() >= centre - half && *range.end() <= centre + half);
@@ -175,6 +225,42 @@ mod tests {
         }
         assert!((area / GROUND.powi(2) - 1.0).abs() < 1e-3, "{area}");
         assert!(longest < 100.0, "{longest}");
+    }
+
+    #[test]
+    fn the_shader_is_found_where_the_material_looks_for_it() {
+        assert_eq!(shader_path(), "embedded://triphibian_game/world/flat.wesl");
+    }
+
+    #[test]
+    fn the_texture_says_where_there_is_asphalt() {
+        let proving = include_str!("../../../../assets/worlds/proving.toml");
+        let world = FlatWorld::new(triphibian_sim::FlatConfig::from_toml(proving).unwrap());
+        let data = ground_texture(&world, &WorldLook::default()).data.unwrap();
+        let texel = TEXTURED / TEXELS as f32;
+        let mut both = [false; 2];
+        for (k, colour) in (0..TEXELS * TEXELS).zip(data.chunks(4)).step_by(97) {
+            let x = ((k % TEXELS) as f32 + 0.5) * texel - TEXTURED / 2.0;
+            let z = ((k / TEXELS) as f32 + 0.5) * texel - TEXTURED / 2.0 + CENTRE_Z;
+            let asphalt = world.surface(x.into(), z.into()).kind == SurfaceKind::Asphalt;
+            assert_eq!(colour[3], if asphalt { 255 } else { 0 }, "at {x} {z}");
+            both[usize::from(asphalt)] = true;
+        }
+        assert_eq!(both, [true; 2]);
+    }
+
+    #[test]
+    fn the_ground_around_is_that_without_patches() {
+        let world = FlatWorld::default();
+        let look = WorldLook::default();
+        let around = texture_around(&world, &look).data.unwrap();
+        let whole = ground_texture(&world, &look).data.unwrap();
+        // A world without patches is the same inside and around.
+        for row in 0..AROUND as usize {
+            let (a, b) = (row * AROUND as usize * 4, row * TEXELS as usize * 4);
+            let width = AROUND as usize * 4;
+            assert_eq!(around[a..a + width], whole[b..b + width], "row {row}");
+        }
     }
 
     #[test]
