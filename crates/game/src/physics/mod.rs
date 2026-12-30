@@ -3,8 +3,8 @@
 use bevy::prelude::*;
 use triphibian_sim::{
     AirBrakeConfig, DQuat, DVec3, EngineTelemetry, FoilSpec, GRAVITY, Ground, HelicopterConfig,
-    Impact, JetConfig, Obstacle, SEA_LEVEL, STEP, Simulation, Splash, Start, Telemetry,
-    VehicleConfig, VehicleId, VehicleState, dry_land, open_water,
+    Impact, JetConfig, SEA_LEVEL, STEP, Simulation, Splash, Start, Telemetry, VehicleConfig,
+    VehicleId, VehicleState, dry_land, open_water,
 };
 
 use crate::scene::{Origin, Scene};
@@ -175,11 +175,7 @@ impl Physics {
             Scene::Endless(world) => (Simulation::new(world.clone()), world.start()),
             Scene::Flat(world) => {
                 let mut sim = Simulation::new(world.clone());
-                for described in &world.config().obstacles {
-                    for obstacle in Obstacle::row(described, world.surface_of(described)) {
-                        sim.add_obstacle(obstacle);
-                    }
-                }
+                sim.furnish(world);
                 (sim, world.start())
             }
         };

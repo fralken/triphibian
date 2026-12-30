@@ -3,7 +3,8 @@
 use super::*;
 use std::sync::Arc;
 use triphibian_sim::{
-    BoatConfig, CarConfig, Controls, EndlessWorld, Environment, FlatConfig, FlatWorld, PlaneConfig,
+    BoatConfig, CarConfig, Controls, EndlessWorld, Environment, FlatConfig, FlatWorld, Obstacle,
+    PlaneConfig, Solid,
 };
 
 fn car() -> VehicleConfig {
@@ -43,7 +44,7 @@ fn dents_stay_when_the_car_is_put_on_its_wheels_and_go_when_it_starts_again() {
     let state = physics.state();
     let ahead = state.rotation * DVec3::NEG_Z;
     physics.sim.add_obstacle(Obstacle {
-        half_extents: DVec3::new(3.0, 3.0, 0.5),
+        shape: Solid::Box(DVec3::new(3.0, 3.0, 0.5)),
         position: state.position + ahead * 5.0,
         rotation: state.rotation,
         surface: triphibian_sim::Surface {
@@ -851,7 +852,7 @@ fn a_bent_wing_stays_bent_until_the_flight_starts_again() {
     let ahead = state.rotation * DVec3::NEG_Z;
     let right = state.rotation * DVec3::X;
     physics.sim.add_obstacle(Obstacle {
-        half_extents: DVec3::new(0.15, 4.0, 0.15),
+        shape: Solid::Box(DVec3::new(0.15, 4.0, 0.15)),
         position: state.position + ahead * 8.0 + right * 3.0,
         rotation: state.rotation,
         surface: triphibian_sim::Surface {

@@ -5,7 +5,7 @@ use std::any::Any;
 use glam::DVec3;
 use triphibian_environment::Environment;
 
-use crate::{Body, Controls, Ground, GroundHit, Telemetry, VehicleId};
+use crate::{Body, Controls, Ground, GroundHit, Telemetry, ThingId, VehicleId};
 
 /// A part of a vehicle that produces forces.
 pub trait ForceModel: Any + Send + Sync {
@@ -49,9 +49,15 @@ pub struct Step<'a> {
     pub(crate) reactions: &'a mut Vec<Reaction>,
 }
 
-/// A force on another vehicle, applied once all models have run.
+/// What a reaction acts on.
+pub(crate) enum On {
+    Vehicle(VehicleId),
+    Thing(ThingId),
+}
+
+/// A force on another vehicle or on a thing, applied once all models have run.
 pub(crate) struct Reaction {
-    pub vehicle: VehicleId,
+    pub on: On,
     pub point: DVec3,
     pub force: DVec3,
 }
@@ -60,9 +66,10 @@ impl Step<'_> {
     /// Applies `force` to what a ray hit, at the hit point: the other half of a force that the
     /// model took from it. Does nothing if the thing hit cannot move.
     pub fn push_back(&mut self, hit: &GroundHit, force: DVec3) {
-        if let Some(vehicle) = hit.vehicle {
+        let on = hit.vehicle.map(On::Vehicle).or(hit.thing.map(On::Thing));
+        if let Some(on) = on {
             self.reactions.push(Reaction {
-                vehicle,
+                on,
                 point: hit.point,
                 force,
             });

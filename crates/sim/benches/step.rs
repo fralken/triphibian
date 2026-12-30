@@ -1,6 +1,7 @@
 //! How long physics takes: a second of simulated time, which is 240 steps, for the car, the car
 //! afloat, the boat and the plane on the generated world, terrain colliders included; and for the
-//! car with bodywork that dents, driving and lying on its roof.
+//! car with bodywork that dents, driving and lying on its roof; and
+//! for the car standing among things that can move.
 //!
 //! `cargo bench -p triphibian-sim`. The result is time per second of simulation: divide by 240 for
 //! one step. The budgets are in `docs/testing.md`.
@@ -9,8 +10,8 @@ use std::time::Duration;
 
 use criterion::{BatchSize, Criterion, Throughput, criterion_group, criterion_main};
 use triphibian_sim::{
-    BoatConfig, CarConfig, Controls, DQuat, DVec3, EndlessWorld, Environment, PlaneConfig,
-    Simulation, VehicleId, VehicleSpec,
+    BoatConfig, CarConfig, Controls, DQuat, DVec3, EndlessWorld, Environment, Obstacle,
+    PlaneConfig, PlaneWorld, Simulation, Solid, Surface, SurfaceKind, VehicleId, VehicleSpec,
 };
 
 const SEED: u64 = 42;
@@ -38,6 +39,35 @@ fn open_sea(world: &EndlessWorld) -> (f64, f64) {
         .map(|i| (start.x + 20.0 * f64::from(i), start.z))
         .find(|&(x, z)| world.height(x, z) < -5.0)
         .expect("there is sea to the east")
+}
+
+/// The car standing on a flat world beside 50 towers of four crates.
+fn among_things() -> Simulation {
+    let asphalt = Surface {
+        friction: 1.0,
+        kind: SurfaceKind::Asphalt,
+    };
+    let wood = Surface {
+        friction: 0.5,
+        kind: SurfaceKind::Wood,
+    };
+    let mut sim = Simulation::new(PlaneWorld::flat(asphalt));
+    sim.spawn(CarConfig::standard().vehicle(DVec3::ZERO, DQuat::IDENTITY));
+    for i in 0..200 {
+        let (tower, level) = (i / 4, i % 4);
+        let one = Obstacle {
+            shape: Solid::Box(DVec3::splat(0.4)),
+            position: DVec3::new(
+                5.0 + 2.0 * f64::from(tower % 10),
+                0.4 + 0.8 * f64::from(level),
+                2.0 * f64::from(tower / 10),
+            ),
+            rotation: DQuat::IDENTITY,
+            surface: wood,
+        };
+        sim.add_thing(one, 30.0);
+    }
+    sim
 }
 
 fn run(sim: &mut Simulation) {
@@ -189,6 +219,33 @@ fn steps(c: &mut Criterion) {
             BatchSize::PerIteration,
         );
     });
+    for (name, awake) in [
+        ("car among 200 things at rest", false),
+        ("car among 200 things kept awake", true),
+    ] {
+        group.bench_function(name, |b| {
+            b.iter_batched(
+                || {
+                    let mut sim = among_things();
+                    for _ in 0..SECOND {
+                        sim.step();
+                    }
+                    sim
+                },
+                |mut sim| {
+                    let things: Vec<_> = sim.things().map(|(id, _)| id).collect();
+                    for _ in 0..SECOND {
+                        for thing in things.iter().filter(|_| awake) {
+                            sim.wake(*thing);
+                        }
+                        sim.step();
+                    }
+                },
+                BatchSize::PerIteration,
+            );
+        });
+    }
+
     group.finish();
 }
 

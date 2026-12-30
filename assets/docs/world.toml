@@ -102,7 +102,7 @@ drag = 0.2
 
 [obstacles]
 name = "obstacle"
-text = "A solid thing that does not move, or a row of equal ones."
+text = "A solid thing, or a row of equal ones. With a mass it moves when it is hit; without one it is fixed."
 
 # In quotes, as the obstacle above has a name here too.
 ["obstacles.name"]
@@ -123,6 +123,20 @@ unit = "m"
 text = "From west to east, height, and from north to south, before it is turned."
 most = 1000.0
 drag = 0.05
+
+[obstacles.radius]
+name = "radius"
+unit = "m"
+text = "Of a ball, or of the base of a cylinder or a cone."
+most = 1000.0
+drag = 0.01
+
+[obstacles.height]
+name = "height"
+unit = "m"
+text = "Of a cylinder or a cone."
+most = 1000.0
+drag = 0.01
 
 [obstacles.length]
 name = "length"
@@ -152,10 +166,18 @@ text = "How far it is turned, as on a compass. A ramp rises that way: 0 is north
 most = 360.0
 drag = 0.5
 
+[obstacles.mass]
+name = "mass"
+unit = "kg"
+least = 0
+text = "With 0 it is fixed. From 0.1 it moves: a cone has 3, an empty barrel 20, a full one 180. A light thing hardly slows a car, a heavy one dents it."
+most = 50000.0
+drag = 0.5
+
 [obstacles.surface]
 name = "made of"
 text = "Gives its grip, and what flies up where a hull scrapes it: sparks from metal, asphalt and rock. It does not give the colour."
-one_of = ["metal", "asphalt", "grass", "gravel", "sand", "rock", "snow"]
+one_of = ["metal", "wood", "rubber", "asphalt", "grass", "gravel", "sand", "rock", "snow"]
 
 [obstacles.friction]
 name = "grip"
@@ -370,6 +392,14 @@ text = "Of high ground."
 [friction.metal]
 name = "metal"
 text = "Of built things, which only flat worlds have."
+
+[friction.wood]
+name = "wood"
+text = "Of crates, which only flat worlds have."
+
+[friction.rubber]
+name = "rubber"
+text = "Of cones and balls, which only flat worlds have."
 
 [conditions]
 name = "wind and waves"

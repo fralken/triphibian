@@ -2,7 +2,8 @@
 
 use triphibian_sim::{
     Controls, DQuat, DVec3, EndlessWorld, GRAVITY, Impact, Obstacle, PlaneWorld, STEP, SeaWorld,
-    Simulation, Surface, SurfaceKind, VehicleConfig, VehicleId, VehicleSpec, VehicleState, Waves,
+    Simulation, Solid, Surface, SurfaceKind, VehicleConfig, VehicleId, VehicleSpec, VehicleState,
+    Waves,
 };
 
 const ASPHALT: Surface = Surface {
@@ -41,7 +42,7 @@ fn vehicle(name: &str, sound: bool, ground: DVec3, rotation: DQuat) -> VehicleSp
 /// A post or kerb on the ground, whose near face is `ahead` metres in front of the origin.
 fn block(x: f64, ahead: f64, half_extents: DVec3) -> Obstacle {
     Obstacle {
-        half_extents,
+        shape: Solid::Box(half_extents),
         position: DVec3::new(x, half_extents.y, -ahead - half_extents.z),
         rotation: DQuat::IDENTITY,
         surface: STEEL,

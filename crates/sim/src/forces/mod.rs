@@ -31,6 +31,7 @@ pub use foil::{Foil, FoilControl, FoilSpec, Section, SurfaceConfig};
 pub use gear::{Gear, GroundSteeringConfig, LegConfig};
 pub use hold::{Held, Hold, HoldConfig};
 pub use jet::{Jet, JetConfig};
+pub(crate) use model::On;
 pub use model::{ForceModel, Step};
 pub use outboard::{Outboard, OutboardConfig};
 pub use propeller::{Propeller, PropellerConfig};

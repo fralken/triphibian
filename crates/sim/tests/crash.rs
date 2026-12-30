@@ -4,7 +4,7 @@
 
 use triphibian_sim::{
     Controls, DQuat, DVec3, Environment, Fluid, GRAVITY, Obstacle, PlaneWorld, SEA_LEVEL, STEP,
-    Simulation, Surface, SurfaceKind, VehicleConfig, VehicleId, VehicleSpec,
+    Simulation, Solid, Surface, SurfaceKind, VehicleConfig, VehicleId, VehicleSpec,
 };
 
 const CAR: &str = include_str!("../../../assets/vehicles/car.toml");
@@ -39,7 +39,7 @@ impl Target {
             Self::HalfWall => (DVec3::new(3.0, 5.0, 1.0), 3.0),
         };
         Obstacle {
-            half_extents,
+            shape: Solid::Box(half_extents),
             position: DVec3::new(x, 0.0, -DISTANCE - half_extents.z),
             rotation: DQuat::IDENTITY,
             surface: STEEL,

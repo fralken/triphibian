@@ -16,6 +16,13 @@ pub const PATCHED: [RangeInclusive<f64>; 2] = [-255.0..=255.0, -335.0..=175.0];
 const FARTHEST: f64 = 2500.0;
 /// The most obstacles in a world, with every one of a row counted.
 const MOST: u32 = 2000;
+/// The most of them that move. All in motion at once they take the simulation about a millisecond a
+/// step.
+const MOST_MOVING: u32 = 200;
+/// What one that moves can weigh, in kg.
+const MASSES: RangeInclusive<f64> = 0.1..=50_000.0;
+/// The longest that one that moves can be, in metres: it takes the ground under it along.
+const LONGEST_MOVING: f64 = 20.0;
 
 /// The description of a flat world. Every key is optional. See `assets/worlds/proving.toml`.
 #[derive(Clone, Debug, PartialEq)]
@@ -28,7 +35,7 @@ pub struct FlatConfig {
     pub start: StartConfig,
     /// Grip of each material.
     pub friction: FrictionConfig,
-    /// Solid things, which do not move.
+    /// Solid things. Those with a mass move.
     pub obstacles: Vec<ObstacleConfig>,
 }
 
@@ -92,6 +99,8 @@ pub struct ObstacleConfig {
     pub count: u32,
     /// From each to the next, in metres.
     pub step: DVec3,
+    /// Its mass in kg. It moves when something hits it; with 0 it is fixed.
+    pub mass: f64,
     /// Its shape.
     pub shape: ObstacleShape,
 }
@@ -104,6 +113,25 @@ pub enum ObstacleShape {
     Box {
         /// Size along x, y and z before it is turned, in metres.
         size: [f64; 3],
+    },
+    /// A round block standing on its base, such as a barrel.
+    Cylinder {
+        /// In metres.
+        radius: f64,
+        /// In metres.
+        height: f64,
+    },
+    /// A cone standing on its base.
+    Cone {
+        /// Of the base, in metres.
+        radius: f64,
+        /// In metres.
+        height: f64,
+    },
+    /// A ball lying on the ground.
+    Ball {
+        /// In metres.
+        radius: f64,
     },
     /// A slab that rises from the ground.
     Ramp {
@@ -154,14 +182,16 @@ struct Common {
     count: u32,
     #[serde(default)]
     step: [f64; 3],
+    #[serde(default)]
+    mass: f64,
 }
 
 fn one() -> u32 {
     1
 }
 
-const COMMON: [&str; 7] = [
-    "name", "at", "heading", "surface", "friction", "count", "step",
+const COMMON: [&str; 8] = [
+    "name", "at", "heading", "surface", "friction", "count", "step", "mass",
 ];
 
 impl ObstacleConfig {
@@ -180,25 +210,37 @@ impl ObstacleConfig {
             friction: common.friction,
             count: common.count,
             step: DVec3::from_array(common.step),
+            mass: common.mass,
             shape,
         })
     }
 
     fn check(&self) -> Result<(), &'static str> {
         let long = |v: &f64| (0.01..=1000.0).contains(v);
-        let (sizes, slope) = match &self.shape {
-            ObstacleShape::Box { size } => (size.iter().all(long), true),
+        let (lengths, slope) = match self.shape {
+            ObstacleShape::Box { size } => (size.to_vec(), None),
+            ObstacleShape::Cylinder { radius, height } | ObstacleShape::Cone { radius, height } => {
+                (vec![radius, height], None)
+            }
+            ObstacleShape::Ball { radius } => (vec![radius], None),
             ObstacleShape::Ramp {
                 length,
                 width,
                 angle,
-            } => (long(length) && long(width), (1.0..=60.0).contains(angle)),
+            } => (vec![length, width], Some(angle)),
         };
+        let fixed = self.mass == 0.0;
         let last = self.at + self.step * f64::from(self.count.saturating_sub(1));
         let near = |p: DVec3| p.is_finite() && p.abs().max_element() <= FARTHEST;
         let rules = [
-            (sizes, "its lengths must be from 0.01 to 1000 m"),
-            (slope, "angle must be from 1 to 60 degrees"),
+            (
+                lengths.iter().all(long),
+                "its lengths must be from 0.01 to 1000 m",
+            ),
+            (
+                slope.is_none_or(|angle| (1.0..=60.0).contains(&angle)),
+                "angle must be from 1 to 60 degrees",
+            ),
             (
                 (1..=MOST).contains(&self.count),
                 "count must be from 1 to 2000",
@@ -215,6 +257,22 @@ impl ObstacleConfig {
             (
                 self.friction.is_none_or(|v| (0.05..=1.5).contains(&v)),
                 "friction must be from 0.05 to 1.5",
+            ),
+            (
+                fixed || MASSES.contains(&self.mass),
+                "mass must be from 0.1 to 50000 kg, or 0 for what does not move",
+            ),
+            (
+                fixed || slope.is_none(),
+                "a ramp cannot move: it can have no mass",
+            ),
+            (
+                fixed || lengths.iter().all(|v| *v <= LONGEST_MOVING),
+                "with a mass, its lengths can be 20 m at most",
+            ),
+            (
+                fixed || self.at.y.min(last.y) >= 0.0,
+                "with a mass, it cannot be sunk in the ground",
             ),
         ];
         rules
@@ -253,7 +311,17 @@ impl FlatConfig {
     /// Refuses what cannot be driven on or drawn.
     fn check(&self) -> Result<(), WorldError> {
         let refuse = |what: String| Err(WorldError::Invalid(what));
-        let ground = |kind| !matches!(kind, SurfaceKind::Ice | SurfaceKind::Metal);
+        let ground = |kind| match kind {
+            SurfaceKind::Asphalt
+            | SurfaceKind::Grass
+            | SurfaceKind::Gravel
+            | SurfaceKind::Sand
+            | SurfaceKind::Rock
+            | SurfaceKind::Snow => true,
+            SurfaceKind::Ice | SurfaceKind::Metal | SurfaceKind::Wood | SurfaceKind::Rubber => {
+                false
+            }
+        };
         if !ground(self.base) {
             return refuse("base must be asphalt, grass, gravel, sand, rock or snow".into());
         }
@@ -292,6 +360,13 @@ impl FlatConfig {
         if all > MOST {
             return refuse(format!(
                 "{all} obstacles, more than the {MOST} there may be"
+            ));
+        }
+        let moving = self.obstacles.iter().filter(|o| o.mass > 0.0);
+        let moving: u32 = moving.map(|o| o.count).sum();
+        if moving > MOST_MOVING {
+            return refuse(format!(
+                "{moving} obstacles with a mass, more than the {MOST_MOVING} that may move"
             ));
         }
         Ok(())
@@ -427,7 +502,7 @@ mod tests {
                 "width = 0.0",
                 "obstacle 1 (ramp): its lengths",
             ),
-            ("kind = \"ramp\"", "kind = \"cone\"", "cone"),
+            ("kind = \"ramp\"", "kind = \"tree\"", "tree"),
             ("count = 8", "count = 0", "obstacle 2 (pylon): count"),
             ("count = 8", "count = 2001", "obstacle 2 (pylon): count"),
             (
@@ -446,11 +521,88 @@ mod tests {
                 "obstacle 4 (crate): friction",
             ),
             ("heading = 0.0", "heading = inf", "start"),
+            (
+                "width = 6.0",
+                "width = 6.0\nmass = 5.0",
+                "obstacle 1 (ramp): a ramp cannot move",
+            ),
+            ("count = 8", "mass = -1.0", "obstacle 2 (pylon): mass"),
+            ("count = 8", "mass = 0.05", "obstacle 2 (pylon): mass"),
+            ("count = 8", "mass = nan", "obstacle 2 (pylon): mass"),
+            (
+                "count = 6",
+                "count = 6\nmass = 5.0",
+                "obstacle 3 (bump): with a mass, it cannot be sunk",
+            ),
+            (
+                "size = [40.0, 1.5, 1.0]",
+                "size = [40.0, 1.5, 1.0]\nmass = 9000.0",
+                "obstacle 7 (wall): with a mass, its lengths",
+            ),
+            (
+                "count = 8",
+                "count = 201\nmass = 5.0",
+                "201 obstacles with a mass",
+            ),
         ] {
             assert!(PROVING.contains(from), "{from}");
             let text = PROVING.replacen(from, to, 1);
             let said = FlatConfig::from_toml(&text).expect_err(to).to_string();
             assert!(said.contains(named), "{to}: {said}");
+        }
+    }
+
+    #[test]
+    fn obstacles_have_many_shapes_and_those_with_a_mass_move() {
+        let text = "
+            kind = \"flat\"
+            [[obstacles]]
+            name = \"barrel\"
+            kind = \"cylinder\"
+            radius = 0.29
+            height = 0.88
+            at = [0.0, 0.0, 0.0]
+            surface = \"metal\"
+            mass = 20.0
+            [[obstacles]]
+            name = \"cone\"
+            kind = \"cone\"
+            radius = 0.2
+            height = 0.7
+            at = [2.0, 0.0, 0.0]
+            surface = \"rubber\"
+            mass = 3.0
+            [[obstacles]]
+            name = \"ball\"
+            kind = \"ball\"
+            radius = 0.6
+            at = [4.0, 0.0, 0.0]
+            surface = \"wood\"";
+        let read = FlatConfig::from_toml(text).expect("valid").obstacles;
+        let shapes: Vec<_> = read.iter().map(|o| (o.shape, o.mass)).collect();
+        assert_eq!(
+            shapes,
+            [
+                (
+                    ObstacleShape::Cylinder {
+                        radius: 0.29,
+                        height: 0.88
+                    },
+                    20.0
+                ),
+                (
+                    ObstacleShape::Cone {
+                        radius: 0.2,
+                        height: 0.7
+                    },
+                    3.0
+                ),
+                (ObstacleShape::Ball { radius: 0.6 }, 0.0),
+            ]
+        );
+        for wrong in ["", "height = 0.7\nangle = 5.0"] {
+            let text = text.replacen("height = 0.7", wrong, 1);
+            assert!(FlatConfig::from_toml(&text).is_err(), "{wrong:?}");
         }
     }
 }

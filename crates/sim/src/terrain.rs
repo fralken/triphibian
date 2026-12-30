@@ -1,4 +1,5 @@
-//! Terrain colliders: square chunks of triangle mesh, kept around the vehicles.
+//! Terrain colliders: square chunks of triangle mesh, kept around the vehicles and under the things that
+//! move.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -19,6 +20,10 @@ const KEEP_REACH: f64 = 40.0;
 /// height of a chunk is taken.
 const CLEAR_ABOVE: f64 = 50.0;
 
+/// Cells along each side of a chunk that is level, under a thing and not under a vehicle. It is built in
+/// a small part of the time. With fewer, piles of crates are not steady.
+const LEVEL_CELLS: usize = 4;
+
 /// What the terrain belongs to, so that wheels, which their springs carry over it, can leave it out.
 pub(crate) const TERRAIN_GROUP: Group = Group::GROUP_4;
 
@@ -34,8 +39,9 @@ pub(crate) struct Terrain {
 }
 
 impl Terrain {
-    /// Loads the chunks within reach of any of the `centres` and drops those far from all of
-    /// them. Returns whether anything changed.
+    /// Loads the chunks within reach of any of the `centres` of vehicles, and those under the `things`, each
+    /// given with how far round it there must be ground. Drops those far from all of them. Returns whether
+    /// anything changed.
     ///
     /// Chunks far below every vehicle are left out: nothing can touch them.
     ///
@@ -47,23 +53,38 @@ impl Terrain {
         world: &mut PhysicsWorld,
         environment: &dyn Environment,
         centres: &[DVec3],
+        things: &[(DVec3, f64)],
         all: bool,
     ) -> bool {
+        let mut under = BTreeSet::new();
+        for (thing, reach) in things {
+            cover(&mut under, *thing, *reach);
+        }
         let urgent = covering(centres, URGENT_REACH);
-        let wanted = covering(centres, LOAD_REACH);
-        let kept = covering(centres, KEEP_REACH);
+        let mut wanted = covering(centres, LOAD_REACH);
+        let mut kept = covering(centres, KEEP_REACH);
+        wanted.extend(&under);
+        kept.extend(&under);
         let mut changed = false;
 
         self.chunks.retain(|key, collider| {
             let keep = kept.contains(key);
             if !keep {
-                world.remove_collider(*collider);
+                // Nothing rests on it, so there is nothing to wake.
+                world.colliders.remove(
+                    *collider,
+                    &mut world.islands,
+                    &mut world.bodies,
+                    &mut world.soft_bodies,
+                    false,
+                );
                 changed = true;
             }
             keep
         });
         self.tops.retain(|key, _| kept.contains(key));
-        let lowest = centres.iter().map(|c| c.y).fold(f64::INFINITY, f64::min);
+        let heights = centres.iter().chain(things.iter().map(|(at, _)| at));
+        let lowest = heights.map(|c| c.y).fold(f64::INFINITY, f64::min);
         let mut spare = 1;
         for key in wanted {
             if self.chunks.contains_key(&key) {
@@ -76,13 +97,17 @@ impl Terrain {
             if lowest > top + CLEAR_ABOVE {
                 continue;
             }
-            if !all && !urgent.contains(&key) {
+            let held = under.contains(&key);
+            if !all && !urgent.contains(&key) && !held {
                 if spare == 0 {
                     continue;
                 }
                 spare -= 1;
             }
-            let collider = world.insert_collider(chunk(environment, key), None);
+            let collider = world.insert_collider(
+                chunk(environment, key, held && !urgent.contains(&key)),
+                None,
+            );
             self.chunks.insert(key, collider);
             changed = true;
         }
@@ -97,16 +122,21 @@ impl Terrain {
 
 /// The chunks overlapping a square of half side `reach` around each centre.
 fn covering(centres: &[DVec3], reach: f64) -> BTreeSet<Key> {
-    let index = |v: f64| (v / SIDE as f64).floor() as i64;
     let mut keys = BTreeSet::new();
-    for c in centres {
-        for x in index(c.x - reach)..=index(c.x + reach) {
-            for z in index(c.z - reach)..=index(c.z + reach) {
-                keys.insert((x, z));
-            }
-        }
+    for centre in centres {
+        cover(&mut keys, *centre, reach);
     }
     keys
+}
+
+/// Adds the chunks overlapping a square of half side `reach` around a centre.
+fn cover(keys: &mut BTreeSet<Key>, centre: DVec3, reach: f64) {
+    let index = |v: f64| (v / SIDE as f64).floor() as i64;
+    for x in index(centre.x - reach)..=index(centre.x + reach) {
+        for z in index(centre.z - reach)..=index(centre.z + reach) {
+            keys.insert((x, z));
+        }
+    }
 }
 
 /// The greatest height of a chunk at nine points: its corners, the middles of its sides and its
@@ -118,19 +148,28 @@ fn top(environment: &dyn Environment, (cx, cz): Key) -> f64 {
         .fold(f64::NEG_INFINITY, f64::max)
 }
 
-/// Builds the mesh of a chunk, sampling the environment at every grid point.
-fn chunk(environment: &dyn Environment, (cx, cz): Key) -> ColliderBuilder {
-    let n = SIDE + 1;
+/// Builds the mesh of a chunk, sampling the environment at every grid point; `simple` for one that can do
+/// with larger triangles if it is level.
+fn chunk(environment: &dyn Environment, (cx, cz): Key, simple: bool) -> ColliderBuilder {
     let (west, north) = ((cx * SIDE as i64) as f64, (cz * SIDE as i64) as f64);
-    // Vertex `i * n + j` is `j` metres towards +x and `i` towards +z from the corner.
-    let vertices = (0..n * n)
-        .map(|k| {
-            let (x, z) = ((k % n) as f64, (k / n) as f64);
-            Vector::new(x, environment.height(west + x, north + z), z)
-        })
-        .collect();
+    // Vertex `i * (cells + 1) + j` is `j` cells towards +x and `i` towards +z from the corner.
+    let grid = |cells: usize| -> Vec<Vector> {
+        let (n, cell) = (cells + 1, (SIDE / cells) as f64);
+        (0..n * n)
+            .map(|k| {
+                let (x, z) = ((k % n) as f64 * cell, (k / n) as f64 * cell);
+                Vector::new(x, environment.height(west + x, north + z), z)
+            })
+            .collect()
+    };
+    let mut cells = SIDE;
+    let mut vertices = grid(cells);
+    if simple && vertices.iter().all(|v| v.y == vertices[0].y) {
+        cells = LEVEL_CELLS;
+        vertices = grid(cells);
+    }
     // The same triangles as the drawn ground, so that wheels stand on what is seen.
-    let triangles = grid_triangles(SIDE).collect();
+    let triangles = grid_triangles(cells).collect();
     // Hull contacts use one friction value per chunk. Wheels ask for the surface point by point.
     let half = SIDE as f64 / 2.0;
     let friction = environment.surface(west + half, north + half).friction;

@@ -1,8 +1,8 @@
 //! Car scenarios: a car, a script for its controls and what to record.
 
 use triphibian_sim::{
-    CarConfig, Controls, DQuat, DVec3, Obstacle, PlaneWorld, ShellConfig, Simulation, Surface,
-    SurfaceKind, VehicleId,
+    CarConfig, Controls, DQuat, DVec3, Obstacle, PlaneWorld, ShellConfig, Simulation, Solid,
+    Surface, SurfaceKind, VehicleId,
 };
 
 use crate::scenario::{Sample, Scenario};
@@ -56,7 +56,7 @@ pub fn run(scenario: Scenario, car: &CarConfig, steps: usize) -> Vec<Sample> {
     };
     if let Some(half_extents) = target {
         sim.add_obstacle(Obstacle {
-            half_extents,
+            shape: Solid::Box(half_extents),
             position: DVec3::X * (10.0 + half_extents.x),
             rotation: DQuat::IDENTITY,
             surface: Surface {

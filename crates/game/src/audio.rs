@@ -695,8 +695,8 @@ mod tests {
     use super::*;
     use std::f64::consts::PI;
     use triphibian_sim::{
-        CarConfig, DQuat, DVec3, Obstacle, PlaneWorld, STEP, Simulation, Surface, SurfaceKind,
-        VehicleConfig, VehicleSpec,
+        CarConfig, DQuat, DVec3, Obstacle, PlaneWorld, STEP, Simulation, Solid, Surface,
+        SurfaceKind, VehicleConfig, VehicleSpec,
     };
 
     /// The pitch in the look of the motorboat.
@@ -914,7 +914,7 @@ mod tests {
         let (height, turn) = if on_its_roof { (1.3, PI) } else { (0.0, 0.0) };
         if !on_its_roof {
             sim.add_obstacle(Obstacle {
-                half_extents: DVec3::new(6.0, 5.0, 1.0),
+                shape: Solid::Box(DVec3::new(6.0, 5.0, 1.0)),
                 position: DVec3::NEG_Z * 6.0,
                 rotation: DQuat::IDENTITY,
                 surface: steel,

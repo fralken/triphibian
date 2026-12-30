@@ -213,7 +213,7 @@ fn slid([low, high]: [f64; 2], by: f64, edges: [bool; 2], [first, last]: [f64; 2
 
 /// The top of an obstacle from above, corner after corner.
 fn top(obstacle: &Obstacle) -> [DVec2; 4] {
-    let half = obstacle.half_extents;
+    let half = obstacle.shape.half_extents();
     [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)].map(|(x, z)| {
         let corner = half * DVec3::new(x, 1.0, z);
         let corner = obstacle.position + obstacle.rotation * corner;
@@ -244,7 +244,7 @@ fn row<'a>(flat: &'a Flat, one: &'a ObstacleConfig) -> impl Iterator<Item = Obst
 fn height(obstacle: &Obstacle) -> f64 {
     let up = |axis: DVec3| (obstacle.rotation * axis).y.abs();
     let reach = DVec3::new(up(DVec3::X), up(DVec3::Y), up(DVec3::Z));
-    obstacle.position.y + obstacle.half_extents.dot(reach)
+    obstacle.position.y + obstacle.shape.half_extents().dot(reach)
 }
 
 /// What there is at a point, with the point it turns about: the highest obstacle, or the nearest one if

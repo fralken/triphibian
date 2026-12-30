@@ -1,21 +1,22 @@
 //! The world and its vehicles, advanced by fixed steps.
 
 use std::collections::HashMap;
-use std::f64::consts::FRAC_PI_2;
 
 use glam::{DQuat, DVec3};
 use rapier3d_f64::prelude::*;
-use triphibian_environment::{Environment, ObstacleConfig, ObstacleShape, Surface, SurfaceKind};
+use triphibian_environment::{Environment, FlatWorld, Surface, SurfaceKind};
 
 use crate::attachment::{Attached, Contacts, Yield};
 use crate::body::{Body, RigidMounts};
+use crate::forces::On;
 use crate::ground::{RapierGround, vehicle_of};
 use crate::impact::{Push, pushes};
 use crate::shell::{Shell, box_inertia, core_box, core_groups};
 use crate::terrain::Terrain;
+use crate::thing::{Thing, thing_of};
 use crate::{
-    AttachmentSpec, Controls, Dents, ForceModel, GRAVITY, Ground, Impact, STEP, ShellConfig,
-    Splash, Step, Telemetry,
+    AttachmentSpec, Controls, Dents, ForceModel, GRAVITY, Ground, Impact, Obstacle, STEP,
+    ShellConfig, Splash, Step, Telemetry, ThingId,
 };
 
 /// Identifies a vehicle of a [`Simulation`].
@@ -142,102 +143,28 @@ impl VehicleSpec {
     }
 }
 
-/// A fixed box in the world: ramps, walls, platforms.
-#[derive(Clone, Copy, Debug)]
-pub struct Obstacle {
-    /// Half sizes in metres.
-    pub half_extents: DVec3,
-    /// Position of the centre.
-    pub position: DVec3,
-    /// Orientation.
-    pub rotation: DQuat,
-    /// What it is made of.
-    pub surface: Surface,
-}
-
-/// Thickness of a ramp.
-const RAMP_THICKNESS: f64 = 0.4;
-/// Depth below the ground of the lower end of a ramp.
-const RAMP_FOOT_DEPTH: f64 = 0.25;
-
-impl Obstacle {
-    /// A ramp rising towards +x from `foot`, the middle of its lower edge, at ground level.
-    /// `angle` is in radians, `length` is measured along the slope and `width` along z.
-    ///
-    /// The slab carries on below the ground past the foot. A solid edge flush with the ground
-    /// can stop a fast hull dead, as if it were a wall (see `docs/rapier-spike.md`).
-    pub fn ramp(foot: DVec3, angle: f64, length: f64, width: f64, surface: Surface) -> Self {
-        let rotation = DQuat::from_rotation_z(angle);
-        let buried = RAMP_FOOT_DEPTH / angle.sin().max(0.05);
-        let half_extents = DVec3::new((length + buried) / 2.0, RAMP_THICKNESS / 2.0, width / 2.0);
-        // Middle of the upper face, then half a thickness down.
-        let along = rotation * DVec3::X * ((length - buried) / 2.0);
-        let down = rotation * DVec3::NEG_Y * half_extents.y;
-        Self {
-            half_extents,
-            position: foot + along + down,
-            rotation,
-            surface,
-        }
-    }
-
-    /// The obstacles that one entry in the file of a flat world stands for, in the order of the row.
-    pub fn row(described: &ObstacleConfig, surface: Surface) -> impl Iterator<Item = Self> {
-        let ObstacleConfig {
-            at,
-            heading,
-            count,
-            step,
-            shape,
-            ..
-        } = *described;
-        // Headings go round like the hands of a clock, rotations the other way.
-        let yaw = -heading.to_radians();
-        (0..count).map(move |i| {
-            let at = at + step * f64::from(i);
-            match shape {
-                ObstacleShape::Box { size } => {
-                    let half_extents = DVec3::from_array(size) / 2.0;
-                    Self {
-                        half_extents,
-                        position: at + DVec3::Y * half_extents.y,
-                        rotation: DQuat::from_rotation_y(yaw),
-                        surface,
-                    }
-                }
-                // Unturned it rises towards +x, and with a heading of zero towards -z.
-                ObstacleShape::Ramp {
-                    length,
-                    width,
-                    angle,
-                } => Self::ramp(at, angle.to_radians(), length, width, surface)
-                    .turned(at, FRAC_PI_2 + yaw),
-            }
-        })
-    }
-
-    /// The same obstacle turned by `yaw` radians about the vertical through `pivot`.
-    pub fn turned(self, pivot: DVec3, yaw: f64) -> Self {
-        let turn = DQuat::from_rotation_y(yaw);
-        Self {
-            position: pivot + turn * (self.position - pivot),
-            rotation: turn * self.rotation,
-            ..self
-        }
-    }
-}
-
-/// Motion of a vehicle at the end of the last step.
+/// Motion of a vehicle, or of a thing, at the end of the last step.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct VehicleState {
-    /// Position of the centre of the hull.
+    /// Position of the centre of the hull, or of the thing.
     pub position: DVec3,
-    /// Orientation of the hull.
+    /// Orientation.
     pub rotation: DQuat,
     /// Velocity of the centre of mass, in m/s.
     pub velocity: DVec3,
     /// Angular velocity in rad/s, in world coordinates.
     pub angular_velocity: DVec3,
+}
+
+impl VehicleState {
+    fn of(body: &RigidBody) -> Self {
+        Self {
+            position: body.translation(),
+            rotation: *body.rotation(),
+            velocity: body.linvel(),
+            angular_velocity: body.angvel(),
+        }
+    }
 }
 
 struct Vehicle {
@@ -282,7 +209,7 @@ impl Vehicle {
     }
 }
 
-/// The world and its vehicles.
+/// The world, its vehicles, and the things that they can push about.
 ///
 /// Two simulations built the same way and given the same controls at the same steps follow
 /// bit-identical trajectories.
@@ -298,6 +225,8 @@ pub struct Simulation {
     /// Parts that bend, in the same order as `vehicles`.
     attached: Vec<Attached>,
     surfaces: HashMap<ColliderHandle, Surface>,
+    /// What moves and is not a vehicle, in the order of the [`ThingId`]s.
+    things: Vec<Thing>,
     /// Colliders have changed since ray queries were last brought up to date.
     stale_queries: bool,
     steps: u64,
@@ -320,6 +249,7 @@ impl Simulation {
             shells: Vec::new(),
             attached: Vec::new(),
             surfaces: HashMap::new(),
+            things: Vec::new(),
             stale_queries: false,
             steps: 0,
             dt: STEP,
@@ -438,10 +368,6 @@ impl Simulation {
     ///
     /// As [`Simulation::spawn`].
     pub fn replace(&mut self, vehicle: VehicleId, spec: VehicleSpec) {
-        // Rapier must not look for contacts between here and its next step: the new hull is where the old
-        // one is, and it only gets to know new bodies in a step. So the ground is made ready first, and
-        // the step finds nothing to load.
-        self.prepare(true);
         let state = self.state(vehicle);
         self.insert(VehicleSpec {
             position: state.position,
@@ -480,16 +406,78 @@ impl Simulation {
         self.world.remove_body_with_colliders(hull, true);
     }
 
-    /// Adds a fixed box.
+    /// Adds something that does not move.
     pub fn add_obstacle(&mut self, obstacle: Obstacle) {
-        let size = obstacle.half_extents;
-        let collider = ColliderBuilder::cuboid(size.x, size.y, size.z)
+        let collider = obstacle
+            .shape
+            .collider()
             .position(Pose::from_parts(obstacle.position, obstacle.rotation))
             .friction(obstacle.surface.friction);
         let collider = self.world.insert_collider(collider, None);
         self.surfaces.insert(collider, obstacle.surface);
         self.stale_queries = true;
         self.prepare(true);
+    }
+
+    /// Adds something with a mass, in kg, that moves when it is pushed. It comes to rest and then costs
+    /// next to nothing, until something touches it.
+    pub fn add_thing(&mut self, obstacle: Obstacle, mass: f64) -> ThingId {
+        let id = ThingId(self.things.len());
+        let thing = Thing::new(id, obstacle, mass, &mut self.world);
+        self.surfaces.insert(thing.collider, obstacle.surface);
+        self.things.push(thing);
+        self.stale_queries = true;
+        id
+    }
+
+    /// Adds all that stands in a flat world: what has a mass as a thing that moves, the rest fixed.
+    pub fn furnish(&mut self, world: &FlatWorld) {
+        for described in &world.config().obstacles {
+            for obstacle in Obstacle::row(described, world.surface_of(described)) {
+                if described.mass > 0.0 {
+                    self.add_thing(obstacle, described.mass);
+                } else {
+                    self.add_obstacle(obstacle);
+                }
+            }
+        }
+    }
+
+    /// Everything that moves and is not a vehicle, as and where it was added, in that order.
+    pub fn things(&self) -> impl Iterator<Item = (ThingId, &Obstacle)> {
+        let all = self.things.iter().enumerate();
+        all.map(|(i, thing)| (ThingId(i), &thing.added))
+    }
+
+    /// Motion of a thing.
+    pub fn thing(&self, thing: ThingId) -> VehicleState {
+        VehicleState::of(&self.world.bodies[self.things[thing.0].body])
+    }
+
+    /// Whether a thing is in motion, and not at rest until something touches it.
+    pub fn awake(&self, thing: ThingId) -> bool {
+        !self.world.bodies[self.things[thing.0].body].is_sleeping()
+    }
+
+    /// Sets a thing in motion again, as a touch would.
+    pub fn wake(&mut self, thing: ThingId) {
+        self.world.wake_up(self.things[thing.0].body, true);
+    }
+
+    /// Puts all things back where they were added.
+    ///
+    /// They are made anew. When they were moved instead, they kept something of the contacts they had,
+    /// and one pile in six then fell by itself.
+    pub fn restore_things(&mut self) {
+        for thing in &self.things {
+            self.surfaces.remove(&thing.collider);
+            self.world.remove_body(thing.body);
+        }
+        for (i, thing) in self.things.iter_mut().enumerate() {
+            *thing = Thing::new(ThingId(i), thing.added, thing.mass, &mut self.world);
+            self.surfaces.insert(thing.collider, thing.added.surface);
+        }
+        self.stale_queries = true;
     }
 
     /// The controls a vehicle has at present.
@@ -594,9 +582,12 @@ impl Simulation {
         }
 
         for reaction in reactions {
-            self.vehicles[reaction.vehicle.0]
-                .mounts
-                .apply_force_at(reaction.point, reaction.force);
+            match reaction.on {
+                On::Vehicle(vehicle) => self.vehicles[vehicle.0]
+                    .mounts
+                    .apply_force_at(reaction.point, reaction.force),
+                On::Thing(thing) => self.push(thing, reaction.point, reaction.force),
+            }
         }
         for (vehicle, attached) in self.vehicles.iter_mut().zip(&mut self.attached) {
             for (point, force) in attached.owed() {
@@ -607,11 +598,20 @@ impl Simulation {
         for (vehicle, hull) in self.vehicles.iter().zip(&self.hulls) {
             vehicle.mounts.load(&mut self.world.bodies[*hull]);
         }
+        for thing in &self.things {
+            thing.slow(&mut self.world, self.dt);
+        }
         let contacts = Contacts::new(&self.attached, self.dt);
         self.world.step_with_events(&contacts, &());
         let yielded = contacts
             .met()
             .bend(&mut self.attached, &self.hulls, &self.world);
+        for met in &yielded {
+            let hit = self.world.colliders[met.other].parent();
+            if let Some(thing) = hit.and_then(|body| thing_of(&self.world.bodies[body])) {
+                self.push(thing, met.point, -(met.normal * met.push + met.rub));
+            }
+        }
         for (vehicle, attached) in self.vehicles.iter_mut().zip(&self.attached) {
             vehicle.mounts.bends = attached.bent();
         }
@@ -622,6 +622,13 @@ impl Simulation {
             }
         }
         self.gather_impacts(&yielded);
+    }
+
+    /// Lets a force act on a thing for one step. It is given as an impulse: a force would go on until it
+    /// is taken away.
+    fn push(&mut self, thing: ThingId, point: DVec3, force: DVec3) {
+        let body = &mut self.world.bodies[self.things[thing.0].body];
+        body.apply_impulse_at_point(force * self.dt, point, true);
     }
 
     /// Adds what the hulls touched in this step, and what made their parts yield, to the impacts. It
@@ -678,13 +685,7 @@ impl Simulation {
 
     /// Motion of a vehicle.
     pub fn state(&self, vehicle: VehicleId) -> VehicleState {
-        let body = &self.world.bodies[self.hulls[vehicle.0]];
-        VehicleState {
-            position: body.translation(),
-            rotation: *body.rotation(),
-            velocity: body.linvel(),
-            angular_velocity: body.angvel(),
-        }
+        VehicleState::of(&self.world.bodies[self.hulls[vehicle.0]])
     }
 
     /// What the water did to the hull of a vehicle since this was last asked, and forgets it.
@@ -748,26 +749,43 @@ impl Simulation {
         self.terrain.len()
     }
 
-    /// Loads the terrain around the vehicles, `all` of it at once or spread over several calls,
-    /// and keeps ray queries up to date.
+    /// Loads the terrain around the vehicles, `all` of it at once or spread over several calls, and that
+    /// under the things, and keeps ray queries up to date.
     fn prepare(&mut self, all: bool) {
         let centres: Vec<DVec3> = self
             .hulls
             .iter()
             .map(|hull| self.world.bodies[*hull].translation())
             .collect();
+        // Under those at rest too: ground that comes back under a thing wakes it, and all that leans on it.
+        let things: Vec<_> = self.things.iter().map(|t| t.stands(&self.world)).collect();
         if self
             .terrain
-            .update(&mut self.world, &*self.environment, &centres, all)
+            .update(&mut self.world, &*self.environment, &centres, &things, all)
         {
             self.stale_queries = true;
         }
         if self.stale_queries {
-            // Rapier only shows new colliders to ray queries after a collision detection pass.
-            // What it finds yielding is not kept: the step finds it again.
-            let contacts = Contacts::new(&self.attached, self.dt);
-            self.world.detect_collisions(&contacts, &());
+            self.show_to_rays();
             self.stale_queries = false;
+        }
+    }
+
+    /// Lets rays find what was added or moved since the last step.
+    ///
+    /// Looking for contacts would do it too, but Rapier only takes note of bodies and colliders that come and
+    /// go in a step: outside one, it would lose track of what touches what.
+    fn show_to_rays(&mut self) {
+        let PhysicsWorld {
+            integration_parameters,
+            broad_phase,
+            bodies,
+            colliders,
+            ..
+        } = &mut self.world;
+        bodies.propagate_modified_body_positions_to_colliders(colliders);
+        for (handle, collider) in colliders.iter() {
+            broad_phase.set_aabb(integration_parameters, handle, collider.compute_aabb());
         }
     }
 }

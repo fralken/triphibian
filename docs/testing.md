@@ -129,6 +129,7 @@ difference under about a third is noise on this machine.
 | One physics step, car afloat on waves | 114 µs | 1 ms | by hand |
 | One physics step, boat at full throttle on waves | 145 µs | 1 ms | by hand |
 | One physics step, seaplane, floats and fuselage in the water | 56 µs, 0.25 ms with bodywork | 0.2 ms, 0.5 ms with bodywork | by hand, not in `cargo bench` |
+| One physics step, car standing among 200 things that can move | 46 µs at rest, 0.44 ms if all are kept awake | 1 ms | by hand |
 | Slowest step while crossing new ground (10 km at 200 km/h) | 5 to 6 ms on a quiet machine | 25 ms | `ten_kilometres_of_terrain_load_without_stutters` |
 | Height of the world at one point | 1.9 µs | 4 µs | by hand |
 | One finest tile (129 by 129 points: heights, normals, materials) | 34 ms | 70 ms | by hand |

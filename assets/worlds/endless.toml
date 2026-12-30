@@ -54,6 +54,8 @@ sand = 0.55
 rock = 0.85
 snow = 0.35
 metal = 0.8            # built things, which only flat worlds have
+wood = 0.5             # the same
+rubber = 0.8           # the same
 
 [conditions]           # --wind and --waves win over these
 wind = 0.0             # m/s; the direction follows from the seed

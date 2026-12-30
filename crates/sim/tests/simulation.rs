@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use triphibian_sim::{
     Body, CarConfig, Controls, DQuat, DVec3, ForceModel, GRAVITY, Ground, MountId, MountState,
-    Obstacle, ObstacleConfig, ObstacleShape, PlaneWorld, STEP, Simulation, Step, Surface,
+    Obstacle, ObstacleConfig, ObstacleShape, PlaneWorld, STEP, Simulation, Solid, Step, Surface,
     SurfaceKind, VehicleId, VehicleSpec, WheelTelemetry,
 };
 
@@ -231,7 +231,7 @@ fn ray_hits_a_ramp_with_its_own_surface() {
         kind: SurfaceKind::Asphalt,
     };
     sim.add_obstacle(Obstacle {
-        half_extents: DVec3::new(4.0, 0.1, 2.0),
+        shape: Solid::Box(DVec3::new(4.0, 0.1, 2.0)),
         position: DVec3::new(10.0, 1.0, 0.0),
         rotation: DQuat::from_rotation_z(angle),
         surface: rubber,
@@ -648,6 +648,7 @@ fn described(shape: ObstacleShape, heading: f64) -> ObstacleConfig {
         friction: None,
         count: 3,
         step: DVec3::new(0.0, 0.0, -10.0),
+        mass: 0.0,
         shape,
     }
 }

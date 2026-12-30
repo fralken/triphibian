@@ -37,10 +37,13 @@ sand = 0.55
 rock = 0.85
 snow = 0.35
 metal = 0.8
+wood = 0.5
+rubber = 0.8
 
-# Solid things, which do not move. `at` is the middle of the base, or of the foot of a ramp;
-# `heading` turns them; `friction` replaces that of the surface; `count` and `step`
-# make a row. The name gives the colour, in the look of the world.
+# Solid things. `kind` is "box" (`size`), "cylinder" or "cone" (`radius`, `height`), "ball" (`radius`) or "ramp".
+# `at` is the middle of the base, or of the foot of a ramp; `heading` turns them; `friction` replaces that of the
+# surface; `count` and `step` make a row. With a `mass`, in kg, they move when they are hit; these have none and
+# are fixed. The name gives the colour, in the look of the world.
 
 # Straight ahead of the start, rising away from it.
 [[obstacles]]

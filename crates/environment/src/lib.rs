@@ -118,6 +118,10 @@ pub enum SurfaceKind {
     Snow,
     /// Built objects and vehicles.
     Metal,
+    /// Crates and planks.
+    Wood,
+    /// Cones and balls.
+    Rubber,
 }
 
 /// What a point is in: models that are made for air or for water ask this, and the others use

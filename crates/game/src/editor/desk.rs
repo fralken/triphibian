@@ -43,9 +43,9 @@ step = [0.0, 0.0, 0.0]
 ";
 /// The order in which the keys of flat worlds are shown.
 const ORDER: [&str; 5] = ["base", "start", "patches", "obstacles", "friction"];
-const ORDER_OBSTACLE: [&str; 11] = [
-    "name", "at", "size", "length", "width", "angle", "heading", "surface", "friction", "count",
-    "step",
+const ORDER_OBSTACLE: [&str; 14] = [
+    "name", "at", "size", "radius", "height", "length", "width", "angle", "mass", "heading",
+    "surface", "friction", "count", "step",
 ];
 
 /// Which of the two files.
@@ -543,12 +543,18 @@ fn usual_flat(now: &mut [Table; 2], [land, mut look]: [Table; 2]) -> [Table; 2] 
     let grey = Value::Array(CONCRETE.map(|part| Value::Float(short(part))).to_vec());
     let mut each = Vec::new();
     for one in obstacles(&mut now[0]) {
-        one.remove("kind");
+        let ramp = one
+            .remove("kind")
+            .is_some_and(|kind| kind.as_str() == Some("ramp"));
         let word = |key| one.get(key).and_then(Value::as_str);
         if let Some(name) = word("name") {
             colours.insert(name.to_owned(), grey.clone());
         }
         let mut usual = parse(Some(USUAL_OBSTACLE));
+        // A ramp cannot move.
+        if !ramp {
+            usual.insert("mass".to_owned(), Value::Float(0.0));
+        }
         let grip = word("surface").and_then(|surface| grips.get(surface));
         usual.extend(grip.map(|grip| ("friction".to_owned(), grip.clone())));
         each.push(Value::Table(usual));
@@ -658,7 +664,7 @@ mod tests {
                 continue;
             }
             let rows = |fields: &Fields| fields.groups.iter().map(|g| g.rows.len()).sum::<usize>();
-            assert_eq!(rows(desk.fields(Side::Physics)), 38, "{name}");
+            assert_eq!(rows(desk.fields(Side::Physics)), 40, "{name}");
             // Two colours for each of seven materials, the sea and the hour.
             assert_eq!(rows(desk.fields(Side::Look)), 20, "{name}");
         }

@@ -6,8 +6,9 @@ use glam::DVec3;
 use rapier3d_f64::prelude::*;
 use triphibian_environment::{Environment, Surface};
 
-use crate::VehicleId;
 use crate::shell::Shell;
+use crate::thing::{gives_way, thing_of};
+use crate::{ThingId, VehicleId};
 
 /// The first solid thing found along a ray.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -24,12 +25,15 @@ pub struct GroundHit {
     pub velocity: DVec3,
     /// The vehicle that was hit, if it is one: forces can be applied back to it.
     pub vehicle: Option<VehicleId>,
+    /// The thing that was hit, if it is one that moves: the same goes for it.
+    pub thing: Option<ThingId>,
 }
 
 /// Ray queries against everything solid.
 pub trait Ground {
     /// First solid thing from `origin` towards `direction`, within `max_distance` metres. The
-    /// vehicle asking is ignored. Terrain exists only around vehicles.
+    /// vehicle asking is ignored, and so are things too light to carry its wheels. Terrain exists only
+    /// around vehicles and under things.
     fn cast(&self, origin: DVec3, direction: DVec3, max_distance: f64) -> Option<GroundHit>;
 }
 
@@ -70,12 +74,18 @@ impl Ground for RapierGround<'_> {
             .ignoring
             .and_then(|v| self.shells[v.0].as_ref())
             .map(Shell::root);
-        let not_own_shell = |_: ColliderHandle, c: &Collider| c.parent() != own_shell;
+        let hull = self
+            .ignoring
+            .map(|v| &self.world.bodies[self.vehicles[v.0]]);
+        let carries = |_: ColliderHandle, c: &Collider| {
+            let light = |b| hull.is_some_and(|hull| gives_way(&self.world.bodies[b], hull));
+            c.parent().is_none_or(|b| Some(b) != own_shell && !light(b))
+        };
         if let Some(vehicle) = self.ignoring {
             filter = filter.exclude_rigid_body(self.vehicles[vehicle.0]);
         }
-        if own_shell.is_some() {
-            filter = filter.predicate(&not_own_shell);
+        if hull.is_some() {
+            filter = filter.predicate(&carries);
         }
         let from = |origin: DVec3| {
             let ray = Ray::new(origin, direction);
@@ -107,6 +117,7 @@ impl Ground for RapierGround<'_> {
                 self.world.bodies[body].velocity_at_point(point)
             }),
             vehicle: vehicle.map(VehicleId),
+            thing: parent.and_then(|body| thing_of(&self.world.bodies[body])),
         })
     }
 }

@@ -3,8 +3,8 @@
 use std::f64::consts::PI;
 
 use triphibian_sim::{
-    Controls, DQuat, DVec3, GRAVITY, Obstacle, PlaneWorld, STEP, Simulation, Surface, SurfaceKind,
-    VehicleConfig, VehicleId, VehicleSpec, VehicleState,
+    Controls, DQuat, DVec3, GRAVITY, Obstacle, PlaneWorld, STEP, Simulation, Solid, Surface,
+    SurfaceKind, VehicleConfig, VehicleId, VehicleSpec, VehicleState,
 };
 
 const CAR: &str = include_str!("../../../assets/vehicles/car.toml");
@@ -22,7 +22,7 @@ const STEEL: Surface = Surface {
 fn road(shell: bool, height: f64, turn: f64, speed: f64) -> (Simulation, VehicleId) {
     let mut sim = Simulation::new(PlaneWorld::flat(ASPHALT));
     sim.add_obstacle(Obstacle {
-        half_extents: DVec3::new(6.0, 5.0, 1.0),
+        shape: Solid::Box(DVec3::new(6.0, 5.0, 1.0)),
         position: DVec3::NEG_Z * 6.0,
         rotation: DQuat::IDENTITY,
         surface: STEEL,

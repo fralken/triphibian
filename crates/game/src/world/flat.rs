@@ -9,7 +9,7 @@ use bevy::{
     render::render_resource::AsBindGroup,
     shader::ShaderRef,
 };
-use triphibian_sim::{Environment, FlatWorld, Obstacle, ObstacleShape, SurfaceKind};
+use triphibian_sim::{Environment, FlatWorld, Obstacle, ObstacleShape, Solid, SurfaceKind};
 
 use super::textures::mipmapped;
 use crate::files::world_look::WorldLook;
@@ -87,10 +87,10 @@ fn build(
     for described in &world.config().obstacles {
         let material = paint(look.obstacle(&described.name));
         for obstacle in Obstacle::row(described, world.surface_of(described)) {
-            let size = (obstacle.half_extents * 2.0).as_vec3();
+            let size = (obstacle.shape.half_extents() * 2.0).as_vec3();
             let solid = commands
                 .spawn((
-                    Mesh3d(meshes.add(Cuboid::from_size(size))),
+                    Mesh3d(meshes.add(mesh_of(obstacle.shape))),
                     MeshMaterial3d(material.clone()),
                     Transform::from_translation(obstacle.position.as_vec3())
                         .with_rotation(obstacle.rotation.as_quat()),
@@ -111,6 +111,16 @@ fn build(
                 along += 1.6;
             }
         }
+    }
+}
+
+/// An obstacle as it is drawn, about its centre.
+fn mesh_of(shape: Solid) -> Mesh {
+    match shape {
+        Solid::Box(half) => Cuboid::from_size((half * 2.0).as_vec3()).into(),
+        Solid::Cylinder { radius, height } => Cylinder::new(radius as f32, height as f32).into(),
+        Solid::Cone { radius, height } => Cone::new(radius as f32, height as f32).into(),
+        Solid::Ball(radius) => Sphere::new(radius as f32).into(),
     }
 }
 

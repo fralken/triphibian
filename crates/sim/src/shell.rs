@@ -327,8 +327,8 @@ mod tests {
 
     use super::*;
     use crate::{
-        GRAVITY, Obstacle, PlaneWorld, STEP, Simulation, Surface, SurfaceKind, VehicleConfig,
-        VehicleId, VehicleSpec,
+        GRAVITY, Obstacle, PlaneWorld, STEP, Simulation, Solid, Surface, SurfaceKind,
+        VehicleConfig, VehicleId, VehicleSpec,
     };
 
     const FILES: [(&str, &str); 12] = [
@@ -484,7 +484,7 @@ mod tests {
         let mut sim = Simulation::new(PlaneWorld::flat(STONE));
         sim.set_step(dt);
         sim.add_obstacle(Obstacle {
-            half_extents: DVec3::new(6.0, 3.0, 1.0),
+            shape: Solid::Box(DVec3::new(6.0, 3.0, 1.0)),
             position: DVec3::new(0.0, 0.0, -4.0),
             rotation: DQuat::IDENTITY,
             surface: STONE,

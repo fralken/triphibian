@@ -18,6 +18,7 @@ use rapier3d_f64::prelude::*;
 use crate::WheelTelemetry;
 use crate::body::Bend;
 use crate::simulation::{Fixing, HullPart, PartShape, Touch};
+use crate::thing::gives_way;
 
 /// How much a contact may push a wheel up along its strut and still count, and how far under the hub,
 /// as a share of the radius, it may end. What is lower is climbed on the springs.
@@ -122,6 +123,8 @@ pub(crate) struct Yield {
     pub normal: DVec3,
     /// In newtons.
     pub push: f64,
+    /// Friction, in newtons.
+    pub rub: DVec3,
 }
 
 /// Local pose of the shape of a part. The cylinders of the engine stand along y, discs turn about x.
@@ -343,6 +346,8 @@ impl PhysicsHooks for Contacts<'_> {
         let held = own.held(&part.spec);
 
         let left_out = match (part.spec.touch, part.spec.shape) {
+            // The springs do not carry it over this.
+            (Touch::Wheel(_), _) if other_body.is_some_and(|b| gives_way(b, hull)) => false,
             (Touch::Wheel(_), PartShape::Disc { radius, .. }) => {
                 let bend = held.map_or(DQuat::IDENTITY, |held| held.bend);
                 let up = *hull.rotation() * bend * DVec3::Y;
@@ -391,14 +396,20 @@ impl PhysicsHooks for Contacts<'_> {
                 (None, Fixing::Gives(force)) => (force, 1.0),
                 (None, _) => return,
             };
+            // How easily the two are pushed apart: what cannot move adds nothing.
+            let apart = |along| {
+                let other = other_body.filter(|body| body.is_dynamic());
+                response(hull, point, along)
+                    + other.map_or(0.0, |other| response(other, point, along))
+            };
             // What would stop it in this step.
-            let stop = closing.max(0.0) / (response(hull, point, normal) * self.dt);
+            let stop = closing.max(0.0) / (apart(normal) * self.dt);
             if stop <= stands && !held.is_some_and(Attachment::spent) {
                 continue;
             }
             let slide = velocity + normal * closing;
             let rub = slide.try_normalize().map_or(DVec3::ZERO, |along| {
-                let stop = slide.length() / (response(hull, point, along) * self.dt);
+                let stop = slide.length() / (apart(along) * self.dt);
                 -along * (*rigid.friction * stands).min(stop)
             });
             let way = way / arm;
@@ -457,6 +468,7 @@ impl Met {
                 point: m.point,
                 normal: m.normal,
                 push: m.push,
+                rub: m.rub,
             }
         };
         self.0.into_iter().map(bend).collect()

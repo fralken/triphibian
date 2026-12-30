@@ -12,10 +12,12 @@ mod error;
 mod forces;
 mod ground;
 mod impact;
+mod obstacle;
 mod shell;
 mod simulation;
 mod telemetry;
 mod terrain;
+mod thing;
 mod vehicles;
 
 pub use attachment::AttachmentSpec;
@@ -31,14 +33,16 @@ pub use forces::{
     TailRotorConfig, TractionConfig, TyreConfig, WheelConfig, grip_curve,
 };
 pub use ground::{Ground, GroundHit};
+pub use obstacle::{Obstacle, Solid};
 pub use shell::ShellConfig;
 pub use simulation::{
-    Fixing, HullPart, Obstacle, PartShape, Simulation, Touch, VehicleId, VehicleSpec, VehicleState,
+    Fixing, HullPart, PartShape, Simulation, Touch, VehicleId, VehicleSpec, VehicleState,
 };
 pub use telemetry::{
     Contact, Dents, EngineTelemetry, FoilTelemetry, Impact, RotorTelemetry, Splash, Telemetry,
     WaterTelemetry, WheelTelemetry,
 };
+pub use thing::ThingId;
 pub use vehicles::{
     AttachmentsConfig, BoatConfig, BodyConfig, BoomConfig, CarConfig, FloatsConfig,
     HelicopterConfig, HullShape, PlaneBodyConfig, PlaneConfig, SkidsConfig, TravelConfig,

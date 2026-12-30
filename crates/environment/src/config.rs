@@ -204,6 +204,10 @@ table! {
         snow: f64 = 0.35,
         /// Built things, which only flat worlds have.
         metal: f64 = 0.8,
+        /// Crates, which only flat worlds have.
+        wood: f64 = 0.5,
+        /// Cones and balls, which only flat worlds have.
+        rubber: f64 = 0.8,
     }
 }
 
@@ -224,6 +228,8 @@ impl FrictionConfig {
         match kind {
             SurfaceKind::Asphalt => self.asphalt,
             SurfaceKind::Metal => self.metal,
+            SurfaceKind::Wood => self.wood,
+            SurfaceKind::Rubber => self.rubber,
             SurfaceKind::Grass => self.grass,
             SurfaceKind::Gravel => self.gravel,
             SurfaceKind::Sand => self.sand,
@@ -242,10 +248,14 @@ impl FrictionConfig {
             rock,
             snow,
             metal,
+            wood,
+            rubber,
         } = self;
-        [asphalt, grass, gravel, sand, rock, snow, metal]
-            .iter()
-            .all(|v| (0.05..=1.5).contains(*v))
+        [
+            asphalt, grass, gravel, sand, rock, snow, metal, wood, rubber,
+        ]
+        .iter()
+        .all(|v| (0.05..=1.5).contains(*v))
     }
 }
 
