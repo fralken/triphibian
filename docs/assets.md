@@ -1,7 +1,7 @@
 # Making vehicles and worlds
 
 Vehicles and worlds are text files, in [TOML](https://toml.io). A new one needs no change to the code and no new
-build: write the file, start the game. This page says which files there are, what can be written in
+build: write the file, start the game. The [editor](editor.md) writes the same files, and goes well with changes by hand. This page says which files there are, what can be written in
 them, and goes through an example of each.
 
 ## Which file is what
@@ -27,7 +27,7 @@ They are in [`assets/vehicles`](../assets/vehicles) and [`assets/worlds`](../ass
 - Anything with a folder or `.toml` in it is the path of a file.
 
 Without an `X.look.toml` the game uses the shipped look: that of the car, plane, seaplane, jet, helicopter, seacopter or boat for a vehicle,
-that of `endless` for a world.
+and the default one for a world.
 
 **Mistakes are refused**, with the file, the place and the key: a key that does not exist, a paint that is not
 defined, a wheel of negative width. Nothing is guessed.
@@ -161,7 +161,8 @@ They are good files to start from. In a biplane each wing works in air that the 
 simulation does not work that out, so the file says it, with a lower `aspect` for both.
 
 **Try the numbers while driving.** The [parameters panel](interface.md#the-parameters-panel) of the game shows every number of the file, with its
-unit and what it does, and changes it at once. It writes nothing: copy the numbers that you like into the file.
+unit and what it does, and changes it at once. It writes nothing: copy the numbers that you like into the file, or change
+it in the [editor](editor.md).
 
 ### The look
 
@@ -216,8 +217,8 @@ Keep the parts inside the hull box, and the roof at its top: the box is what col
 
 ### Generated worlds
 
-**Every key is optional**, so a file lists only what differs from the usual world.
-[endless.toml](../assets/worlds/endless.toml) lists them all, with their values and what they do;
+**Every key is optional**, so a file lists only what is not as by default. The defaults are part of the program, so
+no world depends on the file of another. [endless.toml](../assets/worlds/endless.toml) lists every key at its default, with what it does;
 [world.md](world.md#shape-of-the-land) explains the layers they belong to. The land also depends on
 `--seed`: a world is a seed and a file.
 
@@ -276,7 +277,7 @@ A boat, or anything on floats, needs open water within 30 km of the start, or th
 
 ### The look of a world
 
-Every key is optional here too, and [endless.look.toml](../assets/worlds/endless.look.toml) lists them all but the last:
+Every key is optional here too, and [endless.look.toml](../assets/worlds/endless.look.toml) lists them all at their defaults, but for the last:
 
 | Table | What it sets |
 |---|---|

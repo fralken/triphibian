@@ -21,20 +21,13 @@ pub const WRONG: egui::Color32 = egui::Color32::from_rgb(255, 128, 102);
 /// Where a row is: its group, and its place in it.
 pub type Place = (usize, usize);
 
-/// What the numbers of a file are compared with.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Against {
-    /// The file as it was read.
-    File,
-    /// What holds for a number that the file leaves out.
-    Usual,
-}
-
 /// The numbers in use, and those that they are compared with.
 pub struct Fields {
     /// The numbers that a row can be put back to. Some rows may have none.
     pub file: Table,
     pub now: Table,
+    /// What holds for the numbers that the file may leave out.
+    defaults: Table,
     pub groups: Vec<Group>,
     /// The row that was refused, and why.
     pub wrong: Option<(Place, String)>,
@@ -48,7 +41,6 @@ pub struct Fields {
     /// The group whose name was clicked.
     pub clicked: Option<Vec<Step>>,
     meanings: &'static Meanings,
-    against: Against,
 }
 
 impl Fields {
@@ -56,10 +48,10 @@ impl Fields {
     pub fn new(file: Table, meanings: &'static Meanings) -> Self {
         Self {
             meanings,
-            against: Against::File,
             groups: table::groups(&file),
             now: file.clone(),
             file,
+            defaults: Table::new(),
             wrong: None,
             about: None,
             reveal: None,
@@ -68,21 +60,12 @@ impl Fields {
         }
     }
 
-    /// The numbers of a file next to those that hold for what it leaves out.
-    pub fn over(usual: Table, now: Table, meanings: &'static Meanings) -> Self {
-        Self {
-            groups: table::groups(&now),
-            now,
-            against: Against::Usual,
-            ..Self::new(usual, meanings)
-        }
-    }
-
-    /// Other numbers, with those that hold for what the file leaves out.
-    pub fn renew(&mut self, usual: Table, now: Table) {
+    /// Other numbers, with those that they are compared with and those that hold for what the file may leave out.
+    pub fn renew(&mut self, file: Table, now: Table, defaults: Table) {
         self.groups = table::groups(&now);
-        self.file = usual;
+        self.file = file;
         self.now = now;
+        self.defaults = defaults;
     }
 
     /// The row at a place.
@@ -93,8 +76,8 @@ impl Fields {
     /// Whether a number of a group is not what it is compared with.
     fn differs(&self, group: usize) -> bool {
         self.groups[group].rows.iter().any(|row| {
-            let usual = table::value(&self.file, &row.path);
-            usual.is_some() && table::value(&self.now, &row.path) != usual
+            let original = table::value(&self.file, &row.path);
+            original.is_some() && table::value(&self.now, &row.path) != original
         })
     }
 
@@ -181,13 +164,13 @@ fn group(
     let Fields {
         file,
         now,
+        defaults,
         groups,
         wrong,
         about,
         seek,
         clicked,
         meanings,
-        against,
         ..
     } = fields;
     let group = &groups[g];
@@ -212,8 +195,8 @@ fn group(
             .open(reveal.map(|path| *path == group.path))
             .show(ui, |ui| {
                 for (r, row) in group.rows.iter().enumerate() {
-                    let original = table::value(file, &row.path);
-                    let (rect, touched) = line(ui, row, now, original, meanings, *against);
+                    let known = [&*file, &*defaults].map(|all| table::value(all, &row.path));
+                    let (rect, touched) = line(ui, row, now, known, meanings);
                     if touched {
                         changed = Some((g, r));
                     }
@@ -262,11 +245,14 @@ pub fn explain(ui: &mut egui::Ui, fields: &Fields) {
         ui.label(&about.text);
     }
     let mut place = format!("In the file: {}", meaning::keys(path).join("."));
-    if let Some(value) = row.and_then(|row| table::value(&fields.file, &row.path)) {
-        place += &match fields.against {
-            Against::File => format!(" = {value}"),
-            Against::Usual => format!(". Usually {value}"),
-        };
+    let of = |all| row.and_then(|row| table::value(all, &row.path));
+    let default = of(&fields.defaults);
+    // One that is as by default may not be in the file.
+    if let Some(value) = of(&fields.file).filter(|value| Some(*value) != default) {
+        place += &format!(" = {value}");
+    }
+    if let Some(value) = default {
+        place += &format!(". Default: {value}");
     }
     // The keys outside any table are not together in the file.
     if !path.is_empty() {
@@ -279,15 +265,14 @@ fn tint(differs: bool, usual: Color) -> egui::Color32 {
     colour(if differs { style::HEAD } else { usual })
 }
 
-/// One row: name, value, and a button to put it back if there is an `original` and it is another. Gives where it is, and
-/// whether it was changed.
+/// One row: name, value, and a button to put it back if there is an `original` and it is another; there may be a
+/// `default` as well. Gives where it is, and whether it was changed.
 fn line(
     ui: &mut egui::Ui,
     row: &Row,
     now: &mut Table,
-    original: Option<&Value>,
+    [original, default]: [Option<&Value>; 2],
     meanings: &Meanings,
-    against: Against,
 ) -> (egui::Rect, bool) {
     let about = meanings.of(&row.path);
     // Those there are now.
@@ -313,17 +298,15 @@ fn line(
         changed = match about.and_then(|about| about.colour) {
             Some(space) => paint(ui, value, space),
             None => {
-                let size = size(original.unwrap_or(value));
+                let known = [original, default].into_iter().flatten().map(size);
+                let size = known.reduce(f64::max).unwrap_or_else(|| size(value));
                 values(ui, value, size, about, words)
             }
         };
         if let Some(original) = original.filter(|_| differs)
             && ui
                 .small_button("⟲")
-                .on_hover_text(match against {
-                    Against::File => "as in the file",
-                    Against::Usual => "as usual",
-                })
+                .on_hover_text("as in the file")
                 .clicked()
         {
             value.clone_from(original);
@@ -462,9 +445,10 @@ fn choose(ui: &mut egui::Ui, word: &mut String, about: Option<&Meaning>, words: 
     *word != before
 }
 
-/// How far a number may go, and how much for each point that the mouse is dragged.
+/// From where to where a number may go, and how much for each point that the mouse is dragged.
 #[derive(Clone, Copy)]
 struct Reach {
+    least: f64,
     most: f64,
     drag: f64,
 }
@@ -477,8 +461,10 @@ impl Reach {
             true => (10.0 * size, 0.005 * size),
             false => (1000.0, 0.01),
         };
+        let most = about.and_then(|about| about.most).unwrap_or(most);
         Self {
-            most: about.and_then(|about| about.most).unwrap_or(most),
+            least: about.and_then(|about| about.least).unwrap_or(-most),
+            most,
             drag: about.and_then(|about| about.drag).unwrap_or(drag),
         }
     }
@@ -486,7 +472,7 @@ impl Reach {
 
 /// What changes a number or a switch, without changing its type. Says whether it did.
 fn edit(ui: &mut egui::Ui, value: &mut Value, reach: Reach, before: &str, after: &str) -> bool {
-    let Reach { most, drag } = reach;
+    let Reach { least, most, drag } = reach;
     // A typed number counts when it is finished: on the way to 2400 there is 2.
     match value {
         Value::Float(number) => ui
@@ -495,7 +481,7 @@ fn edit(ui: &mut egui::Ui, value: &mut Value, reach: Reach, before: &str, after:
                     .prefix(before)
                     .suffix(after)
                     .speed(drag)
-                    .range(-most..=most)
+                    .range(least..=most)
                     .custom_formatter(|number, decimals| short(number, *decimals.end()))
                     .update_while_editing(false),
             )
@@ -506,7 +492,7 @@ fn edit(ui: &mut egui::Ui, value: &mut Value, reach: Reach, before: &str, after:
                     .prefix(before)
                     .suffix(after)
                     .speed(drag.max(0.05))
-                    .range(-(most as i64)..=most as i64)
+                    .range(least as i64..=most as i64)
                     .update_while_editing(false),
             )
             .changed(),
@@ -531,6 +517,15 @@ mod tests {
         assert_eq!(line("a = -0.5"), 5.0);
         assert_eq!(line("a = [0.0, -2.0, 1.0]"), 20.0);
         assert_eq!(line("a = 0.0"), 1000.0);
+    }
+
+    #[test]
+    fn what_counts_something_does_not_go_below_its_least() {
+        let runways = [Step::Key("airstrips".into()), Step::Key("one_in".into())];
+        let reach = Reach::of(3.0, meaning::WORLD.of(&runways));
+        assert_eq!((reach.least, reach.most), (0.0, 30.0));
+        let height = [Step::Key("start".into()), Step::Key("x".into())];
+        assert_eq!(Reach::of(3.0, meaning::WORLD.of(&height)).least, -2500.0);
     }
 
     #[test]

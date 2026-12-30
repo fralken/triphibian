@@ -319,7 +319,7 @@ impl Bench {
     /// it. With `over`, whatever is there now.
     fn save(&mut self, over: bool, then: Option<Wish>) {
         self.question = None;
-        match self.desk.pair.save(over) {
+        match self.desk.save(over) {
             Ok(()) => self.saved(then),
             Err(Refusal::Nameless) => self.save_as(then),
             Err(Refusal::Changed) => self.question = Some(Question::Changed(then)),

@@ -10,6 +10,8 @@
 #   units   of each number of a list, if they differ
 #   each    the name of each number of a list
 #   one_of  the words there are to choose from
+#   least   the least that a number can be, if not as far below zero as above it
+#   most    the furthest from zero that a number can be, if not ten times what it is in the file
 #
 # How the numbers work together is in docs: car.md, airplane.md, helicopter.md, boat.md, water.md and bodywork.md.
 #
@@ -95,6 +97,8 @@ text = "Share of the volume of the hull that keeps water out, up to 1. Larger fl
 [buoyancy.cells]
 name = "cells"
 each = ["across", "up", "along"]
+least = 1
+most = 8
 text = "Into how many cells the hull is cut to work out the water. More are finer and slower."
 
 [buoyancy.damping]
@@ -145,6 +149,8 @@ text = "The skin round the hull that dents: nodes joined by springs. Without thi
 [shell.nodes]
 name = "nodes"
 each = ["across", "up", "along"]
+least = 2
+most = 9
 text = "More give finer dents and take more time to work out."
 
 [shell.mass_share]
@@ -203,6 +209,7 @@ text = "Holds the car back with the throttle closed."
 [engine.torque]
 name = "torque curve"
 units = ["rpm", "N m"]
+least = 0
 text = "A point of the curve: at this engine speed, this much torque at full throttle. Between two points it is a straight line. The speeds must grow."
 
 [gearbox]
@@ -895,6 +902,8 @@ text = "Share of the volume of the floats that keeps water out, up to 1. Larger 
 [floats.cells]
 name = "cells"
 each = ["across", "up", "along"]
+least = 1
+most = 8
 text = "For each half of a float. More are finer and slower."
 
 [floats.damping]

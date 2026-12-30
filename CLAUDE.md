@@ -20,7 +20,9 @@ features for games made in separate projects: no goals of play (races, scores, m
 - No `unsafe` code. Library crates warn on missing documentation.
 - Run `scripts/check.sh` before calling a change done.
 - Notes, documentation and decision records carry no calendar dates: the history in git has them.
-- A new key of a vehicle file also needs an entry in `assets/docs/parameters.toml`, which the parameters panel reads.
+- A new key of a file also needs an entry in the list of its kind in `assets/docs`, which the parameters panel and the editor read;
+  a new table also goes into one of the sections there.
+- The editor changes the text of a file and nothing else; what is drawn of a vehicle carries its `Source`, or it cannot be clicked (`docs/editor.md`).
 - Vehicles and worlds are files (`docs/assets.md`): what is drawn goes in `X.look.toml`, never in the file
   the libraries read. A new key needs a default that changes nothing, a check, a line in the docs and an explanation in `assets/docs/`.
 - Record design decisions in `docs/decisions/`.

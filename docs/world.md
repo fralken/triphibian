@@ -9,7 +9,7 @@ look at, and what was left out.
 position of the home airstrip. Every question (height, material, water) is answered by computing it
 afresh, so it does not matter which places were visited first, or how far away they are.
 
-The numbers below are those of the usual world. Any of them can be changed in a
+The numbers below are the defaults, which `endless` has. Any of them can be changed in a
 [file](assets.md#generated-worlds), as `archipelago`, `desert` and `alps` do; flat courses are
 [another kind of file](assets.md#flat-worlds).
 

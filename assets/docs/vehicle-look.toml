@@ -9,6 +9,7 @@
 #   colour   for red, green and blue from 0 to 1: "srgb", as in pictures, or "linear", as light
 #   one_of   the words there are to choose from
 #   key_of   the same, if they are the names in a table of the file
+#   least    the least that a number can be, if not as far below zero as above it
 #   most     the furthest from zero that a number can be dragged
 #   drag     how far it goes for each point that the mouse is dragged
 #
@@ -154,6 +155,7 @@ text = "Of the cuts, from 0.05 to 2: 0.1 is a box, 0.5 a rounded box, 1 an ellip
 [parts.sides]
 name = "sides"
 most = 64.0
+least = 3
 text = "Flat faces round the body, from 3 to 64."
 
 [parts.from]
@@ -211,6 +213,7 @@ text = "How far the sides of the bottom begin above the keel: 0 is a flat bottom
 [parts.count]
 name = "number of blades"
 most = 12.0
+least = 1
 text = "From 1 to 12."
 
 [parts.radius]
@@ -387,6 +390,7 @@ text = "How they are drawn. Their places, and the size of the main rotor, are th
 [helicopter.blades]
 name = "blades"
 most = 8.0
+least = 2
 text = "Of the main rotor, from 2 to 8: the more, the narrower, and the quicker their beat."
 
 [helicopter.tail_radius]

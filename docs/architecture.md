@@ -4,7 +4,7 @@ The three interfaces, the simulation loop, hulls that can be dented,
 the generated world with its wind and waves, the car, the airplane, the helicopter, the boat, the lab and the game
 exist: see [physics.md](physics.md), [car.md](car.md), [airplane.md](airplane.md),
 [helicopter.md](helicopter.md), [boat.md](boat.md), [water.md](water.md), [bodywork.md](bodywork.md) and [world.md](world.md).
-Vehicles and worlds are described in files: see [assets.md](assets.md). What could come next is in the [plan](plan.md).
+Vehicles and worlds are described in files: see [assets.md](assets.md), and [editor.md](editor.md) for the program that writes them. What could come next is in the [plan](plan.md).
 
 ## Crates
 
@@ -14,7 +14,7 @@ Vehicles and worlds are described in files: see [assets.md](assets.md). What cou
 | `triphibian-environment` | no | seeded world: terrain, sea, waves and wind; the search for land and open water |
 | `triphibian-miniphysics` | no | learning exercise, not used by the game |
 | `triphibian-lab` | no | runs scenarios and writes CSV |
-| `triphibian-game` | yes | input, camera, terrain drawing, menu, instruments, parameters panel |
+| `triphibian-game` | yes | input, camera, terrain drawing, menu, instruments, parameters panel; the editor |
 
 An arrow points from a crate to what it uses. Nothing points back: the simulator does not know that there is a game.
 
@@ -32,7 +32,7 @@ flowchart TB
 
     game --> sim
     game --> bevy
-    game -- "parameters panel" --> egui
+    game -- "parameters panel, editor" --> egui
     lab --> sim
     lab --> mini
     map --> environment
@@ -107,7 +107,7 @@ was asked for, and `Simulation::moved` is what came out, by which control surfac
 game/src/
   lib                                  the crate is a library with two programs: main (the game) and bin/editor
   game, session                        the game, and the vehicle and world that it runs now
-  editor/                              the editor: its window, a world from above (map, course), the open world (desk), and the pair of files, changed piece by piece
+  editor/                              the editor: its window, a world from above (map, course), a vehicle (stage), what is open (desk), and the pair of files, changed piece by piece: see editor.md
   physics/, scene                      the simulation, and where things are drawn
   input, camera, audio                 the player
   menu/, hud/, panel/, style           what is on the screen besides the world: see interface.md

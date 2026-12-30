@@ -31,6 +31,8 @@ pub struct Meaning {
     /// It is a word of one's own.
     #[serde(default)]
     pub written: bool,
+    /// The least that a number may be, if not as far below zero as above it.
+    pub least: Option<f64>,
     /// The furthest from zero that a number may go, and how far it goes for each point the mouse is
     /// dragged, if that does not follow from the number in the file.
     pub most: Option<f64>,
@@ -227,6 +229,12 @@ mod tests {
                         Some(Value::Array(list)) => list.len(),
                         _ => 1,
                     };
+                    let whole = match table::value(&file, &row.path) {
+                        Some(Value::Array(list)) => list.iter().any(Value::is_integer),
+                        value => value.is_some_and(Value::is_integer),
+                    };
+                    // They count something: below zero the file could not even be read.
+                    assert!(!whole || about.least >= Some(0.0), "{what} needs a least");
                     let (each, units) = (about.each.len(), about.units.len());
                     assert!(each == 0 || each == numbers, "{what}: {about:?}");
                     assert!(units == 0 || units == numbers, "{what}: {about:?}");

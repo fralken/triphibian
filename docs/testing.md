@@ -48,10 +48,19 @@ One test reads the sources of the game: a system in `Startup`, or a `Local` that
 changes the session ([interface.md](interface.md#sessions)). How it all looks is judged by hand; `--open menu` and `--open parameters` with
 `--screenshot` take the pictures.
 
+## Editor
+
+Most of it is tested without a window, on copies of the shipped files in a temporary folder: undo, saving, what is refused, copying and removing. `egui` is
+run without a screen too, and its buttons are pressed where their text is drawn. What is about the mouse goes through presses and releases as they come from the
+system, on the map, on the course and on the vehicle. Everything that is drawn of every shipped vehicle must be found by a click and have fields. The rules for
+[new vehicles](editor.md#a-new-vehicle) are applied to every shipped one at the edges of their limits, and what comes out must stand or float upright.
+
+`--screenshot` of the editor takes a picture of its window.
+
 ## Files
 
 The shipped files are data, but they are tested like code: all of them must be read without a
-complaint, the file of the usual world must list every key with its default, and random worlds
+complaint, `endless` must list every key at its default, and random worlds
 within the limits must have no walls and a dry, level start. For each kind of file a list of mistakes is
 tried, and the message must name the key. Tests also drive the van and the off-roader, fly the biplane and
 take the trawler out in big waves, fly the seaplane, the jet and the helicopter on floats, swim with the amphibious car, and drive the slalom both weaving and straight on.

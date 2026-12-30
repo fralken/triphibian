@@ -6,7 +6,7 @@
 #   each     the name of each number of a list
 #   colour   for red, green and blue from 0 to 1: "srgb", as in pictures, or "linear", as light
 #
-# A value that is not in a file is that of endless.look.toml.
+# What is not in a file has its default value; endless.look.toml says them all.
 
 [hour]
 name = "hour at the start"

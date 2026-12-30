@@ -9,8 +9,9 @@ What is on the screen besides the world: the menu, the instruments and the param
 | Menu | who plays | Bevy | `menu/` |
 | Instruments, help, legend of the arrows | who plays | Bevy | `hud/` |
 | Parameters panel | who builds vehicles | `egui` | `panel/` |
+| [Editor](editor.md) | who builds vehicles and worlds | `egui` | `editor/`, a program of its own |
 
-Letters, colours and sizes are the same in all three and are in `style.rs`. The letters are Fira Sans, a file in `assets/fonts`
+Letters, colours and sizes are the same in all of them and are in `style.rs`. The letters are Fira Sans, a file in `assets/fonts`
 that is built into the program.
 
 Sizes are written for a window 720 pixels high and follow its height, from 0.75 to 2 times (`UiScale`, set in
@@ -119,4 +120,4 @@ the hull, so a jet rises by some 11 cm if a number is dragged for a second.
 ## What is not there
 
 Volume of the sound, a choice of keys, other languages, a preview of the vehicle in the menu, the parameters of the world in the panel,
-and saving: that is for the [editor](plan.md#m12-editor-of-vehicles-and-worlds).
+and saving: that is done by the [editor](editor.md).

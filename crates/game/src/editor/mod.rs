@@ -1,5 +1,5 @@
 //! The program that makes and changes vehicles and worlds. What it writes are the files that the
-//! game reads. See `docs/assets.md`.
+//! game reads. See `docs/editor.md`.
 
 mod course;
 mod desk;

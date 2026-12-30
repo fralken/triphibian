@@ -6,10 +6,11 @@
 #   unit    of the number
 #   one_of  the words to choose from
 #   written the word is one's own
-#   most    how far from zero the number may go, if not ten times what it usually is
+#   least   the least that the number may be, if not as far below zero as above it
+#   most    how far from zero the number may go, if not ten times what it is in the file, or by default
 #   drag    how far it goes for each point that the mouse is dragged
 #
-# A value that is not in a file is that of endless.toml. How the numbers work together is in docs/world.md.
+# What is not in a file has its default value; endless.toml says them all. How the numbers work together is in docs/world.md.
 #
 # The sections are the parts of the list on the screen, in this order: the name of each, what is in it, and the tables that
 # go there. "general" is what stands outside any table.
@@ -164,6 +165,7 @@ drag = 0.005
 
 [obstacles.count]
 name = "how many"
+least = 1
 text = "1 for a single one, more for a row."
 most = 2000.0
 
@@ -299,6 +301,7 @@ text = "Runways of asphalt on levelled ground, besides the one at the start."
 
 [airstrips.one_in]
 name = "one square in"
+least = 0
 text = "Of the squares of 3 km, one in this many may hold a runway, if its ground is fit. 1 is the most; with 0 there is only that at the start."
 
 [ground]

@@ -11,13 +11,13 @@ use super::pair::{Kind, Pair, Refusal};
 use super::vehicle::{self, Built, Offer};
 use crate::fields::table::{self, PAINTS, Step};
 use crate::fields::{Fields, Place, meaning};
-use crate::files::library;
+use crate::files::library::{self, Files};
 use crate::files::vehicle_look::VehicleLook;
 use crate::files::world_look::{CONCRETE, WorldLook};
 
 /// What a new world begins with: everything is as usual.
 const NEW_LAND: &str = "\
-# A generated world. What is not said here is as in endless.toml, which lists every key.
+# A generated world. What is not said here has its default value: endless.toml lists every key.
 
 kind = \"generated\"
 ";
@@ -140,30 +140,22 @@ impl Desk {
 
     fn with(name: &str, pair: Pair, seed: u64, assets: &Path) -> Result<Self, String> {
         let made = make(&pair, seed)?;
-        let [first, look] = tables(&pair, &made);
         let meanings = match pair.kind {
             Kind::World => [&meaning::WORLD, &meaning::WORLD_LOOK],
             Kind::Vehicle => [&meaning::VEHICLE, &meaning::VEHICLE_LOOK],
         };
-        let fields = |shown: &Shown, which: usize| match pair.kind {
-            Kind::World => Fields::over(shown.against.clone(), shown.now.clone(), meanings[which]),
-            Kind::Vehicle => {
-                let mut fields = Fields::new(shown.against.clone(), meanings[which]);
-                fields.renew(shown.against.clone(), shown.now.clone());
-                fields
-            }
-        };
-        let fields = [fields(&first, 0), fields(&look, 1)];
-        Ok(Self {
+        let mut desk = Self {
             assets: assets.to_owned(),
             name: name.to_owned(),
             pair,
-            fields,
-            usual: [first.usual, look.usual],
+            fields: meanings.map(|meanings| Fields::new(Table::new(), meanings)),
+            usual: Default::default(),
             wrong: None,
             seed,
             made,
-        })
+        };
+        desk.lay_out();
+        Ok(desk)
     }
 
     pub fn fields(&mut self, side: Side) -> &mut Fields {
@@ -209,7 +201,7 @@ impl Desk {
             Side::Look => self.pair.saved().look_text(),
         };
         let saved = parse(saved);
-        // As usual again: there is no need to say so, unless the file already did.
+        // The default again: there is no need to say so, unless the file already did.
         let usual = table::value(&self.usual[side as usize], whole);
         let needless = Some(all) == usual && table::value(&saved, whole).is_none();
         let kind = self.pair.kind;
@@ -381,19 +373,31 @@ impl Desk {
         self.refresh(None);
     }
 
+    pub fn save(&mut self, over: bool) -> Result<(), Refusal> {
+        self.pair.save(over)?;
+        self.lay_out();
+        Ok(())
+    }
+
     pub fn save_as(&mut self, name: &str, over: bool) -> Result<(), Refusal> {
         self.pair.save_as(name, &self.assets, over)?;
         self.name = name.to_owned();
+        self.lay_out();
         Ok(())
+    }
+
+    /// Gives the fields what the files say now, and what they said when they were saved.
+    fn lay_out(&mut self) {
+        let tables = tables(&self.pair, self.made.is_flat());
+        for (which, shown) in tables.into_iter().enumerate() {
+            self.fields[which].renew(shown.against, shown.now, shown.usual.clone());
+            self.usual[which] = shown.usual;
+        }
     }
 
     /// Reads the files as they are now, of which the row at a place was changed last.
     fn refresh(&mut self, last: Option<(Side, Place)>) {
-        let tables = tables(&self.pair, &self.made);
-        for (which, shown) in tables.into_iter().enumerate() {
-            self.usual[which] = shown.usual;
-            self.fields[which].renew(shown.against, shown.now);
-        }
+        self.lay_out();
         self.wrong = None;
         match make(&self.pair, self.seed) {
             Ok(made) => {
@@ -473,14 +477,31 @@ pub struct Shown {
     pub now: Table,
 }
 
-/// The two files as they are now, without what is not to be changed: what the world is, and the shapes of
-/// obstacles.
-fn tables(pair: &Pair, made: &Made) -> [Shown; 2] {
-    let files = pair.files();
+/// The two files as they are now, compared with those on the disk.
+fn tables(pair: &Pair, flat: bool) -> [Shown; 2] {
     if pair.kind == Kind::Vehicle {
-        return vehicle::tables(&files, pair.saved());
+        return vehicle::tables(&pair.files(), pair.saved());
     }
-    let flat = made.is_flat();
+    let [world, look] = world_tables(&pair.files(), flat);
+    let [was, look_was] = world_tables(pair.saved(), flat);
+    let shown = |[usual, now]: [Table; 2], [_, was]: [Table; 2]| Shown {
+        against: comparable(was, &now),
+        usual,
+        now,
+    };
+    [shown(world, was), shown(look, look_was)]
+}
+
+/// `was` without the lists that are not as long as they are `now`: which one is which is not known.
+pub fn comparable(mut was: Table, now: &Table) -> Table {
+    let long = |value: Option<&Value>| value.and_then(Value::as_array).map(Vec::len);
+    was.retain(|key, value| !value.is_array() || long(Some(value)) == long(now.get(key)));
+    was
+}
+
+/// For each file of a world what holds for the keys that may be left out, and all that holds. Without what is not to
+/// be changed: what the world is, and the shapes of obstacles.
+fn world_tables(files: &Files, flat: bool) -> [[Table; 2]; 2] {
     let mut now = [parse(Some(files.text())), parse(files.look_text())];
     let usual = library::usual_world();
     let mut usual = [parse(Some(usual.text())), parse(usual.look_text())];
@@ -490,20 +511,14 @@ fn tables(pair: &Pair, made: &Made) -> [Shown; 2] {
         usual = usual_flat(&mut now, usual);
     }
     let [world, look] = usual;
-    let [now, now_look] = now;
-    let shown = |usual: Table, now: &Table| Shown {
-        now: laid(usual.clone(), now),
-        against: usual.clone(),
-        usual,
-    };
-    let (mut world, look) = (shown(world, &now), shown(look, &now_look));
+    let [mut now, now_look] = [laid(world.clone(), &now[0]), laid(look.clone(), &now[1])];
     if flat {
-        world.now = ordered(std::mem::take(&mut world.now), &ORDER);
-        for one in obstacles(&mut world.now) {
+        now = ordered(now, &ORDER);
+        for one in obstacles(&mut now) {
             *one = ordered(std::mem::take(one), &ORDER_OBSTACLE);
         }
     }
-    [world, look]
+    [[world, now], [look, now_look]]
 }
 
 fn obstacles(world: &mut Table) -> impl Iterator<Item = &mut Table> {
@@ -593,6 +608,7 @@ pub fn laid(mut usual: Table, now: &Table) -> Table {
 
 #[cfg(test)]
 mod tests {
+    use super::super::pair::tests::Folder;
     use super::*;
     use triphibian_sim::{Environment, SurfaceKind};
 
@@ -668,7 +684,7 @@ mod tests {
             );
         }
         give(&mut desk, Side::Physics, &path, None, 0.12.into());
-        assert_eq!(texts(&desk), was, "as usual again");
+        assert_eq!(texts(&desk), was, "the default again");
         // What the file said already it goes on saying.
         give(
             &mut desk,
@@ -698,6 +714,55 @@ mod tests {
             "[ground]\ngrass = [[0.33, 0.5, 0.19], [0.1, 0.2, 0.9]]\n"
         );
         assert_eq!(land(&desk).look.ground.grass[1], [0.1, 0.2, 0.9]);
+    }
+
+    #[test]
+    fn worlds_and_vehicles_are_compared_with_their_own_file_as_it_was_saved() {
+        let height = [key("mountains"), key("height")];
+        let of = |fields: &Fields| {
+            [&fields.file, &fields.now].map(|all| table::value(all, &height).cloned())
+        };
+        for name in library::worlds(&assets()) {
+            let mut desk = Desk::open(Kind::World, &name, 42, &assets()).unwrap();
+            for side in [Side::Physics, Side::Look] {
+                let fields = desk.fields(side);
+                assert_eq!(fields.now, fields.file, "{name}");
+            }
+        }
+        let folder = Folder::new("compared");
+        let mut desk = Desk::open(Kind::World, "alps", 42, &folder.0).unwrap();
+        let [Some(was), _] = of(desk.fields(Side::Physics)) else {
+            panic!("it says how high they are");
+        };
+        let path = ["mountains", "height"];
+        let higher = Value::Float(was.as_float().unwrap() + 5.0);
+        give(&mut desk, Side::Physics, &path, None, higher.clone());
+        let changed = [Some(was), Some(higher.clone())];
+        assert_eq!(of(desk.fields(Side::Physics)), changed);
+        let made = land(&desk).clone();
+        desk.save(false).unwrap();
+        let saved = [Some(higher.clone()), Some(higher)];
+        assert_eq!(of(desk.fields(Side::Physics)), saved);
+        assert!(Arc::ptr_eq(&made, land(&desk)), "it is still the same land");
+        desk.undo();
+        assert_eq!(of(desk.fields(Side::Physics)), {
+            let [was, higher] = changed;
+            [higher, was]
+        });
+
+        let mut desk = Desk::open(Kind::Vehicle, "van", 42, &folder.0).unwrap();
+        give(
+            &mut desk,
+            Side::Physics,
+            &["body", "mass"],
+            None,
+            2222.0.into(),
+        );
+        let fields = desk.fields(Side::Physics);
+        assert_ne!(fields.now, fields.file);
+        desk.save(false).unwrap();
+        let fields = desk.fields(Side::Physics);
+        assert_eq!(fields.now, fields.file);
     }
 
     #[test]
@@ -775,7 +840,7 @@ mod tests {
         );
         assert_eq!(
             (grip(3, &fields.now), grip(3, &fields.file)),
-            (Some(0.6), Some(0.8))
+            (Some(0.6), Some(0.6))
         );
         let look = desk.fields(Side::Look);
         let groups: Vec<_> = look

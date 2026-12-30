@@ -6,7 +6,7 @@ use std::path::Path;
 use toml::{Table, Value};
 use triphibian_sim::VehicleConfig;
 
-use super::desk::{Shown, laid, ordered, parse};
+use super::desk::{Shown, comparable, laid, ordered, parse};
 use super::document::Document;
 use super::proportions;
 use crate::fields::meaning;
@@ -130,13 +130,6 @@ fn usual_look(look: &Table) -> Table {
         usual.insert("parts".into(), Value::Array(each.collect()));
     }
     usual
-}
-
-/// `was` without the lists that are not as long as they are `now`: which one is which is not known.
-fn comparable(mut was: Table, now: &Table) -> Table {
-    let long = |value: Option<&Value>| value.and_then(Value::as_array).map(Vec::len);
-    was.retain(|key, value| !value.is_array() || long(Some(value)) == long(now.get(key)));
-    was
 }
 
 /// What the file of a vehicle says for one like it with other half sizes and another mass.

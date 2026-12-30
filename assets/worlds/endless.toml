@@ -1,5 +1,5 @@
-# The world the simulator starts with, and the list of everything a generated world can set.
-# Every key is optional: a world of your own lists only what differs from this file.
+# The world the simulator starts with. It says everything that a generated world can set, each at its default.
+# Every key is optional: another world lists only what is not as by default.
 # Lengths are in metres. The shape of the land also depends on the seed, given with --seed.
 
 kind = "generated"

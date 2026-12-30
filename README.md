@@ -22,19 +22,21 @@ Suspension, tyres, drivetrain, wings and terrain are our own: [how the car works
 
 Vehicle, world and conditions are chosen in a menu, and every number of a vehicle can be changed while driving it.
 
-What was planned at the start is done. Next come an editor of vehicles and worlds, and objects that move: see the [work plan](docs/plan.md).
+Vehicles and worlds are text files, and an [editor](#the-editor) makes and changes them.
+
+What was planned at the start is done. What could come next, such as objects that move, is in the [work plan](docs/plan.md).
 
 ## Running
 
 A recent stable Rust toolchain is needed (edition 2024). The first build takes several minutes and
 several gigabytes of disk space. On Linux the ALSA and udev development files are needed too.
 
-There are three programs, all started from the root of the repository:
+There are four programs, all started from the root of the repository:
 
 | Program | What it does | Start it with |
 |---|---|---|
 | [the game](#the-game) | drive, fly and sail | `cargo run --release -p triphibian-game -- [options]` |
-| [the editor](#the-editor) | makes and changes worlds | `cargo run --release -p triphibian-game --bin editor -- [options]` |
+| [the editor](#the-editor) | makes and changes vehicles and worlds | `cargo run --release -p triphibian-game --bin editor -- [options]` |
 | [the lab](#the-lab) | runs a scenario without graphics and writes its numbers | `cargo run --release -p triphibian-lab -- <scenario> [options]` |
 | [the map](#the-map) | draws a generated world from above | `cargo run --release -p triphibian-environment --example map -- [arguments]` |
 
@@ -142,8 +144,8 @@ Nothing is written to the file: a new session begins with its numbers again. A v
 
 Opens a vehicle or a world, or begins a new one, and saves the [text files](docs/assets.md) that the game reads: they can be changed by hand as well, and
 their comments stay. The menu at the top left asks for the kind, then for the vehicle or the world. Below it are the numbers and the colours, in sections: those
-of the look of a vehicle are its parts, its paints, and the fixed parts whose places come from the physics. They are orange where they are not as usual in a world, or not
-as saved in a vehicle; point at a name to read what it is. The rest is the world seen from above, or the vehicle. *Try it in the game* starts the game on it as it is, without saving it. `Ctrl+S` saves, `Ctrl+Z` undoes and `Ctrl+Shift+Z` does it again.
+of the look of a vehicle are its parts, its paints, and the fixed parts whose places come from the physics. They are orange where they are not
+as saved, and an arrow puts them back; point at a name to read what it is, and its default if it has one. The rest is the world seen from above, or the vehicle. *Try it in the game* starts the game on it as it is, without saving it. `Ctrl+S` saves, `Ctrl+Z` undoes and `Ctrl+Shift+Z` does it again.
 
 - A generated world is a map: drag it, turn the wheel to come closer, click to choose a place to try it from.
 - In a flat world a click chooses an obstacle, a patch of ground or the start. A drag moves it by half metres, with `Shift` it turns by 15 degrees; a patch is
@@ -152,7 +154,7 @@ as saved in a vehicle; point at a name to read what it is. The rest is the world
   anything on it to find its numbers, `C` puts the view back. Parts, paints, axles and wings can be copied and removed; *Add from another* gives it what other vehicles of its
   kind have, such as floats.
 
-*New* makes a world, or a vehicle from one there is: choose its sizes and its mass, and springs, engine, brakes and wings follow.
+*New* makes a world, or a vehicle from one there is: choose its sizes and its mass, and springs, engine, brakes and wings follow. How it all works is in [the editor](docs/editor.md).
 
 | Option | Default | Meaning |
 |---|---|---|
