@@ -775,8 +775,8 @@ fn workshop(ui: &mut egui::Ui, bench: &mut Bench) {
 fn tools(ui: &mut egui::Ui, bench: &mut Bench) {
     ui.horizontal(|ui| {
         ui.label(dim("new"));
-        for new in [New::Box, New::Ramp, New::Patch] {
-            if ui.button(new.name()).clicked() {
+        for new in New::ALL {
+            if ui.button(new.name()).on_hover_text(new.about()).clicked() {
                 bench.add(new);
             }
         }
@@ -819,32 +819,69 @@ fn tools(ui: &mut egui::Ui, bench: &mut Bench) {
 enum New {
     Box,
     Ramp,
+    Barrel,
+    Cone,
+    Ball,
     Patch,
 }
 
 impl New {
+    const ALL: [Self; 6] = [
+        Self::Box,
+        Self::Ramp,
+        Self::Barrel,
+        Self::Cone,
+        Self::Ball,
+        Self::Patch,
+    ];
+
     fn name(self) -> &'static str {
         match self {
             Self::Box => "Box",
             Self::Ramp => "Ramp",
+            Self::Barrel => "Barrel",
+            Self::Cone => "Cone",
+            Self::Ball => "Ball",
             Self::Patch => "Patch",
+        }
+    }
+
+    fn about(self) -> &'static str {
+        match self {
+            Self::Box => "Fixed. Give it a mass, and it moves when it is hit.",
+            Self::Ramp => "Fixed. It rises the way it heads.",
+            Self::Barrel => "It moves when it is hit. With a mass of 0 it is fixed.",
+            Self::Cone => "It moves when it is hit. With a mass of 0 it is fixed.",
+            Self::Ball => "It rolls when it is hit. With a mass of 0 it is fixed.",
+            Self::Patch => "Ground of another material.",
         }
     }
 
     /// The list it goes in, and what the file says of it.
     fn text(self, x: f64, z: f64) -> (&'static str, String) {
-        let obstacle = |name: &str, shape: &str| {
+        let obstacle = |name: &str, kind: &str, surface: &str, shape: &str| {
             let at = format!("[{x:?}, 0.0, {z:?}]");
-            format!(
-                "name = \"{name}\"\nkind = \"{name}\"\n{shape}\nat = {at}\nsurface = \"metal\"\n"
-            )
+            let text = format!(
+                "name = \"{name}\"\nkind = \"{kind}\"\n{shape}\nat = {at}\nsurface = \"{surface}\"\n"
+            );
+            ("obstacles", text)
         };
         match self {
-            Self::Box => ("obstacles", obstacle("box", "size = [1.0, 1.0, 1.0]")),
+            Self::Box => obstacle("box", "box", "metal", "size = [1.0, 1.0, 1.0]"),
             Self::Ramp => {
                 let shape = "length = 10.0\nwidth = 5.0\nangle = 12.0";
-                ("obstacles", obstacle("ramp", shape))
+                obstacle("ramp", "ramp", "metal", shape)
             }
+            // The size of an oil drum, empty.
+            Self::Barrel => {
+                let shape = "radius = 0.29\nheight = 0.88\nmass = 20.0";
+                obstacle("barrel", "cylinder", "metal", shape)
+            }
+            Self::Cone => {
+                let shape = "radius = 0.2\nheight = 0.7\nmass = 3.0";
+                obstacle("cone", "cone", "rubber", shape)
+            }
+            Self::Ball => obstacle("ball", "ball", "rubber", "radius = 0.5\nmass = 3.0"),
             Self::Patch => {
                 // Twenty metres wide, where there can be patches.
                 let edges = |at: f64, range: &std::ops::RangeInclusive<f64>| {
@@ -882,7 +919,7 @@ impl Bench {
         };
         self.choose(match new {
             New::Patch => Thing::Patch(at),
-            New::Box | New::Ramp => Thing::Obstacle(at),
+            New::Box | New::Ramp | New::Barrel | New::Cone | New::Ball => Thing::Obstacle(at),
         });
     }
 
@@ -1567,7 +1604,7 @@ mod tests {
     fn everything_new_is_accepted_wherever_the_picture_is() {
         let folder = Folder::new("pieces");
         let mut bench = Bench::new(Kind::World, "proving", 42, folder.0.clone()).unwrap();
-        for new in [New::Box, New::Ramp, New::Patch] {
+        for new in New::ALL {
             for (x, z) in [(0.0, 0.0), (900.0, -900.0)] {
                 let (list, text) = new.text(x, z);
                 bench.desk.add(Side::Physics, list, &text, false).unwrap();
@@ -1576,6 +1613,13 @@ mod tests {
             bench.copy();
             assert_eq!(bench.desk.wrong, None, "{new:?}");
         }
+        let Made::Flat(flat) = bench.desk.made() else {
+            panic!("it is flat");
+        };
+        // Four of each, after those that there were.
+        let all = &flat.world.config().obstacles;
+        let moves: Vec<bool> = all.iter().rev().take(20).map(|o| o.mass > 0.0).collect();
+        assert_eq!(moves, [[true; 12].as_slice(), &[false; 8]].concat());
     }
 
     /// Draws the window once.

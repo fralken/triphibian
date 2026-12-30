@@ -8,7 +8,7 @@ use bevy::math::DVec2;
 use bevy_egui::egui;
 use toml::Value;
 use triphibian_sim::{
-    DVec3, FlatConfig, Obstacle, ObstacleConfig, ObstacleShape, PATCHED, Patch, SurfaceKind,
+    DVec3, FlatConfig, Obstacle, ObstacleConfig, ObstacleShape, PATCHED, Patch, Solid, SurfaceKind,
 };
 
 use super::desk::Flat;
@@ -211,19 +211,34 @@ fn slid([low, high]: [f64; 2], by: f64, edges: [bool; 2], [first, last]: [f64; 2
     }
 }
 
-/// The top of an obstacle from above, corner after corner.
-fn top(obstacle: &Obstacle) -> [DVec2; 4] {
+/// The corners of what is round.
+const ROUND: u32 = 24;
+
+/// An obstacle from above, corner after corner: the top of a box, or what is round where it is widest.
+fn outline(obstacle: &Obstacle) -> Vec<DVec2> {
     let half = obstacle.shape.half_extents();
-    [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)].map(|(x, z)| {
-        let corner = half * DVec3::new(x, 1.0, z);
+    let corners: Vec<DVec3> = match obstacle.shape {
+        Solid::Box(_) => [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]
+            .map(|(x, z)| half * DVec3::new(x, 1.0, z))
+            .to_vec(),
+        Solid::Cylinder { radius, .. } | Solid::Cone { radius, .. } | Solid::Ball(radius) => {
+            let part = std::f64::consts::TAU / f64::from(ROUND);
+            let corner = |k| DVec2::from_angle(f64::from(k) * part) * radius;
+            let corners = (0..ROUND).map(corner);
+            corners.map(|c| DVec3::new(c.x, 0.0, c.y)).collect()
+        }
+    };
+    let seen = corners.into_iter().map(|corner| {
         let corner = obstacle.position + obstacle.rotation * corner;
         DVec2::new(corner.x, corner.z)
-    })
+    });
+    seen.collect()
 }
 
 /// How far a point is from a shape with these corners; 0 inside it.
-fn distance(corners: &[DVec2; 4], point: DVec2) -> f64 {
-    let sides = (0..4).map(|k| (corners[k], corners[(k + 1) % 4]));
+fn distance(corners: &[DVec2], point: DVec2) -> f64 {
+    let next = corners.iter().cycle().skip(1);
+    let sides = corners.iter().copied().zip(next.copied());
     let turns = sides.clone().map(|(a, b)| (b - a).perp_dot(point - a));
     if turns.clone().all(|t| t >= 0.0) || turns.clone().all(|t| t <= 0.0) {
         return 0.0;
@@ -233,6 +248,22 @@ fn distance(corners: &[DVec2; 4], point: DVec2) -> f64 {
         point.distance(a + (b - a) * along.clamp(0.0, 1.0))
     });
     far.fold(f64::INFINITY, f64::min)
+}
+
+/// The least that an obstacle is wide or long in the picture, in points of the screen.
+const SEEN: f32 = 7.0;
+
+/// The outline of an obstacle in the picture: larger than it is if it would be too small for its colour to
+/// be seen, but of the same shape.
+fn enlarged(corners: Vec<egui::Pos2>) -> Vec<egui::Pos2> {
+    let place = egui::Rect::from_points(&corners);
+    let by = SEEN / place.width().max(place.height()).max(1e-3);
+    if by <= 1.0 {
+        return corners;
+    }
+    let middle = place.center();
+    let away = |corner| middle + (corner - middle) * by;
+    corners.into_iter().map(away).collect()
 }
 
 /// The solid things of an entry of the file, as the physics has them.
@@ -254,7 +285,7 @@ fn found(flat: &Flat, point: DVec2, near: f64) -> Option<(Thing, DVec2)> {
     let obstacles = world.obstacles.iter().enumerate().flat_map(|(i, one)| {
         row(flat, one).enumerate().map(move |(k, solid)| {
             let foot = one.at + one.step * k as f64;
-            let away = distance(&top(&solid), point);
+            let away = distance(&outline(&solid), point);
             let place = (Thing::Obstacle(i), DVec2::new(foot.x, foot.z));
             (away, -height(&solid), place)
         })
@@ -430,7 +461,13 @@ fn name(world: &FlatConfig, thing: Thing) -> String {
     match thing {
         Thing::Start => "start".into(),
         Thing::Patch(at) => format!("{:?}", world.patches[at].surface).to_lowercase(),
-        Thing::Obstacle(at) => world.obstacles[at].name.clone(),
+        Thing::Obstacle(at) => {
+            let ObstacleConfig { name, mass, .. } = &world.obstacles[at];
+            match *mass > 0.0 {
+                true => format!("{name}, moves, {mass} kg"),
+                false => name.clone(),
+            }
+        }
     }
 }
 
@@ -465,19 +502,22 @@ fn draw(painter: &egui::Painter, on: egui::Rect, view: &View, flat: &Flat, chose
         .collect();
     solids.sort_by(|a, b| height(&a.2).total_cmp(&height(&b.2)));
     for (i, one, solid) in &solids {
-        let corners = top(solid).map(|corner| view.shown(on, corner));
-        let edge = match chosen == Some(Thing::Obstacle(*i)) {
-            true => line,
+        let corners = outline(solid).into_iter();
+        let corners = enlarged(corners.map(|corner| view.shown(on, corner)).collect());
+        // What moves has a light edge, which is seen however small it is.
+        let edge = match one.mass > 0.0 {
+            _ if chosen == Some(Thing::Obstacle(*i)) => line,
+            true => egui::Stroke::new(1.5, egui::Color32::from_white_alpha(230)),
             false => egui::Stroke::new(1.0, egui::Color32::from_black_alpha(170)),
         };
         let fill = paint(flat.look.obstacle(&one.name));
         let place = egui::Rect::from_points(&corners);
-        if place.width().max(place.height()) < 7.0 {
-            // Too small to show its colour as large as it is.
-            painter.circle(place.center(), 3.5, fill, edge);
-            continue;
+        painter.add(egui::Shape::convex_polygon(corners.clone(), fill, edge));
+        if let ObstacleShape::Cone { .. } = one.shape {
+            // Its point.
+            let dark = egui::Color32::from_black_alpha(170);
+            painter.circle_filled(place.center(), place.width() * 0.08, dark);
         }
-        painter.add(egui::Shape::convex_polygon(corners.to_vec(), fill, edge));
         if let ObstacleShape::Ramp { .. } = one.shape {
             // It rises along its x.
             let middle = |a: usize, b: usize| corners[a].lerp(corners[b], 0.5);
@@ -588,6 +628,14 @@ mod tests {
         angle = 12.0
         at = [-30.0, 0.0, -30.0]
         heading = 90.0
+        surface = \"metal\"
+        [[obstacles]]
+        name = \"barrel\"
+        kind = \"cylinder\"
+        radius = 2.0
+        height = 1.0
+        mass = 20.0
+        at = [-30.0, 0.0, 0.0]
         surface = \"metal\"";
 
     fn flat() -> Arc<Flat> {
@@ -621,6 +669,33 @@ mod tests {
         assert_eq!(found(10.0, 5.0), Some(Thing::Patch(0)), "the first wins");
         assert_eq!(found(0.2, 0.2), Some(Thing::Start));
         assert_eq!(found(200.0, 0.0), None);
+    }
+
+    #[test]
+    fn what_is_round_is_taken_by_its_round_part_and_what_moves_says_so() {
+        let flat = flat();
+        let found = |x, z| found(&flat, at(x, z), 0.1).map(|(thing, _)| thing);
+        let barrel = Thing::Obstacle(3);
+        assert_eq!(found(-28.1, 0.0), Some(barrel));
+        assert_eq!(found(-28.7, 1.3), Some(barrel));
+        // In the corner of the square round it.
+        assert_eq!(found(-28.2, 1.8), Some(Thing::Patch(1)));
+        let world = flat.world.config();
+        assert_eq!(name(world, barrel), "barrel, moves, 20 kg");
+        assert_eq!(name(world, Thing::Obstacle(1)), "post");
+    }
+
+    #[test]
+    fn what_is_small_is_shown_larger_in_its_own_shape() {
+        let square = [(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (0.0, 1.0)];
+        let square = square.map(|(x, y)| egui::pos2(100.0 + x, y)).to_vec();
+        let shown = enlarged(square.clone());
+        assert_eq!(shown.len(), 4);
+        let place = egui::Rect::from_points(&shown);
+        assert_eq!((place.width(), place.height()), (SEEN, SEEN / 2.0));
+        assert_eq!(place.center(), egui::Rect::from_points(&square).center());
+        let large: Vec<_> = square.iter().map(|at| *at * 10.0).collect();
+        assert_eq!(enlarged(large.clone()), large);
     }
 
     /// What a drag writes, as text.

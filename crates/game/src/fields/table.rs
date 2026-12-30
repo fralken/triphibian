@@ -21,6 +21,9 @@ pub const GENERAL: &str = "general";
 /// The table of the paints of a vehicle, each of which is a table of its own.
 pub const PAINTS: &str = "paints";
 
+/// What says which of its shapes an obstacle has.
+pub const KIND: &str = "kind";
+
 /// A table of the file, one of several with the same name, or the keys outside any table.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Group {
@@ -71,6 +74,10 @@ pub fn groups(file: &Table) -> Vec<Group> {
     let mut group = |name: String, value: &Value, path: Vec<Step>| {
         let mut rows = Vec::new();
         gather(value, String::new(), path.clone(), &mut rows);
+        // What one of several is cannot be changed: its heading says it.
+        if let Some(Step::At(_)) = path.last() {
+            rows.retain(|row| row.name != KIND);
+        }
         groups.push(Group { name, path, rows });
     };
     // They stand before the first table, and go in one group without a path of its own.

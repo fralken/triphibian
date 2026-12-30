@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 use serde::Deserialize;
 use toml::{Table, Value};
 
-use super::table::{GENERAL, Group, Step};
+use super::table::{GENERAL, Group, KIND, Step};
 
 /// What the file says of a table or of a row.
 #[derive(Debug, Deserialize)]
@@ -159,10 +159,14 @@ pub fn which(table: &Value) -> Option<String> {
     let end = |z: f64, front: &str, back: &str| if z < 0.0 { front } else { back }.to_owned();
     let word = |key| table.get(key).and_then(Value::as_str);
     if let (Some(name), Some(_)) = (word("name"), table.get("at")) {
-        return Some(match table.get("count").and_then(Value::as_integer) {
-            Some(count) if count > 1 => format!("{name}, {count} in a row"),
-            _ => name.to_owned(),
-        });
+        let mut said = name.to_owned();
+        if let Some(kind) = word(KIND).filter(|kind| *kind != name) {
+            said += &format!(" ({kind})");
+        }
+        if let Some(count @ 2..) = table.get("count").and_then(Value::as_integer) {
+            said += &format!(", {count} in a row");
+        }
+        return Some(said);
     }
     if let (Some(surface), Some(_)) = (word("surface"), table.get("x")) {
         return Some(surface.to_owned());
@@ -285,13 +289,9 @@ mod tests {
         let (mut worlds, mut looks) = (Vec::new(), Vec::new());
         for name in library::worlds(&assets) {
             let files = library::world_files(&name, &assets).unwrap();
-            // What it is, and the shape of an obstacle, are not to be changed.
+            // What it is is not to be changed.
             let mut world: toml::Table = toml::from_str(files.text()).unwrap();
             world.remove("kind");
-            let obstacles = world.get_mut("obstacles").and_then(Value::as_array_mut);
-            for obstacle in obstacles.into_iter().flatten() {
-                obstacle.as_table_mut().unwrap().remove("kind");
-            }
             looks.extend(
                 files
                     .look_text()
@@ -310,6 +310,14 @@ mod tests {
             (
                 "name = \"post\"\nat = [0.0, 0.0, 1.0]\ncount = 3",
                 "post, 3 in a row",
+            ),
+            (
+                "name = \"barrel\"\nkind = \"cylinder\"\nat = [0.0, 0.0, 1.0]\ncount = 4",
+                "barrel (cylinder), 4 in a row",
+            ),
+            (
+                "name = \"cone\"\nkind = \"cone\"\nat = [0.0, 0.0, 1.0]\ncount = 1",
+                "cone",
             ),
             ("surface = \"sand\"\nx = [0.0, 1.0]", "sand"),
             ("shape = \"box\"\npaint = \"red\"", "box, red"),

@@ -43,9 +43,9 @@ step = [0.0, 0.0, 0.0]
 ";
 /// The order in which the keys of flat worlds are shown.
 const ORDER: [&str; 5] = ["base", "start", "patches", "obstacles", "friction"];
-const ORDER_OBSTACLE: [&str; 14] = [
-    "name", "at", "size", "radius", "height", "length", "width", "angle", "mass", "heading",
-    "surface", "friction", "count", "step",
+const ORDER_OBSTACLE: [&str; 15] = [
+    "name", "kind", "at", "size", "radius", "height", "length", "width", "angle", "mass",
+    "heading", "surface", "friction", "count", "step",
 ];
 
 /// Which of the two files.
@@ -499,8 +499,8 @@ pub fn comparable(mut was: Table, now: &Table) -> Table {
     was
 }
 
-/// For each file of a world what holds for the keys that may be left out, and all that holds. Without what is not to
-/// be changed: what the world is, and the shapes of obstacles.
+/// For each file of a world what holds for the keys that may be left out, and all that holds. Without what the world
+/// is, which is not to be changed.
 fn world_tables(files: &Files, flat: bool) -> [[Table; 2]; 2] {
     let mut now = [parse(Some(files.text())), parse(files.look_text())];
     let usual = library::usual_world();
@@ -544,7 +544,7 @@ fn usual_flat(now: &mut [Table; 2], [land, mut look]: [Table; 2]) -> [Table; 2] 
     let mut each = Vec::new();
     for one in obstacles(&mut now[0]) {
         let ramp = one
-            .remove("kind")
+            .get("kind")
             .is_some_and(|kind| kind.as_str() == Some("ramp"));
         let word = |key| one.get(key).and_then(Value::as_str);
         if let Some(name) = word("name") {
@@ -835,6 +835,10 @@ mod tests {
             "name", "at", "length", "width", "angle", "heading", "surface",
         ];
         assert_eq!(rows, [&ramp[..], &["friction", "count", "step"]].concat());
+        // Its heading says what it is.
+        let one = table::value(&fields.now, &[key("obstacles"), Step::At(3)]);
+        let heading = one.and_then(meaning::which);
+        assert_eq!(heading.as_deref(), Some("crate (box)"));
         // The speed bumps are as slippery as asphalt, and the crates have a friction of their own.
         let grip = |at, all: &Table| {
             let path = [key("obstacles"), Step::At(at), key("friction")];
