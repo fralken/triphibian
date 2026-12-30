@@ -120,7 +120,7 @@ pub fn load(choice: &Choice, assets: &Path) -> Result<Loaded, String> {
 }
 
 /// Puts together a vehicle and a world that have been read, or says why they do not go together.
-fn join(
+pub fn join(
     choice: &Choice,
     (mut vehicle, look, files): (VehicleConfig, VehicleLook, Files),
     (world, world_look): (WorldFile, WorldLook),
@@ -194,6 +194,10 @@ pub struct Redraw(pub Option<VehicleLook>);
 #[derive(Component)]
 struct OfVehicle;
 
+/// On what is drawn but does not belong to a session: it stays when that changes.
+#[derive(Component)]
+pub struct Lasting;
+
 /// What belongs to a session, by where it is: in the world, on the screen or among the sounds.
 type Drawn = (
     Or<(
@@ -202,6 +206,7 @@ type Drawn = (
         With<AudioPlayer<crate::audio::CarSound>>,
     )>,
     Without<ChildOf>,
+    Without<Lasting>,
 );
 
 fn build(world: &mut World) {

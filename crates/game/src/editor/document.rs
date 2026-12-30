@@ -63,7 +63,18 @@ impl Document {
             return;
         };
         let said = table.key(key).map(|key| split(&prefix(key.leaf_decor())).0);
-        table.remove(key);
+        let gone = table.remove(key);
+        // What stands above several tables stays with those that are left.
+        if let Some(Item::Table(gone)) = gone {
+            let said = split(&prefix(gone.decor())).0;
+            let next = keys.get(at + 1).and_then(|key| table.get_mut(key));
+            if let Some(next) = next.and_then(Item::as_table_mut)
+                && said.contains('#')
+            {
+                let own = prefix(next.decor());
+                next.decor_mut().set_prefix(said + own.trim_start());
+            }
+        }
         if let Some(said) = said.filter(|said| said.contains('#')) {
             let next = keys
                 .get(at + 1)
@@ -96,6 +107,35 @@ impl Document {
         let list = self.0.entry(list).or_insert_with(none);
         if let Some(list) = list.as_array_of_tables_mut() {
             list.push(table);
+        }
+    }
+
+    /// Copies a table, or a list of them, out of another file, with what is said of it, after all the others
+    /// that are in the same place.
+    pub fn graft(&mut self, path: &[&str], other: &Self) {
+        let Some((key, outer)) = path.split_last() else {
+            return;
+        };
+        let steps = |keys: &[&str]| -> Vec<Step> {
+            keys.iter().map(|key| Step::Key((*key).into())).collect()
+        };
+        let mut other = other.clone();
+        let Some(mut item) = find(other.0.as_item_mut(), &steps(path)).cloned() else {
+            return;
+        };
+        let alone = |table: &mut Table| {
+            unplace(table);
+            let own = split(&prefix(table.decor())).1;
+            table.decor_mut().set_prefix(format!("\n{own}"));
+        };
+        match &mut item {
+            Item::Table(table) => alone(table),
+            Item::ArrayOfTables(list) => list.iter_mut().for_each(alone),
+            _ => {}
+        }
+        let to = find(self.0.as_item_mut(), &steps(outer)).and_then(Item::as_table_mut);
+        if let Some(to) = to {
+            to.insert(key, item);
         }
     }
 
@@ -572,5 +612,36 @@ mod tests {
         document.copy("axles", 0);
         assert_eq!(read(&document)["axles"][1], was["axles"][0]);
         assert_eq!(read(&document)["axles"][2], was["axles"][1]);
+    }
+
+    #[test]
+    fn a_table_is_taken_from_another_file_with_what_is_said_of_it() {
+        let other = Document::new(
+            "# All of them.\n\n# Red.\n[paints.red]\ncolour = 1 # bright\n\n# Legs.\n[[legs]]\nlong = 2\n[legs.spring]\n\
+             soft = 3\n\n[[legs]]\nlong = 4\n",
+        )
+        .unwrap();
+        let mut own = Document::new("[paints.blue]\ncolour = 5\n\n[body]\nmass = 6\n").unwrap();
+        own.graft(&["paints", "red"], &other);
+        own.graft(&["legs"], &other);
+        own.graft(&["wings"], &other);
+        assert_eq!(
+            own.text(),
+            "[paints.blue]\ncolour = 5\n\n# Red.\n[paints.red]\ncolour = 1 # bright\n\n[body]\nmass = 6\n\n# \
+             Legs.\n[[legs]]\nlong = 2\n[legs.spring]\nsoft = 3\n\n[[legs]]\nlong = 4\n"
+        );
+    }
+
+    #[test]
+    fn what_is_said_of_several_tables_stays_when_the_first_goes() {
+        let mut document = Document::new(
+            "mass = 1\n\n# The paints.\n\n# Red.\n[paints.red]\na = 1\n\n# Blue.\n[paints.blue]\na = 2\n",
+        )
+        .unwrap();
+        document.take_out(&["paints", "red"].map(|key| Step::Key(key.into())));
+        assert_eq!(
+            document.text(),
+            "mass = 1\n\n# The paints.\n\n# Blue.\n[paints.blue]\na = 2\n"
+        );
     }
 }

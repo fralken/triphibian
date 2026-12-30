@@ -298,6 +298,16 @@ pub fn usual_world() -> Files {
     built_in(&WORLDS[0])
 }
 
+/// The car shipped with the simulator.
+pub fn shipped_car() -> Files {
+    built_in(&VEHICLES[0])
+}
+
+/// The flat world shipped with the simulator.
+pub fn proving() -> Files {
+    built_in(&WORLDS[1])
+}
+
 /// The vehicle of this name or path, how it is drawn, and the files that say so.
 pub fn vehicle(
     asked: &str,

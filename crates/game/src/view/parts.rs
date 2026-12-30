@@ -6,6 +6,7 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 use bevy::prelude::*;
 use triphibian_sim::VehicleConfig;
 
+use super::Source;
 use super::bent::Holders;
 use super::shape::{self, Plan, Planform, Profile, Section};
 use super::{
@@ -232,7 +233,7 @@ pub(super) fn build(
     let holders = Holders::spawn(&mut commands, vehicle, hull);
     let plan = plan(vehicle);
     let grid = Grid::of(vehicle);
-    for part in &look.parts {
+    for (index, part) in look.parts.iter().enumerate() {
         for (mesh, transform) in pieces(part, look.scale, plan) {
             let parent = match part.mount {
                 Mount::Hull => hull,
@@ -248,6 +249,7 @@ pub(super) fn build(
                 None => (None, mesh),
             };
             let mut drawn = commands.spawn((
+                Source::Look("parts", Some(index)),
                 Mesh3d(meshes.add(mesh)),
                 MeshMaterial3d(paints.get(&part.paint)),
                 transform,
@@ -308,7 +310,11 @@ pub(super) fn build(
         };
         let wheels = Wheels::new(&mut meshes, &paints, wheels, radius as f32);
         for index in 0..count {
-            wheels.spawn(&mut commands, hull, index);
+            let source = match vehicle {
+                VehicleConfig::Car(_) => Source::Physics("axles", Some(index / 2)),
+                _ => Source::Physics("gear", Some(index)),
+            };
+            wheels.spawn(&mut commands, hull, index, source);
         }
     }
 }

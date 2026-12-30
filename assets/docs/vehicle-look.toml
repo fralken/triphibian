@@ -1,0 +1,455 @@
+# What each number of the look of a vehicle (assets/vehicles/*.look.toml) means. The editor shows it, and there is no other
+# list.
+#
+#   name     what the editor calls it, at most 24 letters
+#   text     what it is and what changing it does, at most 190 letters
+#   unit     of the number, or of all the numbers of a list
+#   units    of the numbers of a list, if they differ
+#   each     the name of each number of a list
+#   colour   for red, green and blue from 0 to 1: "srgb", as in pictures, or "linear", as light
+#   one_of   the words there are to choose from
+#   key_of   the same, if they are the names in a table of the file
+#   most     the furthest from zero that a number can be dragged
+#   drag     how far it goes for each point that the mouse is dragged
+#
+# Places are from the centre of the hull box: x to the right, y up, z towards the back. A key that the file leaves out is
+# shown with what holds then.
+#
+# The sections are the parts of the list on the screen, in this order: the name of each, what is in it, and the tables that
+# go there. "general" is what stands outside any table.
+
+[[sections]]
+name = "Parts"
+text = "Pieces of your own: add, change, copy and remove them as you like."
+of = ["parts"]
+
+[[sections]]
+name = "Paints"
+text = "The colours and materials that all the rest is made of."
+of = ["paints"]
+
+[[sections]]
+name = "Fixed parts"
+text = "They are drawn from the numbers of the physics, which say how many there are, where and how large. Here is how they look."
+of = ["wheels", "struts", "surfaces", "helicopter", "floats", "air_brake"]
+
+[[sections]]
+name = "Camera and sound"
+text = "How it is followed and heard, and the hull that the parts were drawn for."
+of = ["camera", "sound", "wake", "general"]
+
+[drawn_for]
+name = "drawn for a hull of"
+unit = "m"
+each = ["x", "y", "z"]
+text = "Half sizes of the hull that the parts were drawn for. A vehicle with another hull has them stretched to fit it."
+
+[paints."*"]
+name = "paint"
+text = "A material. Its name is what the parts ask for."
+
+[paints."*".colour]
+name = "colour"
+colour = "srgb"
+text = "As it looks in white light."
+
+[paints."*".roughness]
+name = "roughness"
+most = 1.0
+drag = 0.005
+text = "From 0 to 1: a mirror, polished, matt, chalk."
+
+[paints."*".metallic]
+name = "metallic"
+most = 1.0
+drag = 0.005
+text = "From 0, paint or plastic, to 1, bare metal, which mirrors in its own colour."
+
+[paints."*".glow]
+name = "glow"
+each = ["r", "g", "b"]
+most = 100.0
+drag = 0.02
+text = "Light that it gives off, as red, green and blue. Above 1 it dazzles."
+
+[paints."*".lit]
+name = "glows"
+one_of = ["always", "braking", "reversing", "power", "dark"]
+text = "When it does: always, with the brakes, in reverse, with the power of a jet engine, or in the dark."
+
+[parts]
+name = "part"
+text = "A piece of the vehicle. Click one on the vehicle to find it here."
+
+[parts.shape]
+name = "shape"
+text = "What it is made as. To change it, add a part of another shape and remove this one."
+
+[parts.paint]
+name = "paint"
+key_of = "paints"
+text = "The material it is made of."
+
+[parts.at]
+name = "place"
+unit = "m"
+each = ["x", "y", "z"]
+most = 100.0
+drag = 0.01
+text = "Its middle, from that of the hull: right, up, back. Of blades it is their hub, and of a body of sections where those are measured from."
+
+[parts.mount]
+name = "moves with"
+one_of = ["hull", "engine", "propeller", "wing"]
+text = "What carries it. The place is then from the engine or from the hub of the propeller; that on a wing is still from the hull."
+
+[parts.mirrored]
+name = "on both sides"
+text = "Drawn again at the same place on the other side."
+
+[parts.size]
+name = "size"
+unit = "m"
+each = ["x", "y", "z"]
+text = "Across, up and along."
+
+[parts.bottom]
+name = "bottom"
+unit = "m"
+each = ["x", "z"]
+text = "Width and length of the bottom."
+
+[parts.top]
+name = "top"
+unit = "m"
+each = ["x", "z"]
+text = "Width and length of the top. If it is smaller than the bottom the sides lean in."
+
+[parts.height]
+name = "height"
+unit = "m"
+text = "From the bottom to the top."
+
+[parts.shift]
+name = "top further back"
+unit = "m"
+most = 10.0
+drag = 0.01
+text = "How far the middle of the top is behind that of the bottom: it makes a windscreen lean."
+
+[parts.sections]
+name = "section"
+unit = "m"
+each = ["z", "w", "h", "y"]
+most = 100.0
+drag = 0.01
+text = "A cut through the body, from the front to the back: where it is, half its width, half its height, and the height of its middle."
+
+[parts.roundness]
+name = "roundness"
+most = 2.0
+drag = 0.005
+text = "Of the cuts, from 0.05 to 2: 0.1 is a box, 0.5 a rounded box, 1 an ellipse, 2 a diamond."
+
+[parts.sides]
+name = "sides"
+most = 64.0
+text = "Flat faces round the body, from 3 to 64."
+
+[parts.from]
+name = "from"
+unit = "m"
+most = 100.0
+drag = 0.01
+text = "Its front end, along the hull."
+
+[parts.to]
+name = "to"
+unit = "m"
+most = 100.0
+drag = 0.01
+text = "Its back end, along the hull."
+
+[parts.low]
+name = "underside"
+unit = "m"
+most = 100.0
+drag = 0.01
+text = "The height of its underside."
+
+[parts.high]
+name = "top"
+unit = "m"
+most = 100.0
+drag = 0.01
+text = "The height of its top."
+
+[parts.across]
+name = "takes"
+one_of = ["whole", "sides", "inside"]
+text = "The whole width of the hull, two walls along its sides, or what is between such walls."
+
+[parts.wall]
+name = "thickness of the walls"
+unit = "m"
+most = 10.0
+drag = 0.002
+text = "How thick the walls along the sides are."
+
+[parts.floor]
+name = "floor"
+unit = "m"
+most = 100.0
+drag = 0.01
+text = "The height of the top of the bottom of the hull."
+
+[parts.rise]
+name = "rise of the sides"
+unit = "m"
+text = "How far the sides of the bottom begin above the keel: 0 is a flat bottom."
+
+[parts.count]
+name = "number of blades"
+most = 12.0
+text = "From 1 to 12."
+
+[parts.radius]
+name = "radius"
+unit = "m"
+text = "How far the blades, or the bottom of the cone, reach from the middle."
+
+[parts.hub]
+name = "radius of the hub"
+unit = "m"
+text = "Where the blades begin."
+
+[parts.chord]
+name = "width of a blade"
+unit = "m"
+text = "From its front edge to its back edge."
+
+[parts.pitch]
+name = "angle of the blades"
+unit = "°"
+most = 90.0
+drag = 0.2
+text = "Between a blade and the disc it turns in."
+
+[parts.thickness]
+name = "thickness"
+most = 0.4
+drag = 0.001
+text = "Of a blade, as a share of its width."
+
+[parts.camber]
+name = "camber"
+most = 0.3
+drag = 0.001
+text = "How far a blade is arched, as a share of its width."
+
+[parts.length]
+name = "length"
+unit = "m"
+text = "From the bottom of the cone to its point, which is at the front."
+
+[parts.beam.reach]
+name = "beam, reach"
+unit = "m"
+most = 500.0
+text = "How far the headlight is as bright as the moon, from 5 to 500 m."
+
+[parts.beam.spread]
+name = "beam, width"
+unit = "°"
+most = 120.0
+drag = 0.2
+text = "Of the cone of light, from 5 to 120 degrees."
+
+[parts.beam.down]
+name = "beam, down"
+unit = "°"
+most = 90.0
+drag = 0.1
+text = "How far it points below straight ahead."
+
+[wheels]
+name = "wheels"
+text = "How wheels are drawn. Their places and sizes are those of the physics."
+
+[wheels.width]
+name = "width of the tyres"
+unit = "m"
+text = "It is that of their tracks too. The grip does not depend on it."
+
+[wheels.tyre]
+name = "tyres"
+key_of = "paints"
+text = "Their paint."
+
+[wheels.cap]
+name = "hub caps"
+key_of = "paints"
+text = "Their paint."
+
+[wheels.spokes]
+name = "spokes"
+key_of = "paints"
+text = "The paint of the two bars that show that a wheel turns."
+
+[struts]
+name = "legs"
+text = "The legs of wheels, floats and skids. Their lower ends are where the physics has those."
+
+[struts.paint]
+name = "paint"
+key_of = "paints"
+text = "Of the legs."
+
+[struts.size]
+name = "size"
+unit = "m"
+each = ["x", "z"]
+text = "Width and depth of a leg."
+
+[struts.inset]
+name = "furthest out"
+unit = "m"
+most = 10.0
+drag = 0.01
+text = "How far from the middle of the fuselage the top of a leg can be."
+
+[struts.rise]
+name = "rise"
+unit = "m"
+most = 10.0
+drag = 0.01
+text = "Height of the top of a leg over where the wheel is mounted, or over the underside of the hull for floats and skids."
+
+[surfaces]
+name = "wings and tail"
+text = "How they are drawn. Their places and sizes are those of the physics."
+
+[surfaces.paint]
+name = "paint"
+key_of = "paints"
+text = "Of the parts that do not move."
+
+[surfaces.moving]
+name = "paint of what moves"
+key_of = "paints"
+text = "Of ailerons, elevator and rudder."
+
+[surfaces.hinged]
+name = "share that moves"
+most = 0.99
+drag = 0.005
+text = "Of the width of a surface with a control, from 0 to 1. The lift does not depend on it."
+
+[surfaces.wing_thickness]
+name = "thickness of the wing"
+most = 0.4
+drag = 0.001
+text = "As a share of its width, from 0.01 to 0.4."
+
+[surfaces.tail_thickness]
+name = "thickness of the tail"
+most = 0.4
+drag = 0.001
+text = "As a share of its width, from 0.01 to 0.4."
+
+[surfaces.tip_lights]
+name = "lights at the tips"
+key_of = "paints"
+text = "Paints of the lights at the left and at the right tip of the wing."
+
+[floats]
+name = "floats"
+text = "How they are drawn. Their places and sizes are those of the physics."
+
+[floats.paint]
+name = "paint"
+key_of = "paints"
+text = "Of the floats."
+
+[air_brake]
+name = "air brake"
+text = "How its plates are drawn. Their place and size are those of the physics."
+
+[air_brake.paint]
+name = "paint"
+key_of = "paints"
+text = "Of the plates."
+
+[helicopter]
+name = "rotors and boom"
+text = "How they are drawn. Their places, and the size of the main rotor, are those of the physics."
+
+[helicopter.blades]
+name = "blades"
+most = 8.0
+text = "Of the main rotor, from 2 to 8: the more, the narrower, and the quicker their beat."
+
+[helicopter.tail_radius]
+name = "radius of the tail rotor"
+unit = "m"
+text = "Its thrust does not depend on it."
+
+[helicopter.blade]
+name = "paint of the blades"
+key_of = "paints"
+text = "Of both rotors."
+
+[helicopter.hub]
+name = "paint of the hubs"
+key_of = "paints"
+text = "Of both rotors."
+
+[helicopter.boom]
+name = "paint of the boom"
+key_of = "paints"
+text = "Of the tube that carries the tail."
+
+[helicopter.skids]
+name = "paint of the skids"
+key_of = "paints"
+text = "Of the skids, which the physics must have too."
+
+[camera]
+name = "camera"
+text = "Where the vehicle is followed from."
+
+[camera.behind]
+name = "distance"
+unit = "m"
+text = "How far behind the vehicle the camera is."
+
+[camera.above]
+name = "height"
+unit = "m"
+most = 100.0
+drag = 0.02
+text = "How far above the vehicle the camera is."
+
+[camera.follow_slope]
+name = "follows the slope"
+text = "The camera tilts with the slope the vehicle is on. An aircraft has a camera of its own, which does not ask."
+
+[sound]
+name = "sound"
+text = "Of the engine."
+
+[sound.pitch]
+name = "pitch"
+most = 10.0
+drag = 0.005
+text = "How high the engine sounds, from 0.1 to 10: 1 is the car."
+
+[wake]
+name = "wake"
+text = "The foam left behind on the water."
+
+[wake.width]
+name = "width"
+most = 2.0
+drag = 0.005
+text = "As a share of that of the hull, from 0 to 2."

@@ -4,7 +4,8 @@ use glam::{DQuat, DVec3};
 
 use crate::{
     AttachmentSpec, BoatConfig, BowConfig, BuoyancyConfig, CarConfig, ConfigError, FloatsConfig,
-    FoilSpec, HelicopterConfig, OutboardConfig, PlaneConfig, ShellConfig, VehicleSpec,
+    FoilSpec, HelicopterConfig, OutboardConfig, PlaneConfig, ShellConfig, SurfaceConfig,
+    VehicleSpec,
 };
 
 /// The outline of a hull that meets the water, in the coordinates of the vehicle.
@@ -105,6 +106,16 @@ impl VehicleConfig {
             Self::Plane(plane) => plane.held_strips(),
             Self::Boat(boat) => boat.strips().into_iter().map(|s| (s, None)).collect(),
             Self::Helicopter(helicopter) => helicopter.held_strips(),
+        }
+    }
+
+    /// The surfaces that the [strips](Self::held_strips) are made from, in the same order: a mirrored one gives two.
+    pub fn surfaces(&self) -> &[SurfaceConfig] {
+        match self {
+            Self::Car(_) => &[],
+            Self::Plane(plane) => &plane.surfaces,
+            Self::Boat(boat) => &boat.surfaces,
+            Self::Helicopter(helicopter) => &helicopter.surfaces,
         }
     }
 

@@ -42,6 +42,9 @@ pub struct Fields {
     about: Option<(usize, Option<usize>)>,
     /// The group to open, with all the others closed, when they are drawn next.
     pub reveal: Option<Vec<Step>>,
+    /// The group that was opened like that, to be kept in sight until this time, in seconds: those above it take
+    /// a moment to close.
+    seek: Option<(Vec<Step>, f64)>,
     /// The group whose name was clicked.
     pub clicked: Option<Vec<Step>>,
     meanings: &'static Meanings,
@@ -60,6 +63,7 @@ impl Fields {
             wrong: None,
             about: None,
             reveal: None,
+            seek: None,
             clicked: None,
         }
     }
@@ -84,6 +88,14 @@ impl Fields {
     /// The row at a place.
     pub fn row(&self, (group, row): Place) -> Option<&Row> {
         self.groups.get(group)?.rows.get(row)
+    }
+
+    /// Whether a number of a group is not what it is compared with.
+    fn differs(&self, group: usize) -> bool {
+        self.groups[group].rows.iter().any(|row| {
+            let usual = table::value(&self.file, &row.path);
+            usual.is_some() && table::value(&self.now, &row.path) != usual
+        })
     }
 
     /// Puts all the numbers back.
@@ -113,69 +125,119 @@ fn called(meanings: &Meanings, path: &[Step], name: &str) -> String {
     }
 }
 
-/// Draws all the groups. Gives the row that was changed.
+/// Draws all the groups, in their sections. Gives the row that was changed.
 pub fn groups(ui: &mut egui::Ui, fields: &mut Fields) -> Option<Place> {
+    let reveal = fields.reveal.take();
+    let time = ui.input(|input| input.time);
+    if let Some(path) = &reveal {
+        fields.seek = Some((path.clone(), time + 0.3));
+    }
+    fields.seek.take_if(|(_, until)| time > *until);
+    let mut changed = None;
+    let sections = &fields.meanings.sections;
+    let mut rest: Vec<usize> = (0..fields.groups.len()).collect();
+    for (s, section) in sections.iter().enumerate() {
+        let of_it = |g: &mut usize| section.has(&fields.groups[*g]);
+        let inside: Vec<usize> = rest.extract_if(.., of_it).collect();
+        if inside.is_empty() {
+            continue;
+        }
+        let differs = inside.iter().any(|g| fields.differs(*g));
+        let mut title = egui::text::LayoutJob::default();
+        let font = |size| egui::FontId::proportional(size);
+        let format = |size, tint| egui::TextFormat::simple(font(size), tint);
+        title.append(&section.name, 0.0, format(14.0, tint(differs, style::TEXT)));
+        let count = inside.len().to_string();
+        title.append(&count, 8.0, format(style::SMALL, colour(style::DIM)));
+        let shown = |path: &Vec<Step>| inside.iter().any(|g| fields.groups[*g].path == *path);
+        let sought = reveal.as_ref().is_some_and(shown);
+        egui::CollapsingHeader::new(title)
+            .id_salt(("section", s))
+            .default_open(s == 0)
+            .open(sought.then_some(true))
+            .show(ui, |ui| {
+                for g in inside {
+                    changed = group(ui, fields, g, reveal.as_ref(), false).or(changed);
+                }
+            })
+            .header_response
+            .on_hover_text(&section.text);
+    }
+    for g in rest {
+        changed = group(ui, fields, g, reveal.as_ref(), g == 0).or(changed);
+    }
+    changed
+}
+
+/// Draws one group. Gives the row that was changed.
+fn group(
+    ui: &mut egui::Ui,
+    fields: &mut Fields,
+    g: usize,
+    reveal: Option<&Vec<Step>>,
+    open: bool,
+) -> Option<Place> {
+    let differs = fields.differs(g);
     let Fields {
         file,
         now,
         groups,
         wrong,
         about,
-        reveal,
+        seek,
         clicked,
         meanings,
         against,
+        ..
     } = fields;
-    let reveal = reveal.take();
+    let group = &groups[g];
     let mut changed = None;
     let pointed = |ui: &egui::Ui, rect| {
         // Not at what the mouse passes over while it drags a number.
         ui.rect_contains_pointer(rect) && !ui.input(|input| input.pointer.any_down())
     };
-    for (g, group) in groups.iter().enumerate() {
-        let differs = group.rows.iter().any(|row| {
-            let usual = table::value(file, &row.path);
-            usual.is_some() && table::value(now, &row.path) != usual
-        });
-        let mut title = called(meanings, &group.path, &group.name);
-        if let Some(which) = table::value(now, &group.path).and_then(meaning::which)
-            && matches!(group.path.last(), Some(Step::At(_)))
-        {
-            title += &format!(": {which}");
-        }
-        let header = egui::CollapsingHeader::new(
-            egui::RichText::new(title).color(tint(differs, style::TEXT)),
-        )
-        .id_salt(g)
-        .default_open(g == 0)
-        .open(reveal.as_ref().map(|path| *path == group.path))
-        .show(ui, |ui| {
-            for (r, row) in group.rows.iter().enumerate() {
-                let original = table::value(file, &row.path);
-                let (rect, touched) = line(ui, row, now, original, meanings, *against);
-                if touched {
-                    changed = Some((g, r));
+    let mut title = called(meanings, &group.path, &group.name);
+    let which = match &group.path[..] {
+        [_, Step::At(_)] => table::value(now, &group.path).and_then(meaning::which),
+        [_, Step::Key(name)] => Some(name.clone()),
+        _ => None,
+    };
+    if let Some(which) = which {
+        title += &format!(": {which}");
+    }
+    let header =
+        egui::CollapsingHeader::new(egui::RichText::new(title).color(tint(differs, style::TEXT)))
+            .id_salt(g)
+            .default_open(open)
+            .open(reveal.map(|path| *path == group.path))
+            .show(ui, |ui| {
+                for (r, row) in group.rows.iter().enumerate() {
+                    let original = table::value(file, &row.path);
+                    let (rect, touched) = line(ui, row, now, original, meanings, *against);
+                    if touched {
+                        changed = Some((g, r));
+                    }
+                    if touched || pointed(ui, rect) {
+                        *about = Some((g, Some(r)));
+                    }
+                    if let Some((place, why)) = wrong
+                        && *place == (g, r)
+                    {
+                        let why = egui::RichText::new(why.trim_end()).small();
+                        ui.label(why.color(WRONG));
+                    }
                 }
-                if touched || pointed(ui, rect) {
-                    *about = Some((g, Some(r)));
-                }
-                if let Some((place, why)) = wrong
-                    && *place == (g, r)
-                {
-                    let why = egui::RichText::new(why.trim_end()).small();
-                    ui.label(why.color(WRONG));
-                }
-            }
-        });
-        if header.header_response.clicked() {
-            *clicked = Some(group.path.clone());
-        }
-        if reveal.as_ref() == Some(&group.path) {
-            ui.scroll_to_rect(header.header_response.rect, Some(egui::Align::TOP));
-        }
-        if pointed(ui, header.header_response.rect) {
-            *about = Some((g, None));
-        }
+            });
+    if header.header_response.clicked() {
+        *clicked = Some(group.path.clone());
+    }
+    if seek.as_ref().is_some_and(|(path, _)| *path == group.path) {
+        let at_once = egui::style::ScrollAnimation::none();
+        let head = header.header_response.rect;
+        ui.scroll_to_rect_animation(head, Some(egui::Align::TOP), at_once);
+    }
+    if pointed(ui, header.header_response.rect) {
+        *about = Some((g, None));
     }
     changed
 }
@@ -227,10 +289,17 @@ fn line(
     meanings: &Meanings,
     against: Against,
 ) -> (egui::Rect, bool) {
+    let about = meanings.of(&row.path);
+    // Those there are now.
+    let table = about.and_then(|about| now.get(about.key_of.as_ref()?)?.as_table());
+    let names: Option<Vec<String>> = table.map(|table| table.keys().cloned().collect());
+    let words = match &names {
+        Some(names) => names,
+        None => about.map_or(&[][..], |about| &about.one_of),
+    };
     let Some(value) = table::value_mut(now, &row.path) else {
         return (egui::Rect::NOTHING, false);
     };
-    let about = meanings.of(&row.path);
     let mut changed = false;
     let all = ui.horizontal(|ui| {
         let differs = original.is_some_and(|original| value != original);
@@ -245,7 +314,7 @@ fn line(
             Some(space) => paint(ui, value, space),
             None => {
                 let size = size(original.unwrap_or(value));
-                values(ui, value, size, about)
+                values(ui, value, size, about, words)
             }
         };
         if let Some(original) = original.filter(|_| differs)
@@ -302,13 +371,20 @@ fn paint(ui: &mut egui::Ui, value: &mut Value, space: Space) -> bool {
     true
 }
 
-/// The numbers of a row with their names and units. Says whether one was changed.
-fn values(ui: &mut egui::Ui, value: &mut Value, size: f64, about: Option<&Meaning>) -> bool {
+/// The numbers of a row with their names and units, or its words, of which there are `words` to choose
+/// from. Says whether one was changed.
+fn values(
+    ui: &mut egui::Ui,
+    value: &mut Value,
+    size: f64,
+    about: Option<&Meaning>,
+    words: &[String],
+) -> bool {
     // One unit for all is written once, after them.
     let shared = about.and_then(|about| about.unit.as_deref());
     let after = |unit: &str| format!(" {unit}");
     if let Value::String(word) = value {
-        return choose(ui, word, about);
+        return choose(ui, word, about, words);
     }
     let reach = Reach::of(size, about);
     let Value::Array(list) = value else {
@@ -316,6 +392,10 @@ fn values(ui: &mut egui::Ui, value: &mut Value, size: f64, about: Option<&Meanin
     };
     let mut changed = false;
     for (at, value) in list.iter_mut().enumerate() {
+        if let Value::String(word) = value {
+            changed |= choose(ui, word, about, words);
+            continue;
+        }
         let name = about.and_then(|about| about.each.get(at));
         let name = name.map(|name| format!("{name} ")).unwrap_or_default();
         let unit = about.and_then(|about| about.units.get(at));
@@ -349,8 +429,7 @@ fn size(value: &Value) -> f64 {
 }
 
 /// A word: one of those there are, or one's own. Says whether it was changed.
-fn choose(ui: &mut egui::Ui, word: &mut String, about: Option<&Meaning>) -> bool {
-    let words = about.map_or(&[][..], |about| &about.one_of);
+fn choose(ui: &mut egui::Ui, word: &mut String, about: Option<&Meaning>, words: &[String]) -> bool {
     let id = ui.next_auto_id();
     let before = word.clone();
     if !words.is_empty() {

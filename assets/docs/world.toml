@@ -10,6 +10,39 @@
 #   drag    how far it goes for each point that the mouse is dragged
 #
 # A value that is not in a file is that of endless.toml. How the numbers work together is in docs/world.md.
+#
+# The sections are the parts of the list on the screen, in this order: the name of each, what is in it, and the tables that
+# go there. "general" is what stands outside any table.
+
+[[sections]]
+name = "Place"
+text = "What lies everywhere, and where to start."
+of = ["general", "start"]
+
+[[sections]]
+name = "Patches"
+text = "Other ground on parts of it."
+of = ["patches"]
+
+[[sections]]
+name = "Obstacles"
+text = "What stands on it."
+of = ["obstacles"]
+
+[[sections]]
+name = "Land"
+text = "The shape of land and sea."
+of = ["land", "mountains", "hills", "bumps", "airstrips"]
+
+[[sections]]
+name = "Ground"
+text = "What the land is covered with, and how it grips."
+of = ["ground", "friction"]
+
+[[sections]]
+name = "Weather"
+text = "Wind and waves."
+of = ["conditions"]
 
 # --- Flat worlds ---
 

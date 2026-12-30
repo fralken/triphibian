@@ -404,7 +404,12 @@ impl VehicleLook {
     /// The look shipped for vehicles of this kind. It does not fit all of them: there is none for
     /// an aircraft with both wheels and floats.
     pub fn standard(vehicle: &VehicleConfig) -> Result<Self, LookError> {
-        let text = match vehicle {
+        Self::from_toml(Self::shipped(vehicle), vehicle)
+    }
+
+    /// The text of that look.
+    pub fn shipped(vehicle: &VehicleConfig) -> &'static str {
+        match vehicle {
             VehicleConfig::Car(_) => CAR,
             VehicleConfig::Plane(plane) if plane.floats.is_some() => SEAPLANE,
             VehicleConfig::Plane(plane) if plane.jet.is_some() => JET,
@@ -412,8 +417,7 @@ impl VehicleLook {
             VehicleConfig::Boat(_) => BOAT,
             VehicleConfig::Helicopter(own) if own.floats.is_some() => SEACOPTER,
             VehicleConfig::Helicopter(_) => HELICOPTER,
-        };
-        Self::from_toml(text, vehicle)
+        }
     }
 
     /// Width of the tyres, in metres: 0 without wheels.

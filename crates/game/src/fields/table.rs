@@ -18,6 +18,8 @@ pub struct Row {
 
 /// The name of the group of the keys outside any table.
 pub const GENERAL: &str = "general";
+/// The table of the paints of a vehicle, each of which is a table of its own.
+pub const PAINTS: &str = "paints";
 
 /// A table of the file, one of several with the same name, or the keys outside any table.
 #[derive(Clone, Debug, PartialEq)]
@@ -88,6 +90,12 @@ pub fn groups(file: &Table) -> Vec<Group> {
                 for (at, value) in list.iter().enumerate() {
                     let path = [path.clone(), vec![Step::At(at)]].concat();
                     group(format!("{key} {}", at + 1), value, path);
+                }
+            }
+            Value::Table(paints) if key == PAINTS => {
+                for (name, value) in paints {
+                    let path = [path.clone(), vec![Step::Key(name.clone())]].concat();
+                    group(name.clone(), value, path);
                 }
             }
             _ => group(key.clone(), value, path),

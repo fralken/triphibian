@@ -3,6 +3,7 @@
 use bevy::prelude::*;
 use triphibian_sim::{FloatPiece, VehicleConfig};
 
+use super::Source;
 use super::parts::Paints;
 use super::shape::{self, Plan};
 use crate::files::vehicle_look::FloatsLook;
@@ -33,6 +34,7 @@ pub(super) fn spawn(
     for piece in vehicle.floats().iter().flat_map(|floats| floats.pieces()) {
         let (mesh, placed) = half(&piece);
         commands.spawn((
+            Source::Physics("floats", None),
             Mesh3d(meshes.add(mesh)),
             MeshMaterial3d(paints.get(&look.paint)),
             placed,

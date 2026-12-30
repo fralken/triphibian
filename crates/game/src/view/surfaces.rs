@@ -4,6 +4,7 @@
 use bevy::prelude::*;
 use triphibian_sim::{AirBrakeConfig, DVec3, FoilControl, FoilSpec, VehicleConfig};
 
+use super::Source;
 use super::bent::Holders;
 use super::parts::Paints;
 use super::shape::{self, Planform, Profile};
@@ -80,7 +81,17 @@ pub(super) fn spawn(
         .map(|s| s.position.x.abs() + s.span / 2.0)
         .fold(0.0, f64::max);
     let planforms = planforms(&strips);
-    let (strips, planforms) = with_middles(strips, planforms);
+    let sides = |mirrored| if mirrored { 2 } else { 1 };
+    let surfaces = vehicle.surfaces().iter().enumerate();
+    let mut surface: Vec<usize> = surfaces
+        .flat_map(|(at, s)| std::iter::repeat_n(at, sides(s.mirrored)))
+        .collect();
+    let (strips, planforms, like) = with_middles(strips, planforms);
+    surface.extend(
+        like.into_iter()
+            .map(|strip| surface[strip])
+            .collect::<Vec<_>>(),
+    );
     for (index, (strip, &planform)) in strips.iter().zip(&planforms).enumerate() {
         // The camber of the profile is the one that gives the angle of zero lift the simulation
         // uses.
@@ -100,6 +111,7 @@ pub(super) fn spawn(
         // The strip turns about its quarter chord line, where the simulation puts the force.
         let root = commands
             .spawn((
+                Source::Physics("surfaces", surface.get(index).copied()),
                 Transform {
                     translation: strip.position.as_vec3(),
                     rotation: Quat::from_mat3(&basis)
@@ -220,12 +232,14 @@ fn planforms(strips: &[FoilSpec]) -> Vec<Planform> {
 /// The strips, and a piece joining each mirrored pair of surfaces across the fuselage where
 /// their inner ends stop short of it, as the wing of a real aircraft goes on over the cabin.
 /// It has the profile, chord and incidence of the strips it joins, and their control if they
-/// move the same way. It is only drawn: the simulation has no strip there.
+/// move the same way. It is only drawn: the simulation has no strip there. Gives also the strip that
+/// each of these pieces is like.
 fn with_middles(
     mut strips: Vec<FoilSpec>,
     mut planforms: Vec<Planform>,
-) -> (Vec<FoilSpec>, Vec<Planform>) {
+) -> (Vec<FoilSpec>, Vec<Planform>, Vec<usize>) {
     let mut middles = Vec::new();
+    let mut like = Vec::new();
     for (index, strip) in strips.iter().enumerate() {
         if strip.position.x <= 0.0 || strip.normal.y < 0.5 {
             continue;
@@ -257,6 +271,7 @@ fn with_middles(
             chord: [planforms[index].chord[0]; 2],
             back: [planforms[index].back[0]; 2],
         });
+        like.push(index);
         middles.push(FoilSpec {
             position: (right + left) / 2.0,
             normal: DVec3::Y,
@@ -266,7 +281,7 @@ fn with_middles(
         });
     }
     strips.extend(middles);
-    (strips, planforms)
+    (strips, planforms, like)
 }
 
 pub(super) fn move_flaps(physics: Res<Physics>, mut flaps: Query<(&Flap, &mut Transform)>) {
@@ -296,6 +311,7 @@ pub(super) fn spawn_air_brake(
     for side in [1.0, -1.0] {
         let [x, y, z] = brake.position.map(|v| v as f32);
         commands.spawn((
+            Source::Physics("air_brake", None),
             Plate {
                 open: side * (brake.angle as f32).to_radians(),
             },
@@ -332,7 +348,7 @@ mod tests {
     fn the_wing_and_the_tailplane_go_on_across_the_fuselage() {
         let config = PlaneConfig::standard();
         let strips = config.strips();
-        let (all, _) = with_middles(strips.clone(), planforms(&strips));
+        let (all, ..) = with_middles(strips.clone(), planforms(&strips));
         let middles = &all[strips.len()..];
         // One for the wing and one for the tailplane; the fin is not mirrored.
         assert_eq!(middles.len(), 2);

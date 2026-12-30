@@ -140,21 +140,26 @@ Nothing is written to the file: a new session begins with its numbers again. A v
 
 ### The editor
 
-Opens a world, or begins a new one, and saves the [text files](docs/assets.md#worlds) that the game reads: they can be changed by hand as well, and
-their comments stay. On the left are the numbers and the colours, orange where they are not as usual; point at a name to read what it is. The rest is the
-world seen from above. *Try it in the game* starts the game on it as it is, without saving it. `Ctrl+S` saves, `Ctrl+Z` undoes and `Ctrl+Shift+Z` does it again.
+Opens a vehicle or a world, or begins a new one, and saves the [text files](docs/assets.md) that the game reads: they can be changed by hand as well, and
+their comments stay. The menu at the top left asks for the kind, then for the vehicle or the world. Below it are the numbers and the colours, in sections: those
+of the look of a vehicle are its parts, its paints, and the fixed parts whose places come from the physics. They are orange where they are not as usual in a world, or not
+as saved in a vehicle; point at a name to read what it is. The rest is the world seen from above, or the vehicle. *Try it in the game* starts the game on it as it is, without saving it. `Ctrl+S` saves, `Ctrl+Z` undoes and `Ctrl+Shift+Z` does it again.
 
 - A generated world is a map: drag it, turn the wheel to come closer, click to choose a place to try it from.
 - In a flat world a click chooses an obstacle, a patch of ground or the start. A drag moves it by half metres, with `Shift` it turns by 15 degrees; a patch is
   moved, or stretched by its edges, once it is chosen. New boxes, ramps and patches appear in the middle of the picture; `Delete` removes what is chosen.
+- A vehicle stands on the proving ground, or lies on the sea if it needs water. It follows its fields while they are dragged. Drag to look round it, click
+  anything on it to find its numbers, `C` puts the view back. Parts, paints, axles and wings can be copied and removed; *Add from another* gives it what other vehicles of its
+  kind have, such as floats.
 
-Vehicles come next.
+*New* makes a world, or a vehicle from one there is: choose its sizes and its mass, and springs, engine, brakes and wings follow.
 
 | Option | Default | Meaning |
 |---|---|---|
 | `--world <name or path>` | `endless` | the world to open |
+| `--vehicle <name or path>` | none | the vehicle to open instead of a world |
 | `--seed <number>` | 42 | seed to look at a generated world with. It is not part of the file |
-| `--assets <folder>` | `assets` | where worlds are looked up and saved |
+| `--assets <folder>` | `assets` | where vehicles and worlds are looked up and saved |
 | `--screenshot <file>` | none | save one frame to this image and quit |
 | `--after <seconds>` | 2 | how long to wait before `--screenshot` |
 

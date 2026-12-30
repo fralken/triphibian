@@ -104,6 +104,7 @@ Nothing is written to disk. Dents are lost at each change.
 
 **Names, units and explanations** are data, in [parameters.toml](../assets/docs/parameters.toml). A test checks that it covers every
 number of every shipped vehicle and nothing else. A new key of a vehicle file needs an entry there.
+The sections of the list are at the top of the same file: a new table goes into one of them, and the test says so if it does not.
 
 **Mouse and keys.** While the pointer is over the panel or a number is typed, `hush` (`fields/taken.rs`) clears mouse or keys right after Bevy has read them, so
 no other system has to know of the panel. The gamepad always drives.

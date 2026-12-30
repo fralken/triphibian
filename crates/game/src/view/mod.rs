@@ -10,7 +10,7 @@ mod helicopter;
 mod lights;
 mod parts;
 mod propeller;
-mod shape;
+pub mod shape;
 mod surfaces;
 
 use bevy::prelude::*;
@@ -50,6 +50,14 @@ impl Plugin for ViewPlugin {
 #[derive(Component)]
 struct Hull;
 
+/// On what is drawn, or on what that hangs from: the table of the files of the vehicle that it comes
+/// from, and which one if it is a list.
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub enum Source {
+    Physics(&'static str, Option<usize>),
+    Look(&'static str, Option<usize>),
+}
+
 /// Turns with the steering and moves with the suspension. Indexed like the telemetry.
 #[derive(Component)]
 struct WheelPivot(usize);
@@ -87,9 +95,10 @@ impl Wheels {
     }
 
     /// The wheel of index `index` of the telemetry, which also places it.
-    fn spawn(&self, commands: &mut Commands, hull: Entity, index: usize) {
+    fn spawn(&self, commands: &mut Commands, hull: Entity, index: usize, source: Source) {
         let pivot = commands
             .spawn((
+                source,
                 WheelPivot(index),
                 Transform::default(),
                 Visibility::default(),

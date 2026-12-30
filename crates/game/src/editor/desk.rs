@@ -1,4 +1,4 @@
-//! The world that is open, generated or flat: its two files, the fields that show them, and what they make.
+//! The world or the vehicle that is open: its two files, the fields that show them, and what they make.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -8,9 +8,11 @@ use triphibian_sim::{EndlessWorld, FlatWorld, WorldFile};
 
 use super::document::Document;
 use super::pair::{Kind, Pair, Refusal};
-use crate::fields::table::{self, Step};
+use super::vehicle::{self, Built, Offer};
+use crate::fields::table::{self, PAINTS, Step};
 use crate::fields::{Fields, Place, meaning};
 use crate::files::library;
+use crate::files::vehicle_look::VehicleLook;
 use crate::files::world_look::{CONCRETE, WorldLook};
 
 /// What a new world begins with: everything is as usual.
@@ -50,7 +52,7 @@ const ORDER_OBSTACLE: [&str; 11] = [
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Side {
     /// What the physics reads.
-    World,
+    Physics,
     /// How it is drawn.
     Look,
 }
@@ -72,6 +74,7 @@ pub struct Flat {
 pub enum Made {
     Land(Arc<Land>),
     Flat(Arc<Flat>),
+    Vehicle(Arc<Built>),
 }
 
 pub struct Desk {
@@ -79,6 +82,8 @@ pub struct Desk {
     pub name: String,
     pub pair: Pair,
     fields: [Fields; 2],
+    /// What holds for the keys that each file leaves out.
+    usual: [Table; 2],
     /// Why the files would be refused, when no row is to blame.
     pub wrong: Option<String>,
     seed: u64,
@@ -87,9 +92,15 @@ pub struct Desk {
 }
 
 impl Desk {
-    /// Opens the world of this name or path.
-    pub fn open(name: &str, seed: u64, assets: &Path) -> Result<Self, String> {
-        let pair = Pair::open(Kind::World, name, assets)?;
+    /// Opens the world or the vehicle of this name or path.
+    pub fn open(kind: Kind, name: &str, seed: u64, assets: &Path) -> Result<Self, String> {
+        let mut pair = Pair::open(kind, name, assets)?;
+        if kind == Kind::Vehicle && pair.saved().look_text().is_none() {
+            // It was drawn with the look shipped for its kind: from now on with one of its own.
+            let (config, _) = pair.files().vehicle()?;
+            let text = VehicleLook::shipped(&config);
+            pair.attempt(|_, look| *look = Document::new(text).expect("a shipped look"))?;
+        }
         // Of a path, the name of the file.
         let path = pair.saved().path();
         let stem = path
@@ -102,21 +113,53 @@ impl Desk {
     /// Begins a world with this name.
     pub fn new(name: &str, flat: bool, seed: u64, assets: &Path) -> Result<Self, Refusal> {
         let text = if flat { NEW_FLAT } else { NEW_LAND };
-        let pair = Pair::new(Kind::World, name, text, assets)?;
+        let pair = Pair::new(Kind::World, name, text, None, assets)?;
+        Self::with(name, pair, seed, assets).map_err(Refusal::Wrong)
+    }
+
+    /// Begins a vehicle with this name: the one called `from` with other half sizes and another mass.
+    pub fn resized(
+        name: &str,
+        from: &str,
+        (half, mass): ([f64; 3], f64),
+        seed: u64,
+        assets: &Path,
+    ) -> Result<Self, Refusal> {
+        let files = library::vehicle_files(from, assets).map_err(Refusal::Wrong)?;
+        let text = vehicle::resized(files.text(), from, half, mass).map_err(Refusal::Wrong)?;
+        let look = match files.look_text() {
+            Some(look) => look.to_owned(),
+            None => {
+                let (config, _) = files.vehicle().map_err(Refusal::Wrong)?;
+                VehicleLook::shipped(&config).to_owned()
+            }
+        };
+        let pair = Pair::new(Kind::Vehicle, name, &text, Some(look), assets)?;
         Self::with(name, pair, seed, assets).map_err(Refusal::Wrong)
     }
 
     fn with(name: &str, pair: Pair, seed: u64, assets: &Path) -> Result<Self, String> {
         let made = make(&pair, seed)?;
-        let [world, look] = tables(&pair, made.is_flat());
+        let [first, look] = tables(&pair, &made);
+        let meanings = match pair.kind {
+            Kind::World => [&meaning::WORLD, &meaning::WORLD_LOOK],
+            Kind::Vehicle => [&meaning::VEHICLE, &meaning::VEHICLE_LOOK],
+        };
+        let fields = |shown: &Shown, which: usize| match pair.kind {
+            Kind::World => Fields::over(shown.against.clone(), shown.now.clone(), meanings[which]),
+            Kind::Vehicle => {
+                let mut fields = Fields::new(shown.against.clone(), meanings[which]);
+                fields.renew(shown.against.clone(), shown.now.clone());
+                fields
+            }
+        };
+        let fields = [fields(&first, 0), fields(&look, 1)];
         Ok(Self {
             assets: assets.to_owned(),
             name: name.to_owned(),
             pair,
-            fields: [
-                Fields::over(world.usual, world.now, &meaning::WORLD),
-                Fields::over(look.usual, look.now, &meaning::WORLD_LOOK),
-            ],
+            fields,
+            usual: [first.usual, look.usual],
             wrong: None,
             seed,
             made,
@@ -127,7 +170,7 @@ impl Desk {
         &mut self.fields[side as usize]
     }
 
-    /// The world as it is now, or as it was when it was last accepted. It is another one after each change.
+    /// What is described now, or was when it was last accepted. It is another one after each change.
     pub fn made(&self) -> &Made {
         &self.made
     }
@@ -162,16 +205,17 @@ impl Desk {
             return;
         };
         let saved = match side {
-            Side::World => Some(self.pair.saved().text()),
+            Side::Physics => Some(self.pair.saved().text()),
             Side::Look => self.pair.saved().look_text(),
         };
         let saved = parse(saved);
         // As usual again: there is no need to say so, unless the file already did.
-        let needless =
-            Some(all) == table::value(&fields.file, whole) && table::value(&saved, whole).is_none();
+        let usual = table::value(&self.usual[side as usize], whole);
+        let needless = Some(all) == usual && table::value(&saved, whole).is_none();
+        let kind = self.pair.kind;
         self.pair.change(going, |world, look| {
             let document = match side {
-                Side::World => &mut *world,
+                Side::Physics => &mut *world,
                 Side::Look => &mut *look,
             };
             if needless {
@@ -179,7 +223,7 @@ impl Desk {
             } else if !document.set(&row.path, now) {
                 document.set(whole, all);
             }
-            if side == Side::World {
+            if side == Side::Physics && kind == Kind::World {
                 follow(world, look, now.as_str());
             }
         });
@@ -196,48 +240,135 @@ impl Desk {
         self.refresh(None);
     }
 
-    /// Adds what `text` says to a list of the world, at its beginning or at its end. Gives its place there.
-    pub fn add(&mut self, list: &str, text: &str, first: bool) -> usize {
-        let last = self.count(list);
+    /// Adds what `text` says to a list, at its beginning or at its end. Gives its place there.
+    pub fn add(
+        &mut self,
+        side: Side,
+        list: &str,
+        text: &str,
+        first: bool,
+    ) -> Result<usize, String> {
+        let last = self.count(side, list);
         let to = if first { 0 } else { last };
-        self.pair.change(false, |world, _| {
-            world.add(list, text);
-            world.shift(list, last, to);
-        });
-        self.refresh(None);
-        to
+        self.attempt(side, |file, _| {
+            file.add(list, text);
+            file.shift(list, last, to);
+        })?;
+        Ok(to)
     }
 
     /// Repeats one of a list, and writes `changes` into the copy, which comes right after it.
-    pub fn copy(&mut self, list: &str, at: usize, changes: &[(Vec<Step>, Value)]) {
-        self.pair.change(false, |world, _| {
-            world.copy(list, at);
+    pub fn copy(
+        &mut self,
+        side: Side,
+        list: &str,
+        at: usize,
+        changes: &[(Vec<Step>, Value)],
+    ) -> Result<(), String> {
+        self.attempt(side, |file, _| {
+            file.copy(list, at);
             for (path, value) in changes {
-                world.set(path, value);
+                file.set(path, value);
             }
-        });
-        self.refresh(None);
+        })
     }
 
-    pub fn remove(&mut self, list: &str, at: usize) {
-        self.pair.change(false, |world, look| {
-            world.remove(list, at);
-            follow(world, look, None);
-        });
-        self.refresh(None);
+    pub fn remove(&mut self, side: Side, list: &str, at: usize) -> Result<(), String> {
+        let world = self.pair.kind == Kind::World;
+        self.attempt(side, |file, look| {
+            file.remove(list, at);
+            if world && side == Side::Physics {
+                follow(file, look, None);
+            }
+        })
     }
 
     /// Gives one of a list another place in it.
-    pub fn shift(&mut self, list: &str, from: usize, to: usize) {
-        self.pair
-            .change(false, |world, _| world.shift(list, from, to));
-        self.refresh(None);
+    pub fn shift(&mut self, side: Side, list: &str, from: usize, to: usize) -> Result<(), String> {
+        self.attempt(side, |file, _| file.shift(list, from, to))
     }
 
-    /// How many there are in a list of the world.
-    pub fn count(&self, list: &str) -> usize {
-        let list = self.fields[0].now.get(list).and_then(Value::as_array);
+    /// Changes the file of one side, or both of them, unless the game would then refuse them. The first that
+    /// `change` is given is that of `side`.
+    fn attempt(
+        &mut self,
+        side: Side,
+        change: impl FnOnce(&mut Document, &mut Document),
+    ) -> Result<(), String> {
+        let done = self.pair.attempt(|physics, look| match side {
+            Side::Physics => change(physics, look),
+            Side::Look => change(look, physics),
+        });
+        self.refresh(None);
+        done
+    }
+
+    /// How many there are in a list.
+    pub fn count(&self, side: Side, list: &str) -> usize {
+        let list = self.fields[side as usize]
+            .now
+            .get(list)
+            .and_then(Value::as_array);
         list.map_or(0, Vec::len)
+    }
+
+    /// Adds a paint like another, or a grey one.
+    pub fn add_paint(&mut self, name: &str, like: Option<&str>) -> Result<(), String> {
+        let good = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
+        if name.is_empty() || !name.chars().all(good) {
+            return Err("a name has letters, digits, - and _".into());
+        }
+        let paints = &self.fields[1].now[PAINTS];
+        if paints.get(name).is_some() {
+            return Err(format!("there is a paint {name} already"));
+        }
+        let saved = parse(self.pair.files().look_text());
+        let like = like.and_then(|like| saved.get(PAINTS)?.get(like)?.as_table().cloned());
+        let paint = like.unwrap_or_else(vehicle::grey);
+        self.attempt(Side::Look, |look, _| {
+            for (key, value) in &paint {
+                let path = [PAINTS, name, key].map(|key| Step::Key(key.into()));
+                look.set(&path, value);
+            }
+        })
+    }
+
+    /// What other vehicles of this kind have, and this one could have too.
+    pub fn offers(&self) -> Vec<Offer> {
+        vehicle::offers(&self.pair.files(), &self.assets)
+    }
+
+    pub fn accept(&mut self, offer: &Offer) -> Result<(), String> {
+        let from = vehicle::documents(&library::vehicle_files(&offer.from, &self.assets)?)?;
+        self.attempt(Side::Physics, |physics, look| {
+            vehicle::graft([physics, look], &from, &offer.keys);
+        })
+    }
+
+    /// Takes a whole table away, or a paint, and what cannot be without it.
+    pub fn take_out(&mut self, side: Side, path: &[Step]) -> Result<(), String> {
+        let alone = self.attempt(side, |file, _| file.take_out(path));
+        let ([Step::Key(key)], Err(_)) = (path, &alone) else {
+            return alone;
+        };
+        let itself = [key.as_str()];
+        let sets = [&itself[..]].into_iter().chain(
+            vehicle::TOGETHER
+                .into_iter()
+                .map(|(_, set)| set)
+                .filter(|set| set.contains(&key.as_str())),
+        );
+        for set in sets {
+            if self
+                .attempt(Side::Physics, |physics, look| {
+                    vehicle::strip([physics, look], set)
+                })
+                .is_ok()
+            {
+                return Ok(());
+            }
+        }
+        alone
     }
 
     pub fn undo(&mut self) {
@@ -258,9 +389,10 @@ impl Desk {
 
     /// Reads the files as they are now, of which the row at a place was changed last.
     fn refresh(&mut self, last: Option<(Side, Place)>) {
-        let tables = tables(&self.pair, self.made.is_flat());
-        for (fields, Shown { usual, now }) in self.fields.iter_mut().zip(tables) {
-            fields.renew(usual, now);
+        let tables = tables(&self.pair, &self.made);
+        for (which, shown) in tables.into_iter().enumerate() {
+            self.usual[which] = shown.usual;
+            self.fields[which].renew(shown.against, shown.now);
         }
         self.wrong = None;
         match make(&self.pair, self.seed) {
@@ -309,6 +441,10 @@ fn follow(world: &Document, look: &mut Document, new: Option<&str>) {
 /// What the files describe.
 fn make(pair: &Pair, seed: u64) -> Result<Made, String> {
     pair.check()?;
+    if pair.kind == Kind::Vehicle {
+        let (vehicle, look) = pair.files().vehicle()?;
+        return Ok(Made::Vehicle(Arc::new(Built { vehicle, look })));
+    }
     let (world, look) = pair.files().world()?;
     Ok(match world {
         WorldFile::Generated(config) => Made::Land(Arc::new(Land {
@@ -322,21 +458,29 @@ fn make(pair: &Pair, seed: u64) -> Result<Made, String> {
     })
 }
 
-fn parse(text: Option<&str>) -> Table {
+pub fn parse(text: Option<&str>) -> Table {
     text.and_then(|text| toml::from_str(text).ok())
         .unwrap_or_default()
 }
 
-/// A file as its fields show it: what holds for the keys that may be left out, and what holds now.
-struct Shown {
-    usual: Table,
-    now: Table,
+/// A file as its fields show it.
+pub struct Shown {
+    /// What holds for the keys that may be left out.
+    pub usual: Table,
+    /// What the rows are compared with, and can be put back to.
+    pub against: Table,
+    /// What holds now.
+    pub now: Table,
 }
 
 /// The two files as they are now, without what is not to be changed: what the world is, and the shapes of
 /// obstacles.
-fn tables(pair: &Pair, flat: bool) -> [Shown; 2] {
+fn tables(pair: &Pair, made: &Made) -> [Shown; 2] {
     let files = pair.files();
+    if pair.kind == Kind::Vehicle {
+        return vehicle::tables(&files, pair.saved());
+    }
+    let flat = made.is_flat();
     let mut now = [parse(Some(files.text())), parse(files.look_text())];
     let usual = library::usual_world();
     let mut usual = [parse(Some(usual.text())), parse(usual.look_text())];
@@ -349,6 +493,7 @@ fn tables(pair: &Pair, flat: bool) -> [Shown; 2] {
     let [now, now_look] = now;
     let shown = |usual: Table, now: &Table| Shown {
         now: laid(usual.clone(), now),
+        against: usual.clone(),
         usual,
     };
     let (mut world, look) = (shown(world, &now), shown(look, &now_look));
@@ -414,7 +559,7 @@ fn short(part: f32) -> f64 {
 }
 
 /// The keys of a table in this order, and then the others.
-fn ordered(mut table: Table, order: &[&str]) -> Table {
+pub fn ordered(mut table: Table, order: &[&str]) -> Table {
     let first: Vec<_> = order
         .iter()
         .filter_map(|key| table.remove_entry(*key))
@@ -423,7 +568,7 @@ fn ordered(mut table: Table, order: &[&str]) -> Table {
 }
 
 /// `usual` with everything that `now` says, table by table.
-fn laid(mut usual: Table, now: &Table) -> Table {
+pub fn laid(mut usual: Table, now: &Table) -> Table {
     for (key, value) in now {
         match (usual.get_mut(key), value) {
             (Some(Value::Table(usual)), Value::Table(now)) => {
@@ -476,7 +621,7 @@ mod tests {
     fn land(desk: &Desk) -> &Arc<Land> {
         match desk.made() {
             Made::Land(land) => land,
-            Made::Flat(_) => panic!("it is flat"),
+            Made::Flat(_) | Made::Vehicle(_) => panic!("it is not land"),
         }
     }
 
@@ -491,13 +636,13 @@ mod tests {
     #[test]
     fn every_world_opens_and_a_generated_one_with_a_field_for_every_key() {
         for name in library::worlds(&assets()) {
-            let mut desk = Desk::open(&name, 42, &assets()).unwrap();
+            let mut desk = Desk::open(Kind::World, &name, 42, &assets()).unwrap();
             assert!(!desk.pair.differs());
             if desk.made().is_flat() {
                 continue;
             }
             let rows = |fields: &Fields| fields.groups.iter().map(|g| g.rows.len()).sum::<usize>();
-            assert_eq!(rows(desk.fields(Side::World)), 38, "{name}");
+            assert_eq!(rows(desk.fields(Side::Physics)), 38, "{name}");
             // Two colours for each of seven materials, the sea and the hour.
             assert_eq!(rows(desk.fields(Side::Look)), 20, "{name}");
         }
@@ -505,10 +650,10 @@ mod tests {
 
     #[test]
     fn a_file_says_only_what_is_not_as_usual() {
-        let mut desk = Desk::open("alps", 42, &assets()).unwrap();
+        let mut desk = Desk::open(Kind::World, "alps", 42, &assets()).unwrap();
         let was = texts(&desk);
         let path = ["bumps", "height"];
-        give(&mut desk, Side::World, &path, None, 0.2.into());
+        give(&mut desk, Side::Physics, &path, None, 0.2.into());
         assert_eq!(
             texts(&desk).0,
             format!("{}\n[bumps]\nheight = 0.2\n", was.0)
@@ -522,12 +667,12 @@ mod tests {
                 same.height(at.0, at.1)
             );
         }
-        give(&mut desk, Side::World, &path, None, 0.12.into());
+        give(&mut desk, Side::Physics, &path, None, 0.12.into());
         assert_eq!(texts(&desk), was, "as usual again");
         // What the file said already it goes on saying.
         give(
             &mut desk,
-            Side::World,
+            Side::Physics,
             &["hills", "height"],
             None,
             18.0.into(),
@@ -557,22 +702,22 @@ mod tests {
 
     #[test]
     fn a_refused_number_is_told_at_its_row_and_the_world_stays() {
-        let mut desk = Desk::open("endless", 42, &assets()).unwrap();
+        let mut desk = Desk::open(Kind::World, "endless", 42, &assets()).unwrap();
         let before = land(&desk).clone();
         give(
             &mut desk,
-            Side::World,
+            Side::Physics,
             &["hills", "height"],
             None,
             500.0.into(),
         );
         assert!(Arc::ptr_eq(&before, land(&desk)));
-        let (_, why) = desk.fields(Side::World).wrong.clone().expect("refused");
+        let (_, why) = desk.fields(Side::Physics).wrong.clone().expect("refused");
         assert!(why.starts_with("invalid world: hills"), "{why}");
         assert!(matches!(desk.save_as("x", true), Err(Refusal::Wrong(_))));
         desk.undo();
-        assert!(desk.fields(Side::World).wrong.is_none() && desk.wrong.is_none());
-        let fields = desk.fields(Side::World);
+        assert!(desk.fields(Side::Physics).wrong.is_none() && desk.wrong.is_none());
+        let fields = desk.fields(Side::Physics);
         assert_eq!(fields.now, fields.file);
         desk.redo();
         assert!(desk.wrong.is_some(), "nobody has touched a row");
@@ -589,7 +734,7 @@ mod tests {
     /// Changes a row of an obstacle as its field does.
     fn give_obstacle(desk: &mut Desk, at: usize, name: &str, value: Value) {
         let path = [key("obstacles"), Step::At(at), key(name)];
-        let fields = desk.fields(Side::World);
+        let fields = desk.fields(Side::Physics);
         let find = |g: usize| {
             Some((
                 g,
@@ -600,13 +745,13 @@ mod tests {
             .find_map(find)
             .expect("there is such a row");
         *table::value_mut(&mut fields.now, &path).unwrap() = value;
-        desk.change(Side::World, place, false);
+        desk.change(Side::Physics, place, false);
     }
 
     #[test]
     fn a_flat_world_shows_what_its_file_leaves_out() {
-        let mut desk = Desk::open("proving", 42, &assets()).unwrap();
-        let fields = desk.fields(Side::World);
+        let mut desk = Desk::open(Kind::World, "proving", 42, &assets()).unwrap();
+        let fields = desk.fields(Side::Physics);
         let names: Vec<_> = fields.groups.iter().map(|g| g.name.as_str()).collect();
         assert_eq!(names[..3], ["general", "start", "patches 1"]);
         assert_eq!(names[names.len() - 2..], ["obstacles 7", "friction"]);
@@ -643,7 +788,7 @@ mod tests {
 
     #[test]
     fn an_obstacle_is_given_only_what_is_not_as_usual() {
-        let mut desk = Desk::open("proving", 42, &assets()).unwrap();
+        let mut desk = Desk::open(Kind::World, "proving", 42, &assets()).unwrap();
         let was = texts(&desk);
         give_obstacle(&mut desk, 1, "heading", 45.0.into());
         let turned = texts(&desk).0;
@@ -659,11 +804,11 @@ mod tests {
 
     #[test]
     fn colours_follow_the_names_of_obstacles() {
-        let mut desk = Desk::open("proving", 42, &assets()).unwrap();
+        let mut desk = Desk::open(Kind::World, "proving", 42, &assets()).unwrap();
         let was = texts(&desk);
         let colours = |desk: &Desk| texts(desk).1.unwrap();
         give_obstacle(&mut desk, 6, "name", "fence".into());
-        assert!(desk.wrong.is_none() && desk.fields(Side::World).wrong.is_none());
+        assert!(desk.wrong.is_none() && desk.fields(Side::Physics).wrong.is_none());
         assert!(colours(&desk).contains("fence = [0.55, 0.54, 0.5]"));
         assert!(!colours(&desk).contains("wall ="));
         desk.undo();
@@ -671,7 +816,7 @@ mod tests {
         // There are other crates.
         give_obstacle(&mut desk, 3, "name", "chest".into());
         assert_eq!(texts(&desk).1, was.1);
-        desk.remove("obstacles", 0);
+        desk.remove(Side::Physics, "obstacles", 0).unwrap();
         assert!(!colours(&desk).contains("ramp =") && desk.wrong.is_none());
     }
 
@@ -680,15 +825,22 @@ mod tests {
         let mut desk = Desk::new("new", true, 42, &assets()).unwrap();
         let bare = texts(&desk).0;
         let one = "name = \"box\"\nkind = \"box\"\nsize = [1.0, 1.0, 1.0]\nat = [0.0, 0.0, -5.0]\nsurface = \"metal\"\n";
-        assert_eq!(desk.add("obstacles", one, false), 0);
+        assert_eq!(desk.add(Side::Physics, "obstacles", one, false), Ok(0));
         for surface in ["sand", "snow"] {
             let patch = format!("surface = \"{surface}\"\nx = [0.0, 9.0]\nz = [0.0, 9.0]\n");
-            assert_eq!(desk.add("patches", &patch, true), 0);
+            assert_eq!(desk.add(Side::Physics, "patches", &patch, true), Ok(0));
         }
         let x = [key("obstacles"), Step::At(1), key("at"), Step::At(0)];
-        desk.copy("obstacles", 0, &[(x.to_vec(), 2.0.into())]);
+        desk.copy(Side::Physics, "obstacles", 0, &[(x.to_vec(), 2.0.into())])
+            .unwrap();
         assert!(desk.wrong.is_none(), "{:?}", desk.wrong);
-        assert_eq!((desk.count("obstacles"), desk.count("patches")), (2, 2));
+        assert_eq!(
+            (
+                desk.count(Side::Physics, "obstacles"),
+                desk.count(Side::Physics, "patches")
+            ),
+            (2, 2)
+        );
         let Made::Flat(flat) = desk.made() else {
             panic!("it is flat");
         };

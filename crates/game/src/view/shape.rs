@@ -50,9 +50,9 @@ pub fn mesh_with_normals(corners: &[Vec3], normals: &[Vec3]) -> Mesh {
     .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, values(normals))
 }
 
-/// The triangles of a mesh, corners and normals, cut until no side is longer than `limit`. A side
-/// is cut in the middle, if at all, so two triangles that share one still do.
-pub fn cut(mesh: &Mesh, limit: f32) -> (Vec<Vec3>, Vec<Vec3>) {
+/// The triangles of a mesh, each corner with its normal. Bevy's own way of reading them wants shared
+/// corners, which the shapes made here do not have.
+pub fn triangles(mesh: &Mesh) -> Vec<[(Vec3, Vec3); 3]> {
     let read = |attribute| {
         mesh.attribute(attribute)
             .and_then(|a| a.as_float3())
@@ -61,7 +61,7 @@ pub fn cut(mesh: &Mesh, limit: f32) -> (Vec<Vec3>, Vec<Vec3>) {
     let positions = read(Mesh::ATTRIBUTE_POSITION);
     let normals = read(Mesh::ATTRIBUTE_NORMAL);
     let vertex = |i: usize| (Vec3::from(positions[i]), Vec3::from(normals[i]));
-    let mut waiting: Vec<[(Vec3, Vec3); 3]> = match mesh.indices() {
+    match mesh.indices() {
         Some(indices) => {
             let order: Vec<usize> = indices.iter().collect();
             order
@@ -74,7 +74,13 @@ pub fn cut(mesh: &Mesh, limit: f32) -> (Vec<Vec3>, Vec<Vec3>) {
         None => (0..positions.len() / 3)
             .map(|t| [vertex(3 * t), vertex(3 * t + 1), vertex(3 * t + 2)])
             .collect(),
-    };
+    }
+}
+
+/// The triangles of a mesh, corners and normals, cut until no side is longer than `limit`. A side
+/// is cut in the middle, if at all, so two triangles that share one still do.
+pub fn cut(mesh: &Mesh, limit: f32) -> (Vec<Vec3>, Vec<Vec3>) {
+    let mut waiting = triangles(mesh);
     let mut done = (Vec::new(), Vec::new());
     while let Some(triangle) = waiting.pop() {
         let side = |k: usize| triangle[k].0.distance_squared(triangle[(k + 1) % 3].0);

@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 use serde::Deserialize;
 use toml::{Table, Value};
 
-use super::table::Step;
+use super::table::{GENERAL, Group, Step};
 
 /// What the file says of a table or of a row.
 #[derive(Debug, Deserialize)]
@@ -26,6 +26,8 @@ pub struct Meaning {
     /// The words there are to choose from.
     #[serde(default)]
     pub one_of: Vec<String>,
+    /// The words are the names in this table of the file.
+    pub key_of: Option<String>,
     /// It is a word of one's own.
     #[serde(default)]
     pub written: bool,
@@ -47,29 +49,59 @@ pub enum Space {
     Linear,
 }
 
-/// What a file of one kind can say, by key, such as `engine.max_rpm`.
-pub struct Meanings(HashMap<String, Meaning>);
+/// Tables that are shown together.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Section {
+    pub name: String,
+    pub text: String,
+    /// Their keys, or [`GENERAL`] for what is outside any table.
+    pub of: Vec<String>,
+}
+
+/// What a file of one kind can say, by key, such as `engine.max_rpm`, and the sections it is shown in,
+/// if there are any.
+pub struct Meanings {
+    all: HashMap<String, Meaning>,
+    pub sections: Vec<Section>,
+}
 
 impl Meanings {
     fn read(text: &str) -> Self {
         let mut all = HashMap::new();
-        let file = toml::from_str(text).expect("the shipped file is valid");
+        let mut file: Table = toml::from_str(text).expect("the shipped file is valid");
+        let sections = file.remove("sections").map(Value::try_into);
+        let sections = sections.transpose().expect("the sections are valid");
         gather("", file, &mut all);
-        Self(all)
+        Self {
+            all,
+            sections: sections.unwrap_or_default(),
+        }
     }
 
     /// What a table or a row is. What is inside a table within a table, such as a spring, is written
-    /// without the outer one. A key that whoever writes the file has made up is explained as `*`, without
-    /// a name.
+    /// without the outer one. A key that whoever writes the file has made up is explained as `*`.
     pub fn of(&self, path: &[Step]) -> Option<&Meaning> {
         let keys = keys(path);
         match keys[..] {
-            [table] => self.0.get(table),
+            [table] => self.all.get(table),
             [ref outer @ .., _] => (0..outer.len())
-                .find_map(|from| self.0.get(keys[from..].join(".").as_str()))
-                .or_else(|| self.0.get(&format!("{}.*", outer.join(".")))),
+                .find_map(|from| self.all.get(keys[from..].join(".").as_str()))
+                .or_else(|| self.all.get(&format!("{}.*", outer.join("."))))
+                .or_else(|| self.all.get(&format!("{}.*.{}", outer[0], keys.last()?))),
             [] => None,
         }
+    }
+}
+
+impl Section {
+    /// Whether a group is shown in it.
+    pub fn has(&self, group: &Group) -> bool {
+        let key = match group.path.first() {
+            Some(Step::Key(key)) => key,
+            _ => GENERAL,
+        };
+        self.of.iter().any(|of| of == key)
     }
 }
 
@@ -85,6 +117,8 @@ macro_rules! meanings {
 meanings! {
     /// What the physics reads of a vehicle.
     VEHICLE: "parameters.toml",
+    /// How a vehicle is drawn.
+    VEHICLE_LOOK: "vehicle-look.toml",
     /// What a world is made from.
     WORLD: "world.toml",
     /// How a world is drawn.
@@ -116,7 +150,8 @@ pub fn keys(path: &[Step]) -> Vec<&str> {
         .collect()
 }
 
-/// Which of several alike an axle, a leg, a surface, a patch or an obstacle is, from what the file says of it.
+/// Which of several alike an axle, a leg, a surface, a drawn part, a patch or an obstacle is, from what the
+/// file says of it.
 pub fn which(table: &Value) -> Option<String> {
     let number = |value: &Value| value.as_float();
     let end = |z: f64, front: &str, back: &str| if z < 0.0 { front } else { back }.to_owned();
@@ -129,6 +164,16 @@ pub fn which(table: &Value) -> Option<String> {
     }
     if let (Some(surface), Some(_)) = (word("surface"), table.get("x")) {
         return Some(surface.to_owned());
+    }
+    if let (Some(shape), Some(paint)) = (word("shape"), word("paint")) {
+        // The blades of a propeller are what a propeller is looked for by.
+        return Some(match (shape, word("mount")) {
+            ("blades", _) => format!("propeller blades, {paint}"),
+            (_, Some(on @ ("engine" | "propeller" | "wing"))) => {
+                format!("{shape} on the {on}, {paint}")
+            }
+            _ => format!("{shape}, {paint}"),
+        });
     }
     let position = table.get("position")?;
     if let Some(z) = number(position) {
@@ -193,7 +238,19 @@ mod tests {
                 }
             }
         }
-        for (key, about) in &meanings.0 {
+        for key in meanings.all.keys().filter(|key| !key.contains('.')) {
+            // Those that are not tables are in the group of what is outside them.
+            let table = Group {
+                name: String::new(),
+                path: vec![Step::Key(key.clone())],
+                rows: Vec::new(),
+            };
+            let in_it = meanings.sections.iter().filter(|s| s.has(&table)).count();
+            let loose = ["base", "drawn_for", "hour"].contains(&key.as_str());
+            let wanted = usize::from(!loose && !meanings.sections.is_empty());
+            assert_eq!(in_it, wanted, "{key} is in {in_it} sections");
+        }
+        for (key, about) in &meanings.all {
             assert!(used.contains(&about.text), "no file has {key}");
             assert!(about.name.len() <= 24, "{key}: too long a name");
             assert!(about.text.len() <= 190, "{key}: too long to be shown");
@@ -203,11 +260,15 @@ mod tests {
     #[test]
     fn every_number_of_every_vehicle_is_explained_and_nothing_else() {
         let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets");
-        let files = library::vehicles(&assets).into_iter().map(|name| {
+        let (mut vehicles, mut looks) = (Vec::new(), Vec::new());
+        for name in library::vehicles(&assets) {
             let files = library::vehicle_files(&name, &assets).unwrap();
-            (name, toml::from_str(files.text()).unwrap())
-        });
-        explains(&VEHICLE, files.collect());
+            vehicles.push((name.clone(), toml::from_str(files.text()).unwrap()));
+            let look = files.look_text().expect("it has one");
+            looks.push((name, toml::from_str(look).unwrap()));
+        }
+        explains(&VEHICLE, vehicles);
+        explains(&VEHICLE_LOOK, looks);
     }
 
     #[test]
@@ -243,6 +304,15 @@ mod tests {
                 "post, 3 in a row",
             ),
             ("surface = \"sand\"\nx = [0.0, 1.0]", "sand"),
+            ("shape = \"box\"\npaint = \"red\"", "box, red"),
+            (
+                "shape = \"blades\"\npaint = \"dark\"\nmount = \"propeller\"",
+                "propeller blades, dark",
+            ),
+            (
+                "shape = \"cone\"\npaint = \"grey\"\nmount = \"engine\"",
+                "cone on the engine, grey",
+            ),
             ("position = -1.3", "front"),
             ("position = 1.3", "rear"),
             ("position = [0.0, -0.5, -3.6]\n[suspension]", "nose"),

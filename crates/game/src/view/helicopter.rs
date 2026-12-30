@@ -6,6 +6,7 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 use bevy::{light::NotShadowCaster, prelude::*};
 use triphibian_sim::{HelicopterConfig, SkidsConfig, VehicleConfig};
 
+use super::Source;
 use super::parts::Paints;
 use super::shape::{self, Planform, Profile, Section};
 use crate::files::vehicle_look::HelicopterLook;
@@ -167,6 +168,7 @@ pub(super) fn spawn(
     let place = |[x, y, z]: [f64; 3]| Vec3::new(x as f32, y as f32, z as f32);
     let mast = commands
         .spawn((
+            Source::Physics("rotor", None),
             Disc,
             Transform::from_translation(place(config.rotor.position)),
             Visibility::default(),
@@ -185,6 +187,7 @@ pub(super) fn spawn(
     let tail_at = place(config.tail_rotor.position) - Vec3::X * BESIDE;
     let shaft = commands
         .spawn((
+            Source::Physics("tail_rotor", None),
             Transform::from_translation(tail_at).with_rotation(Quat::from_rotation_z(FRAC_PI_2)),
             Visibility::default(),
             ChildOf(hull),
@@ -200,6 +203,7 @@ pub(super) fn spawn(
     spawn_rotor(commands, meshes, paints, look, blur, &tail, shaft);
 
     commands.spawn((
+        Source::Physics("boom", None),
         Mesh3d(meshes.add(boom(config))),
         MeshMaterial3d(paints.get(&look.boom)),
         ChildOf(hull),
@@ -210,6 +214,7 @@ pub(super) fn spawn(
     let runner = meshes.add(runner(skids));
     for side in [1.0, -1.0] {
         commands.spawn((
+            Source::Physics("skids", None),
             Mesh3d(runner.clone()),
             MeshMaterial3d(paints.get(paint)),
             Transform::from_translation(runner_at(skids, side)),

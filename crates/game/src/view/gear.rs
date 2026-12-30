@@ -3,8 +3,8 @@
 use bevy::prelude::*;
 use triphibian_sim::{DQuat, DVec3, FloatsConfig, HelicopterConfig, VehicleConfig};
 
-use super::helicopter;
 use super::parts::Paints;
+use super::{Source, helicopter};
 use crate::files::vehicle_look::StrutsLook;
 use crate::physics::Physics;
 
@@ -31,6 +31,7 @@ pub(super) fn spawn(
     let mesh = meshes.add(Cuboid::new(look.size[0], 1.0, look.size[1]));
     let mut fixed = |from: Vec3, to: Vec3| {
         commands.spawn((
+            Source::Look("struts", None),
             Mesh3d(mesh.clone()),
             MeshMaterial3d(paints.get(&look.paint)),
             between(from, to),
@@ -48,6 +49,7 @@ pub(super) fn spawn(
         // The leg leaves the fuselage a little above and inside the point where it is mounted.
         let from = Vec3::new(x.signum() * x.abs().min(look.inset), y + look.rise, z);
         commands.spawn((
+            Source::Physics("gear", Some(wheel)),
             Strut { wheel, from },
             Mesh3d(mesh.clone()),
             MeshMaterial3d(paints.get(&look.paint)),

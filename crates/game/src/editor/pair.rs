@@ -10,7 +10,6 @@ use crate::files::library::{self, Files};
 /// What a pair of files describes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
-    #[cfg_attr(not(test), expect(dead_code, reason = "for the editor of vehicles"))]
     Vehicle,
     World,
 }
@@ -81,13 +80,20 @@ impl Pair {
         Self::from(kind, saved, false)
     }
 
-    /// Something new with this text and without a look, to be saved under `name` in the folder of the assets.
-    pub fn new(kind: Kind, name: &str, text: &str, assets: &Path) -> Result<Self, Refusal> {
+    /// Something new with these texts, to be saved under `name` in the folder of the assets.
+    pub fn new(
+        kind: Kind,
+        name: &str,
+        text: &str,
+        look: Option<String>,
+        assets: &Path,
+    ) -> Result<Self, Refusal> {
         let path = path(kind, name, assets)?;
         if Files::taken(&path) {
             return Err(Refusal::Taken(name.into()));
         }
-        Self::from(kind, Files::new(text.into(), path), true).map_err(Refusal::Wrong)
+        let files = Files::new(String::new(), path).with(text.into(), look);
+        Self::from(kind, files, true).map_err(Refusal::Wrong)
     }
 
     fn from(kind: Kind, saved: Files, fresh: bool) -> Result<Self, String> {
@@ -141,6 +147,27 @@ impl Pair {
             self.going = going;
         }
         self.going &= going;
+    }
+
+    /// Changes the files as one step, unless the game would then refuse them: they stay as they were, and it
+    /// says why. If they were refused already, any change is as good.
+    pub fn attempt(
+        &mut self,
+        change: impl FnOnce(&mut Document, &mut Document),
+    ) -> Result<(), String> {
+        self.finish();
+        let (before, fine) = (self.texts(), self.check().is_ok());
+        let [physics, look] = &mut self.documents;
+        change(physics, look);
+        if fine && let Err(why) = self.check() {
+            self.put(&before);
+            return Err(why);
+        }
+        if self.texts() != before {
+            self.past.push(before);
+            self.future.clear();
+        }
+        Ok(())
     }
 
     /// The change that was going on is over.
@@ -385,8 +412,14 @@ pub mod tests {
         let folder = Folder::new("bare");
         let look = folder.0.join("worlds/alps.look.toml");
         assert!(look.exists());
-        let mut pair =
-            Pair::new(Kind::World, "mine", "[hills]\nheight = 9.0\n", &folder.0).unwrap();
+        let mut pair = Pair::new(
+            Kind::World,
+            "mine",
+            "[hills]\nheight = 9.0\n",
+            None,
+            &folder.0,
+        )
+        .unwrap();
         pair.save_as("alps", &folder.0, true).unwrap();
         assert!(!look.exists(), "it was that of the world replaced");
         assert_eq!(pair.save(false), Ok(()), "nobody else has changed it");
@@ -394,13 +427,13 @@ pub mod tests {
         fs::write(folder.0.join("worlds/other.look.toml"), "hour = 9.0\n").unwrap();
         let taken = Err(Refusal::Taken("other".into()));
         assert_eq!(pair.save_as("other", &folder.0, false), taken);
-        assert!(Pair::new(Kind::World, "other", "", &folder.0).is_err());
+        assert!(Pair::new(Kind::World, "other", "", None, &folder.0).is_err());
     }
 
     #[test]
     fn something_new_is_not_on_the_disk_until_it_is_saved() {
         let folder = Folder::new("new");
-        let new = |name| Pair::new(Kind::World, name, "kind = \"generated\"\n", &folder.0);
+        let new = |name| Pair::new(Kind::World, name, "kind = \"generated\"\n", None, &folder.0);
         assert!(matches!(new("alps"), Err(Refusal::Taken(_))));
         assert!(matches!(new("no/where"), Err(Refusal::BadName)));
         let mut pair = new("mine").unwrap();

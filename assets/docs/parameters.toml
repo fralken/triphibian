@@ -9,8 +9,42 @@
 #   unit    of the number, or of all the numbers of a list
 #   units   of each number of a list, if they differ
 #   each    the name of each number of a list
+#   one_of  the words there are to choose from
 #
 # How the numbers work together is in docs: car.md, airplane.md, helicopter.md, boat.md, water.md and bodywork.md.
+#
+# The sections are the parts of the list on the screen, in this order: the name of each, what is in it, and the tables that
+# go there. "general" is what stands outside any table.
+
+[[sections]]
+name = "Hull"
+text = "How heavy and large it is, how it floats, and how it is damaged."
+of = ["body", "buoyancy", "attachments", "shell", "boom"]
+
+[[sections]]
+name = "Engine"
+text = "What drives it."
+of = ["engine", "jet", "outboard", "gearbox"]
+
+[[sections]]
+name = "Rotors"
+text = "What lifts a helicopter and keeps it from turning round."
+of = ["rotor", "tail_rotor"]
+
+[[sections]]
+name = "Controls"
+text = "What the driver or pilot moves, and what helps with it."
+of = ["steering", "brakes", "traction", "travel", "air_brake", "stabiliser", "hold"]
+
+[[sections]]
+name = "What it stands on"
+text = "Wheels with their tyres and springs, skids, or floats."
+of = ["wheel", "tyre", "axles", "gear", "skids", "floats"]
+
+[[sections]]
+name = "Wings and fins"
+text = "What air or water pushes on: wings, tail, fins and rudders."
+of = ["surfaces"]
 
 # --- Hull ---
 
@@ -529,6 +563,7 @@ text = "Whether there is another strip on the other side."
 
 [surfaces.control]
 name = "moved by"
+one_of = ["aileron", "elevator", "rudder", "helm"]
 text = "The control that moves the back of this strip."
 
 [surfaces.effectiveness]
