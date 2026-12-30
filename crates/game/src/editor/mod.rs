@@ -6,6 +6,8 @@ mod desk;
 mod document;
 mod map;
 mod pair;
+#[cfg_attr(not(test), expect(dead_code, reason = "for the editor of vehicles"))]
+mod proportions;
 mod view;
 mod window;
 
