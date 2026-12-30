@@ -43,6 +43,8 @@ pub struct Contact {
     pub normal: DVec3,
     /// What the surface is made of.
     pub surface: Surface,
+    /// Whether it is that of a thing or a vehicle, which may move away.
+    pub loose: bool,
 }
 
 /// State of a wheel.

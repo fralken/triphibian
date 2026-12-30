@@ -54,7 +54,7 @@ any option the game starts at once, and the menu is a key away: the options are 
 | Option | Default | Meaning |
 |---|---|---|
 | `--vehicle <name or path>` | `car` | `car`, `van`, `offroader`, `amphibian`, `plane`, `biplane`, `jet`, `seaplane`, `helicopter`, `seacopter`, `boat`, `trawler`, or a [file of your own](docs/assets.md#vehicles) |
-| `--world <name or path>` | `endless` | generated: `endless`, `archipelago`, `desert`, `alps`; flat, with obstacles: `proving`, `slalom`; or a [file of your own](docs/assets.md#worlds) |
+| `--world <name or path>` | `endless` | generated: `endless`, `archipelago`, `desert`, `alps`; flat, with obstacles: `proving`, `slalom`, and `yard`, full of things to knock over; or a [file of your own](docs/assets.md#worlds) |
 | `--seed <number>` | 42 | which generated world: the same number always gives the same one |
 | `--assets <folder>` | `assets` | where the names of vehicles and worlds are looked up |
 | `--rigid` | off | a vehicle that [neither dents nor bends](docs/bodywork.md) |

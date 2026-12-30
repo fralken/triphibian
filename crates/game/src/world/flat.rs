@@ -1,5 +1,6 @@
 //! Draws the flat worlds: the ground with its patches, painted on a texture, and the obstacles.
-//! What there is and where comes from the file of the world, which the physics reads too.
+//! What there is and where comes from the file of the world, which the physics reads too. What has a mass
+//! follows the simulation.
 
 use bevy::{
     asset::{embedded_asset, embedded_path},
@@ -13,7 +14,8 @@ use triphibian_sim::{Environment, FlatWorld, Obstacle, ObstacleShape, Solid, Sur
 
 use super::textures::mipmapped;
 use crate::files::world_look::WorldLook;
-use crate::scene::Scene;
+use crate::physics::Physics;
+use crate::scene::{Origin, Scene};
 use crate::session::NewSession;
 
 pub struct FlatPlugin;
@@ -22,7 +24,8 @@ impl Plugin for FlatPlugin {
     fn build(&self, app: &mut App) {
         embedded_asset!(app, "flat.wesl");
         app.add_plugins(MaterialPlugin::<GroundMaterial>::default());
-        app.add_systems(NewSession, build);
+        app.add_systems(NewSession, build)
+            .add_systems(Update, move_things);
     }
 }
 
@@ -47,6 +50,32 @@ fn shader_path() -> String {
 impl MaterialExtension for Around {
     fn fragment_shader() -> ShaderRef {
         ShaderRef::Path(shader_path().into())
+    }
+}
+
+/// Something that moves, with its number in the simulation.
+#[derive(Component)]
+struct Thing(usize);
+
+fn move_things(
+    physics: Res<Physics>,
+    origin: Res<Origin>,
+    fixed: Res<Time<Fixed>>,
+    mut things: Query<(&Thing, &mut Transform)>,
+) {
+    let poses: Vec<_> = physics
+        .drawn_things(&origin, fixed.overstep_fraction())
+        .collect();
+    for (thing, mut transform) in &mut things {
+        let Some(&(translation, rotation)) = poses.get(thing.0) else {
+            continue;
+        };
+        // Most are at rest: what is not touched is not sent to the graphics card again.
+        transform.set_if_neq(Transform {
+            translation,
+            rotation,
+            ..default()
+        });
     }
 }
 
@@ -84,21 +113,34 @@ fn build(
         })
     };
     let stripe = paint(Color::srgb(0.9, 0.72, 0.08));
+    // Numbered as the simulation numbers them, which reads the same list.
+    let mut things = 0;
     for described in &world.config().obstacles {
-        let material = paint(look.obstacle(&described.name));
+        let colour = look.obstacle(&described.name);
+        let material = paint(match described.shape {
+            // Its colours are in its mesh.
+            ObstacleShape::Ball { .. } => Color::WHITE,
+            _ => colour,
+        });
+        // All of a row are alike.
+        let mut mesh = None;
         for obstacle in Obstacle::row(described, world.surface_of(described)) {
-            let size = (obstacle.shape.half_extents() * 2.0).as_vec3();
-            let solid = commands
-                .spawn((
-                    Mesh3d(meshes.add(mesh_of(obstacle.shape))),
-                    MeshMaterial3d(material.clone()),
-                    Transform::from_translation(obstacle.position.as_vec3())
-                        .with_rotation(obstacle.rotation.as_quat()),
-                ))
-                .id();
+            let mesh = mesh.get_or_insert_with(|| meshes.add(mesh_of(obstacle.shape, colour)));
+            let mut solid = commands.spawn((
+                Mesh3d(mesh.clone()),
+                MeshMaterial3d(material.clone()),
+                Transform::from_translation(obstacle.position.as_vec3())
+                    .with_rotation(obstacle.rotation.as_quat()),
+            ));
+            if described.mass > 0.0 {
+                solid.insert(Thing(things));
+                things += 1;
+            }
             if !matches!(described.shape, ObstacleShape::Ramp { .. }) {
                 continue;
             }
+            let solid = solid.id();
+            let size = (obstacle.shape.half_extents() * 2.0).as_vec3();
             // Stripes across a ramp, so that its slope can be read from behind.
             let mut along = -size.x / 2.0 + 0.5;
             while along < size.x / 2.0 {
@@ -115,13 +157,42 @@ fn build(
 }
 
 /// An obstacle as it is drawn, about its centre.
-fn mesh_of(shape: Solid) -> Mesh {
+fn mesh_of(shape: Solid, colour: Color) -> Mesh {
     match shape {
         Solid::Box(half) => Cuboid::from_size((half * 2.0).as_vec3()).into(),
         Solid::Cylinder { radius, height } => Cylinder::new(radius as f32, height as f32).into(),
         Solid::Cone { radius, height } => Cone::new(radius as f32, height as f32).into(),
-        Solid::Ball(radius) => Sphere::new(radius as f32).into(),
+        Solid::Ball(radius) => ball_mesh(radius as f32, colour),
     }
+}
+
+/// The second colour of every ball.
+const PALE: Color = Color::srgb(0.93, 0.93, 0.92);
+
+/// A ball whose eighths are of this colour and pale in turn, so that it can be seen to roll.
+fn ball_mesh(radius: f32, colour: Color) -> Mesh {
+    // Triangles that share no corners: each has one colour. 32 and 16 put edges where the eighths meet.
+    let mesh = Sphere::new(radius)
+        .mesh()
+        .uv(32, 16)
+        .with_duplicated_vertices();
+    let corners: Vec<Vec3> = mesh
+        .attribute(Mesh::ATTRIBUTE_POSITION)
+        .and_then(VertexAttributeValues::as_float3)
+        .into_iter()
+        .flatten()
+        .map(|&corner| corner.into())
+        .collect();
+    let [colour, pale] = [colour, PALE].map(|c| c.to_linear().to_f32_array());
+    let colours: Vec<[f32; 4]> = corners
+        .chunks(3)
+        .flat_map(|triangle| {
+            let middle: Vec3 = triangle.iter().sum();
+            let odd = (middle.x > 0.0) ^ (middle.y > 0.0) ^ (middle.z > 0.0);
+            [if odd { colour } else { pale }; 3]
+        })
+        .collect();
+    mesh.with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colours)
 }
 
 /// Side of the textured square in metres, and its centre along z. It holds all of `PATCHED`.
@@ -235,6 +306,53 @@ mod tests {
         }
         assert!((area / GROUND.powi(2) - 1.0).abs() < 1e-3, "{area}");
         assert!(longest < 100.0, "{longest}");
+    }
+
+    #[test]
+    fn what_has_a_mass_is_drawn_where_the_simulation_has_it() {
+        use bevy::ecs::system::RunSystemOnce;
+        use std::sync::Arc;
+        use triphibian_sim::{CarConfig, FlatConfig, VehicleConfig};
+
+        let yard = include_str!("../../../../assets/worlds/yard.toml");
+        // Something fixed among what moves must not upset the count.
+        let yard = yard.replacen("mass = 3.0\n", "", 1);
+        let world = FlatWorld::new(FlatConfig::from_toml(&yard).unwrap());
+        let scene = Scene::Flat(Arc::new(world));
+        let car = VehicleConfig::Car(CarConfig::standard());
+        let physics = Physics::new(car, &scene, None, None);
+        let poses: Vec<_> = physics.drawn_things(&Origin::default(), 1.0).collect();
+        assert!(poses.len() > 50);
+
+        let mut game = World::new();
+        game.insert_resource(scene);
+        game.init_resource::<WorldLook>();
+        game.init_resource::<Assets<Mesh>>();
+        game.init_resource::<Assets<Image>>();
+        game.init_resource::<Assets<StandardMaterial>>();
+        game.init_resource::<Assets<GroundMaterial>>();
+        game.run_system_once(build).unwrap();
+        let mut drawn = vec![false; poses.len()];
+        for (thing, transform) in game.query::<(&Thing, &Transform)>().iter(&game) {
+            let (position, rotation) = poses[thing.0];
+            assert!(transform.translation.distance(position) < 1e-5);
+            assert!(transform.rotation.angle_between(rotation) < 1e-3);
+            assert!(!std::mem::replace(&mut drawn[thing.0], true));
+        }
+        assert!(drawn.into_iter().all(|there| there));
+    }
+
+    #[test]
+    fn half_of_a_ball_is_pale_and_none_of_its_triangles_is_of_two_colours() {
+        let mesh = ball_mesh(0.5, Color::srgb(0.8, 0.1, 0.1));
+        let Some(VertexAttributeValues::Float32x4(colours)) = mesh.attribute(Mesh::ATTRIBUTE_COLOR)
+        else {
+            panic!("no colours");
+        };
+        assert_eq!(colours.len(), mesh.count_vertices());
+        assert!(colours.chunks(3).all(|t| t[0] == t[1] && t[1] == t[2]));
+        let pale = colours.iter().filter(|c| c[1] > 0.5).count();
+        assert_eq!(2 * pale, colours.len());
     }
 
     #[test]

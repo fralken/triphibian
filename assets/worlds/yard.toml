@@ -1,0 +1,183 @@
+# A yard full of things that move when they are hit: what has a mass moves. R puts them all back.
+
+kind = "flat"
+base = "grass"
+
+[start]
+x = 0.0
+z = 60.0
+heading = 0.0
+
+[[patches]]
+surface = "asphalt"
+x = [-45.0, 45.0]
+z = [-200.0, 80.0]
+
+# Two rows of cones to weave through.
+[[obstacles]]
+name = "cone"
+kind = "cone"
+at = [-1.5, 0.0, 40.0]
+surface = "rubber"
+radius = 0.2
+height = 0.7
+mass = 3.0
+count = 6
+step = [0.0, 0.0, -16.0]
+
+[[obstacles]]
+name = "cone"
+kind = "cone"
+at = [1.5, 0.0, 32.0]
+surface = "rubber"
+radius = 0.2
+height = 0.7
+mass = 3.0
+count = 6
+step = [0.0, 0.0, -16.0]
+
+# A pyramid of empty barrels, straight ahead of the start.
+[[obstacles]]
+name = "barrel"
+kind = "cylinder"
+at = [-0.95, 0.0, -75.0]
+surface = "metal"
+radius = 0.29
+height = 0.88
+mass = 20.0
+count = 4
+step = [0.62, 0.0, 0.0]
+
+[[obstacles]]
+name = "barrel"
+kind = "cylinder"
+at = [-0.64, 0.88, -75.0]
+surface = "metal"
+radius = 0.29
+height = 0.88
+mass = 20.0
+count = 3
+step = [0.62, 0.0, 0.0]
+
+[[obstacles]]
+name = "barrel"
+kind = "cylinder"
+at = [-0.33, 1.76, -75.0]
+surface = "metal"
+radius = 0.29
+height = 0.88
+mass = 20.0
+count = 2
+step = [0.62, 0.0, 0.0]
+
+[[obstacles]]
+name = "barrel"
+kind = "cylinder"
+at = [-0.02, 2.64, -75.0]
+surface = "metal"
+radius = 0.29
+height = 0.88
+mass = 20.0
+
+# A wall. Every other row ends in half crates, or its last crate would balance on an edge.
+[[obstacles]]
+name = "crate"
+kind = "box"
+at = [-20.0, 0.0, -40.0]
+surface = "wood"
+size = [0.8, 0.8, 0.8]
+mass = 30.0
+count = 8
+step = [0.82, 0.0, 0.0]
+
+[[obstacles]]
+name = "crate"
+kind = "box"
+at = [-19.59, 0.8, -40.0]
+surface = "wood"
+size = [0.8, 0.8, 0.8]
+mass = 30.0
+count = 7
+step = [0.82, 0.0, 0.0]
+
+[[obstacles]]
+name = "crate"
+kind = "box"
+at = [-20.205, 0.8, -40.0]
+surface = "wood"
+size = [0.39, 0.8, 0.8]
+mass = 15.0
+count = 2
+step = [6.15, 0.0, 0.0]
+
+[[obstacles]]
+name = "crate"
+kind = "box"
+at = [-20.0, 1.6, -40.0]
+surface = "wood"
+size = [0.8, 0.8, 0.8]
+mass = 30.0
+count = 8
+step = [0.82, 0.0, 0.0]
+
+[[obstacles]]
+name = "crate"
+kind = "box"
+at = [-19.59, 2.4, -40.0]
+surface = "wood"
+size = [0.8, 0.8, 0.8]
+mass = 30.0
+count = 7
+step = [0.82, 0.0, 0.0]
+
+[[obstacles]]
+name = "crate"
+kind = "box"
+at = [-20.205, 2.4, -40.0]
+surface = "wood"
+size = [0.39, 0.8, 0.8]
+mass = 15.0
+count = 2
+step = [6.15, 0.0, 0.0]
+
+# Full ones, which are no light matter.
+[[obstacles]]
+name = "drum"
+kind = "cylinder"
+at = [18.0, 0.0, -10.0]
+surface = "metal"
+radius = 0.29
+height = 0.88
+mass = 180.0
+count = 6
+step = [0.0, 0.0, -6.0]
+
+# More than most vehicles can push.
+[[obstacles]]
+name = "container"
+kind = "box"
+at = [28.0, 0.0, -30.0]
+surface = "metal"
+size = [2.4, 2.4, 6.0]
+mass = 2500.0
+
+# Balls to chase, on the left, and small ones on the right.
+[[obstacles]]
+name = "ball"
+kind = "ball"
+at = [-12.0, 0.0, 10.0]
+surface = "rubber"
+radius = 0.6
+mass = 5.0
+count = 5
+step = [1.6, 0.0, -1.0]
+
+[[obstacles]]
+name = "small ball"
+kind = "ball"
+at = [8.0, 0.0, 20.0]
+surface = "rubber"
+radius = 0.12
+mass = 0.5
+count = 12
+step = [0.5, 0.0, -0.4]

@@ -347,6 +347,7 @@ impl Wheel {
                     point: hit.point,
                     normal: hit.normal,
                     surface: hit.surface,
+                    loose: hit.thing.is_some() || hit.vehicle.is_some(),
                 });
                 new_spin
             }

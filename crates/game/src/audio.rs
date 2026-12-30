@@ -11,7 +11,7 @@ use bevy::{
     prelude::*,
     reflect::TypePath,
 };
-use triphibian_sim::{GRAVITY, Impact};
+use triphibian_sim::{GRAVITY, Impact, SurfaceKind};
 
 use crate::effects::is_loose;
 use crate::files::vehicle_look::VehicleLook;
@@ -66,7 +66,11 @@ const THUMP_DECAY: f32 = 0.99975;
 /// but for its bounces, a wall at 3 m/s gives 12, one at 15 m/s 38.
 const CRUNCH_FROM: f64 = 4.0;
 const CRUNCH_FULL: f64 = 40.0;
-/// The same for a part that bends, from the work done on it in a second, for each newton of weight of
+/// The same for the dull knock of wood and rubber, which begins at a lighter blow: a cone gives 2 at
+/// 5 m/s and 6 at 15 m/s, a crate of 30 kg 2 and 7, a ball of 5 kg 1 at 15 m/s.
+const KNOCK_FROM: f64 = 0.4;
+const KNOCK_FULL: f64 = 8.0;
+/// The same as for a crunch, for a part that bends, from the work done on it in a second, for each newton of weight of
 /// the vehicle: a speed, in m/s. It gives way with less force than makes a crunch by itself. A pole
 /// bends the wing of the plane with 7 at 5 m/s, 30 at 15 m/s and 70 at 30 m/s.
 const BENDING_FROM: f64 = 2.0;
@@ -125,7 +129,7 @@ struct Dials {
     warning: Shared,
     /// Speed of the water past the hull, in m/s; 0 out of the water.
     water: Shared,
-    /// How hard the water has just hit the hull, from 0 to 1.
+    /// How hard the water, or something of wood or rubber, has just hit the hull, from 0 to 1.
     slam: Shared,
     /// How hard the hull has just hit something solid, and how much it scrapes on something hard,
     /// from 0 to 1.
@@ -394,7 +398,7 @@ impl Synth {
         loudness * (0.22 * stream + 0.2 * bubbles)
     }
 
-    /// The water hitting the hull: a short low thump.
+    /// The water, or something soft, hitting the hull: a short low thump.
     fn thump(&mut self, amount: f32) -> f32 {
         // The dial holds a blow for a frame; it rings on after that.
         self.blow = (self.blow * THUMP_DECAY).max(amount);
@@ -614,9 +618,9 @@ fn listen(
         0.0
     });
     let hardest = physics.splashes.iter().map(|s| s.peak).fold(0.0, f64::max);
-    dials
-        .slam
-        .set(slam(hardest / (physics.config.mass() * GRAVITY)));
+    let weight = physics.config.mass() * GRAVITY;
+    let clash = clash(&physics.impacts, weight, physics.gathered_for);
+    dials.slam.set(slam(hardest / weight).max(clash.knock));
     let speed = velocity.length() as f32;
     let (mut squeal, mut gravel) = (0.0_f32, 0.0_f32);
     for wheel in &telemetry.wheels {
@@ -635,8 +639,6 @@ fn listen(
         }
     }
     dials.squeal.set(squeal);
-    let weight = physics.config.mass() * GRAVITY;
-    let clash = clash(&physics.impacts, weight, physics.gathered_for);
     let bending = bending(physics.bending / weight, physics.gathered_for);
     dials.crunch.set(clash.crunch.max(bending));
     dials.scrape.set(clash.scrape);
@@ -648,6 +650,8 @@ fn listen(
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Clash {
     crunch: f32,
+    /// Of wood or rubber.
+    knock: f32,
     /// Scraping on something hard, and on loose ground.
     scrape: f32,
     stones: f32,
@@ -660,8 +664,14 @@ fn clash(impacts: &[Impact], weight: f64, dt: f64) -> Clash {
         return clash;
     }
     for impact in impacts {
-        let blow = (impact.peak / weight - CRUNCH_FROM) / (CRUNCH_FULL - CRUNCH_FROM);
-        clash.crunch = clash.crunch.max(blow.clamp(0.0, 1.0) as f32);
+        let blow = impact.peak / weight;
+        let loud = |from: f64, full: f64| ((blow - from) / (full - from)).clamp(0.0, 1.0) as f32;
+        clash.crunch = clash.crunch.max(loud(CRUNCH_FROM, CRUNCH_FULL));
+        // They do not grind on the hull.
+        if matches!(impact.surface.kind, SurfaceKind::Wood | SurfaceKind::Rubber) {
+            clash.knock = clash.knock.max(loud(KNOCK_FROM, KNOCK_FULL));
+            continue;
+        }
         let load = (impact.impulse / (weight * dt)).min(1.0);
         let speed = (impact.slip.length() - SCRAPE_FROM) / (SCRAPE_FULL - SCRAPE_FROM);
         let grind = (load.sqrt() * speed.clamp(0.0, 1.0)) as f32;
@@ -950,6 +960,34 @@ mod tests {
         println!("scrape: sliding {sliding:.2}, at rest {after:.2}");
         assert!(sliding > 0.4 && after < 0.01, "{sliding} {after}");
         assert_eq!(loudest(&slide[660..]), 0.0, "a car at rest makes no noise");
+    }
+
+    #[test]
+    fn wood_and_rubber_knock_and_do_not_grind() {
+        let against = |kind, blow: f64| {
+            let weight = 10_000.0;
+            let impact = Impact {
+                point: DVec3::ZERO,
+                normal: DVec3::Z,
+                slip: DVec3::X * 10.0,
+                impulse: weight / 60.0,
+                peak: blow * weight,
+                surface: Surface {
+                    friction: 0.6,
+                    kind,
+                },
+            };
+            clash(&[impact], weight, 1.0 / 60.0)
+        };
+        // A cone at 15 m/s, a crate that is pushed along.
+        let (cone, pushed) = (
+            against(SurfaceKind::Rubber, 6.0),
+            against(SurfaceKind::Wood, 0.3),
+        );
+        assert!(cone.knock > 0.5 && cone.crunch < 0.1 && cone.scrape == 0.0);
+        assert_eq!(pushed, Clash::default());
+        let barrel = against(SurfaceKind::Metal, 6.0);
+        assert!(barrel.knock == 0.0 && barrel.scrape > 0.5);
     }
 
     #[test]

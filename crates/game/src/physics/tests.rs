@@ -898,3 +898,62 @@ fn a_bent_wing_stays_bent_until_the_flight_starts_again() {
     physics.gather();
     assert_eq!(physics.bending, 0.0, "straightening is not heard");
 }
+
+fn yard() -> Physics {
+    flat(include_str!("../../../../assets/worlds/yard.toml"))
+}
+
+/// How far each thing is from where it was put, in the order of the simulation.
+fn astray(physics: &Physics) -> Vec<f64> {
+    let there = |(id, put): (_, &Obstacle)| {
+        let now = physics.sim.thing(id).position;
+        now.distance(put.position)
+    };
+    physics.sim.things().map(there).collect()
+}
+
+fn farthest(physics: &Physics) -> f64 {
+    astray(physics).into_iter().fold(0.0, f64::max)
+}
+
+#[test]
+fn the_yard_stands_until_it_is_hit_and_stands_again_after_a_restart() {
+    let mut physics = yard();
+    drive(&mut physics, 0.0, 3.0, |_| ());
+    assert!(farthest(&physics) < 0.02, "{}", farthest(&physics));
+    for _ in 0..2 {
+        // Into the barrels, and into the wall of crates.
+        for (x, z) in [(0.0, -60.0), (-17.0, -25.0)] {
+            physics.place(x, z, 0.0);
+            physics.sim.set_velocity(physics.id, DVec3::NEG_Z * 20.0);
+            drive(&mut physics, 0.0, 2.0, |_| ());
+        }
+        let moved = astray(&physics).into_iter().filter(|d| *d > 0.5).count();
+        assert!(moved > 15, "only {moved} things were moved");
+        physics.restart();
+        assert!(farthest(&physics) < 1e-9);
+        drive(&mut physics, 0.0, 3.0, |_| ());
+        assert!(farthest(&physics) < 0.02, "{}", farthest(&physics));
+    }
+}
+
+#[test]
+fn things_are_drawn_between_two_steps_and_at_once_after_a_restart() {
+    let mut physics = yard();
+    let origin = Origin::default();
+    let first = |physics: &Physics, fraction| {
+        let drawn = physics.drawn_things(&origin, fraction).next();
+        drawn.expect("a cone").0
+    };
+    let start = first(&physics, 0.0);
+    // Off the first cone, on the left.
+    physics.place(-1.5, 46.0, 0.0);
+    physics.sim.set_velocity(physics.id, DVec3::NEG_Z * 15.0);
+    drive(&mut physics, 0.0, 0.5, |_| ());
+    let [before, half, after] = [0.0, 0.5, 1.0].map(|fraction| first(&physics, fraction));
+    assert!(before.distance(start) > 1.0 && before.distance(after) > 0.01);
+    assert!(half.distance(before.midpoint(after)) < 1e-4);
+    physics.restart();
+    assert_eq!(first(&physics, 0.0), start);
+    assert_eq!(first(&physics, 1.0), start);
+}

@@ -118,7 +118,8 @@ and serves no plane); things that break or dent, or are tied together; the sound
 2. **The simulation** (done): obstacles of every shape, fixed or not, with tests and a budget. The simulation no longer asks
    Rapier for contacts between steps, only shows rays where things are: outside a step the engine loses track of bodies that
    come and go. Two reference results changed for it, of boxes that slide, by 2 mm in 4 s.
-3. **The game**: drawing, `R`, sparks and sounds, a world `yard` full of them. Then the user tries it.
+3. **The game** (done): drawing, `R`, sparks and sounds, a world `yard` full of them. Wood and rubber
+   knock instead of grinding, and wheels leave no mark on what can move away.
 4. **The editor**: buttons for a barrel, a cone and a ball; round things drawn round; what moves told apart. Then the user tries it.
 5. **Documents**, with decision 0023.
 

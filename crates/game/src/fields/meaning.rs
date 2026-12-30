@@ -299,9 +299,6 @@ mod tests {
             );
             worlds.push((name, world));
         }
-        // No shipped world has things that move yet.
-        let round = "[[obstacles]]\nname = \"barrel\"\nradius = 0.29\nheight = 0.88\nmass = 20.0\n";
-        worlds.push(("round".to_owned(), toml::from_str(round).unwrap()));
         explains(&WORLD, worlds);
         explains(&WORLD_LOOK, looks);
     }

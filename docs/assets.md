@@ -17,7 +17,7 @@ They are in [`assets/vehicles`](../assets/vehicles) and [`assets/worlds`](../ass
 
 | Vehicles | Worlds |
 |---|---|
-| `car`, `van`, `offroader`, `amphibian`; `plane`, `biplane`, `seaplane`, `jet`; `helicopter`, `seacopter`; `boat`, `trawler` | generated: `endless`, `archipelago`, `desert`, `alps`; flat: `proving`, `slalom` |
+| `car`, `van`, `offroader`, `amphibian`; `plane`, `biplane`, `seaplane`, `jet`; `helicopter`, `seacopter`; `boat`, `trawler` | generated: `endless`, `archipelago`, `desert`, `alps`; flat: `proving`, `slalom`, `yard` |
 
 `--vehicle` and `--world` take a **name** or a **path**:
 

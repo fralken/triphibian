@@ -141,6 +141,8 @@ pub struct Physics {
     altitude: Option<f64>,
     previous: Pose,
     current: Pose,
+    /// The same two of everything else that moves, in the order of the simulation.
+    things: Vec<[Pose; 2]>,
     start: Start,
     /// How far the angle of attack of the wing is above its stall angle (below, if negative),
     /// smoothed over a short time: what the stall warning goes by.
@@ -220,6 +222,7 @@ impl Physics {
             altitude,
             previous: pose,
             current: pose,
+            things: Vec::new(),
             start,
             wing_margin: -FAR,
             splashes: Vec::new(),
@@ -232,7 +235,15 @@ impl Physics {
             steps: 0,
         };
         physics.launch();
+        physics.find_things();
         physics
+    }
+
+    /// Takes the things for drawn where they are, as when they have just been put there.
+    fn find_things(&mut self) {
+        let sim = &self.sim;
+        let there = sim.things().map(|(id, _)| [pose(&sim.thing(id)); 2]);
+        self.things = there.collect();
     }
 
     /// Takes from the simulation what happened since this was last done.
@@ -412,6 +423,10 @@ impl Physics {
     fn step(&mut self) {
         self.previous = self.current;
         self.sim.step();
+        for ([previous, current], (id, _)) in self.things.iter_mut().zip(self.sim.things()) {
+            *previous = *current;
+            *current = pose(&self.sim.thing(id));
+        }
         self.steps += 1;
         if self.is_plane() {
             let ease = 1.0 - (-STEP / WARNING_DELAY).exp();
@@ -430,8 +445,11 @@ impl Physics {
         }
     }
 
-    /// Back to where the drive or flight began, with the bodywork as new.
+    /// Back to where the drive or flight began, with the bodywork as new, and everything that was
+    /// pushed about back in its place.
     pub fn restart(&mut self) {
+        self.sim.restore_things();
+        self.find_things();
         self.sim.repair(self.id);
         self.place(self.start.x, self.start.z, self.start.yaw);
         self.launch();
@@ -543,15 +561,17 @@ impl Physics {
 
     /// Where to draw the car, `fraction` of the way from the previous step to the latest one.
     pub fn drawn_pose(&self, origin: &Origin, fraction: f32) -> (Vec3, Quat) {
-        let position = self
-            .previous
-            .position
-            .lerp(self.current.position, f64::from(fraction));
-        let rotation = self
-            .previous
-            .rotation
-            .slerp(self.current.rotation, f64::from(fraction));
-        (origin.drawn(position), rotation.as_quat())
+        between([self.previous, self.current], origin, fraction)
+    }
+
+    /// The same for the other things that move, in the order of the simulation.
+    pub fn drawn_things(
+        &self,
+        origin: &Origin,
+        fraction: f32,
+    ) -> impl Iterator<Item = (Vec3, Quat)> {
+        let things = self.things.iter();
+        things.map(move |poses| between(*poses, origin, fraction))
     }
 
     /// Puts the car at rest on whatever is at (x, z), heading `yaw` radians left of -z, tilted
@@ -615,6 +635,14 @@ impl Physics {
 fn heading(rotation: DQuat) -> f64 {
     let nose = rotation * DVec3::NEG_Z;
     (-nose.x).atan2(-nose.z)
+}
+
+/// Where to draw what moved from the first of these poses to the second, `fraction` of the way.
+fn between([previous, current]: [Pose; 2], origin: &Origin, fraction: f32) -> (Vec3, Quat) {
+    let fraction = f64::from(fraction);
+    let position = previous.position.lerp(current.position, fraction);
+    let rotation = previous.rotation.slerp(current.rotation, fraction);
+    (origin.drawn(position), rotation.as_quat())
 }
 
 fn pose(state: &VehicleState) -> Pose {

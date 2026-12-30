@@ -111,7 +111,9 @@ fn lay(
         let strength = wheel.skid_intensity();
         let Some(contact) = wheel
             .contact
-            .filter(|contact| strength > FAINTEST && !physics.under_water(contact.point))
+            // A mark on something that moves would stay behind in the air.
+            .filter(|contact| strength > FAINTEST && !contact.loose)
+            .filter(|contact| !physics.under_water(contact.point))
         else {
             skids.ribbon.cut(track);
             continue;

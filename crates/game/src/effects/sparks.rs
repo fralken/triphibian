@@ -68,11 +68,14 @@ impl Default for Store {
     }
 }
 
-/// What comes off a hull, of metal or not, that scrapes on a surface.
-fn thrown(metal: bool, surface: SurfaceKind) -> Thrown {
+/// What comes off a hull, of metal or not, that scrapes on a surface, if anything does.
+fn thrown(metal: bool, surface: SurfaceKind) -> Option<Thrown> {
     match surface {
-        SurfaceKind::Asphalt | SurfaceKind::Rock | SurfaceKind::Metal if metal => Thrown::Sparks,
-        _ => Thrown::Dust,
+        SurfaceKind::Wood | SurfaceKind::Rubber => None,
+        SurfaceKind::Asphalt | SurfaceKind::Rock | SurfaceKind::Metal if metal => {
+            Some(Thrown::Sparks)
+        }
+        _ => Some(Thrown::Dust),
     }
 }
 
@@ -208,7 +211,9 @@ fn steer(
             if physics.under_water(impact.point) {
                 continue;
             }
-            let thrown = thrown(metal, impact.surface.kind);
+            let Some(thrown) = thrown(metal, impact.surface.kind) else {
+                continue;
+            };
             let load = impact.impulse / (weight * dt);
             let many = amount(thrown, load, impact.slip.length(), dt);
             match thrown {
@@ -280,11 +285,14 @@ mod tests {
     fn metal_sparks_on_hard_surfaces_and_raises_dust_on_the_others() {
         use SurfaceKind::{Asphalt, Grass, Gravel, Ice, Metal, Rock, Sand, Snow};
         for hard in [Asphalt, Rock, Metal] {
-            assert_eq!(thrown(true, hard), Thrown::Sparks);
-            assert_eq!(thrown(false, hard), Thrown::Dust);
+            assert_eq!(thrown(true, hard), Some(Thrown::Sparks));
+            assert_eq!(thrown(false, hard), Some(Thrown::Dust));
         }
         for soft in [Grass, Gravel, Sand, Snow, Ice] {
-            assert_eq!(thrown(true, soft), Thrown::Dust);
+            assert_eq!(thrown(true, soft), Some(Thrown::Dust));
+        }
+        for clean in [SurfaceKind::Wood, SurfaceKind::Rubber] {
+            assert_eq!(thrown(true, clean), None);
         }
     }
 

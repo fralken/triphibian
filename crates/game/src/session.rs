@@ -329,7 +329,7 @@ mod tests {
                 .afloat();
             for world in &worlds {
                 let loaded = load(&choice(vehicle, world), &assets());
-                let flat = ["proving", "slalom"].contains(&world.as_str());
+                let flat = ["proving", "slalom", "yard"].contains(&world.as_str());
                 match loaded {
                     Ok(_) => assert!(!(flat && floats), "{vehicle} floats in {world}"),
                     // The desert is too dry as well.
