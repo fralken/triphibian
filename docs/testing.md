@@ -40,7 +40,8 @@ resources. Every shipped vehicle is put in every shipped world and must start or
 leaves the session as it was; the coordinates on the screen lead back to the same place. What the instruments say is a function
 of the simulation (`hud/readings.rs`), tested for each kind of vehicle.
 
-Every number of every file is written back unchanged by the panel and must give the same vehicle. In
+Every number of every file is written back unchanged by the panel and must give the same vehicle. The editor changes every row of
+every shipped file: that line alone may differ, and no comment may be lost or leave its column. In
 `crates/sim/tests`, every shipped vehicle is replaced by itself while it moves and must go on as if nothing had happened, within 1 cm after 4 s.
 
 One test reads the sources of the game: a system in `Startup`, or a `Local` that is not in its list, would show only when somebody

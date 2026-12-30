@@ -31,7 +31,10 @@ const CRUISE: f64 = 0.6;
 
 /// Lets go of all the controls, for another session.
 pub fn forget(world: &mut World) {
-    let time = world.resource::<Stick>().time;
+    // The editor has none.
+    let Some(time) = world.get_resource::<Stick>().map(|stick| stick.time) else {
+        return;
+    };
     world.insert_resource(Pedals {
         steer_time: time,
         ..Pedals::default()

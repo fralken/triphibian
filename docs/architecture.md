@@ -105,10 +105,13 @@ was asked for, and `Simulation::moved` is what came out, by which control surfac
 
 ```text
 game/src/
-  main, session                        the program, and the vehicle and world that it runs now
+  lib                                  the crate is a library with two programs: main (the game) and bin/triphibian-editor
+  game, session                        the game, and the vehicle and world that it runs now
+  editor/                              the editor: a text changed piece by piece, and the pair of files being edited
   physics/, scene                      the simulation, and where things are drawn
   input, camera, audio                 the player
   menu/, hud/, panel/, style           what is on the screen besides the world: see interface.md
+  fields/                              the numbers of a file as fields, for the panel and the editor
   files/       library, vehicle_look, world_look      finding and reading the files
   world/       terrain, water, sky, clouds, flat, and their shaders
   view/        the vehicle as drawn

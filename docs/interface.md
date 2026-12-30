@@ -60,7 +60,7 @@ the automatic navigation of Bevy strayed out of the menu in a trial.
 1. `menu/draft.rs`: the row in `Row` and `ROWS`, then what it does in `step` and `text`. If it does not always count, say when in
    `counts`; if it has a bar, its ends in `scale`.
 2. `menu/widgets.rs`: a line in `screen`, as `choice`, `amount` (with a bar) or `action`; a hint if the name is not enough.
-3. If it is about the session: a field in `Choice`, used in `load` or `install`, and an option in `main.rs` with its line in the README.
+3. If it is about the session: a field in `Choice`, used in `load` or `install`, and an option in `game.rs` with its line in the README.
 
 ## The instruments
 
@@ -91,7 +91,7 @@ for each kind of vehicle; what holds only for some of a kind is a note below it.
 ## The parameters panel
 
 It shows the numbers of the file of the vehicle and changes them while it moves. No number is listed in the code: the groups and the
-rows are the tables and the lines of the file (`panel/table.rs`), so a new key appears by itself.
+rows are the tables and the lines of the file (`fields/table.rs`), so a new key appears by itself.
 
 1. A number is dragged or typed. It is written into a copy of the file, as a TOML table.
 2. The copy is read by the same function as a file, with the same checks. If it is refused, the reason is written under the row and
@@ -105,15 +105,15 @@ Nothing is written to disk. Dents are lost at each change.
 **Names, units and explanations** are data, in [parameters.toml](../assets/docs/parameters.toml). A test checks that it covers every
 number of every shipped vehicle and nothing else. A new key of a vehicle file needs an entry there.
 
-**Mouse and keys.** While the pointer is over the panel or a number is typed, `hush` clears mouse or keys right after Bevy has read them, so
+**Mouse and keys.** While the pointer is over the panel or a number is typed, `hush` (`fields/taken.rs`) clears mouse or keys right after Bevy has read them, so
 no other system has to know of the panel. The gamepad always drives.
 
 **Limits.** A number goes up to ten times the largest of its line. Every number of every shipped vehicle was tried up to there without a
 panic; one that is a million times too large keeps the simulator busy for minutes. A new shell takes a few steps to hang its weight on
 the hull, so a jet rises by some 11 cm if a number is dragged for a second.
 
-**To add a tool with `egui`:** a system in `EguiPrimaryContextPass`, as `panel::show`. The style is already set, once for each camera
-(`dress`). `bevy_egui` finds only the first camera by itself, so `attach` gives its context to that of each session.
+**To add a tool with `egui`:** what tools have in common is in `fields/`: rows, explanations, look, and what they keep of mouse and keys. Each is a system in `EguiPrimaryContextPass`, as `panel::show`. The style is already set, once for each camera
+(`paint::dress`). `bevy_egui` finds only the first camera by itself, so `attach` gives its context to that of each session.
 
 ## What is not there
 

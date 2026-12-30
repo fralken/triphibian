@@ -102,8 +102,8 @@ mod tests {
     use std::path::Path;
 
     use super::*;
+    use crate::fields::table;
     use crate::files::library;
-    use crate::panel::table;
 
     #[test]
     fn the_file_explains_every_number_of_every_vehicle_and_nothing_else() {

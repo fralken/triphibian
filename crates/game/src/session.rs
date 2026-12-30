@@ -114,12 +114,20 @@ pub struct Loaded {
 
 /// Reads what was chosen, or says what is wrong with it.
 pub fn load(choice: &Choice, assets: &Path) -> Result<Loaded, String> {
-    let (mut vehicle, look, files) =
-        library::vehicle(&choice.vehicle, assets).map_err(|e| e.to_string())?;
+    let vehicle = library::vehicle(&choice.vehicle, assets).map_err(|e| e.to_string())?;
+    let world = library::world(&choice.world, assets).map_err(|e| e.to_string())?;
+    join(choice, vehicle, world)
+}
+
+/// Puts together a vehicle and a world that have been read, or says why they do not go together.
+fn join(
+    choice: &Choice,
+    (mut vehicle, look, files): (VehicleConfig, VehicleLook, Files),
+    (world, world_look): (WorldFile, WorldLook),
+) -> Result<Loaded, String> {
     if choice.rigid {
         vehicle.make_rigid();
     }
-    let (world, world_look) = library::world(&choice.world, assets).map_err(|e| e.to_string())?;
     let scene = match world {
         WorldFile::Generated(config) => {
             let world = EndlessWorld::from_config(choice.seed, &config)

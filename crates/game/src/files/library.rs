@@ -54,19 +54,122 @@ const WORLDS: [BuiltIn; 2] = [
 
 /// The two texts found for a name or a path, and where they came from, for messages. Those of the
 /// vehicle stay at hand for the parameters panel.
-#[derive(Resource, Clone, Debug)]
+#[derive(Resource, Clone, Debug, PartialEq)]
 pub struct Files {
     /// What the physics reads.
     text: String,
     from: String,
     /// How it is drawn, if it says.
     look: Option<(String, String)>,
+    /// The first of the two files, unless they are part of the program.
+    path: Option<PathBuf>,
 }
 
 impl Files {
     /// What the physics reads.
     pub fn text(&self) -> &str {
         &self.text
+    }
+
+    /// How it is drawn, if there is a file that says so.
+    pub fn look_text(&self) -> Option<&str> {
+        self.look.as_ref().map(|look| look.0.as_str())
+    }
+
+    /// Where it is on disk, unless it is part of the program.
+    pub fn path(&self) -> Option<&Path> {
+        self.path.as_deref()
+    }
+
+    /// The same files with other texts in them.
+    pub fn with(&self, text: String, look: Option<String>) -> Self {
+        let from = || {
+            let beside = self.path.as_deref().map(look_beside);
+            beside.map_or("the look".into(), |path| path.display().to_string())
+        };
+        Self {
+            text,
+            look: look.map(|look| {
+                let known = self.look.as_ref().map(|look| look.1.clone());
+                (look, known.unwrap_or_else(from))
+            }),
+            ..self.clone()
+        }
+    }
+
+    /// The same texts, to be kept at `path`.
+    pub fn at(self, path: PathBuf) -> Self {
+        let beside = look_beside(&path).display().to_string();
+        Self {
+            text: self.text,
+            from: path.display().to_string(),
+            look: self.look.map(|look| (look.0, beside)),
+            path: Some(path),
+        }
+    }
+
+    /// The files at this path as they are on disk, or `None` if there is none.
+    pub fn on_disk(path: &Path) -> Result<Option<Self>, String> {
+        let Some(text) = read(path)? else {
+            return Ok(None);
+        };
+        let beside = look_beside(path);
+        Ok(Some(Self {
+            text,
+            from: path.display().to_string(),
+            look: read(&beside)?.map(|look| (look, beside.display().to_string())),
+            path: Some(path.to_owned()),
+        }))
+    }
+
+    /// Writes both files. They are written beside the old ones first, which are replaced only when all of
+    /// it is on the disk, so that nothing is lost if something goes wrong on the way.
+    pub fn write(&self) -> Result<(), String> {
+        let path = self.path.as_deref().ok_or("it has no file yet")?;
+        let texts = [
+            (path.to_owned(), Some(self.text.as_str())),
+            (look_beside(path), self.look_text()),
+        ];
+        let mut ready = Vec::new();
+        for (path, text) in &texts {
+            let Some(text) = text else { continue };
+            let beside = path.with_extension("toml.new");
+            let written = fs::write(&beside, text);
+            ready.push((beside, path));
+            if let Err(error) = written {
+                for (beside, _) in &ready {
+                    let _ = fs::remove_file(beside);
+                }
+                return Err(format!("{}: {error}", path.display()));
+            }
+        }
+        for (beside, path) in ready {
+            fs::rename(beside, path).map_err(|e| format!("{}: {e}", path.display()))?;
+        }
+        Ok(())
+    }
+
+    /// The vehicle that they describe, and how it is drawn.
+    pub fn vehicle(&self) -> Result<(VehicleConfig, VehicleLook), String> {
+        let vehicle = self
+            .config(&self.text)
+            .map_err(|e| format!("{}: {e}", self.from))?;
+        let look = self.look(&vehicle)?;
+        Ok((vehicle, look))
+    }
+
+    /// The world that they describe, and how it is drawn.
+    pub fn world(&self) -> Result<(WorldFile, WorldLook), String> {
+        let from = &self.from;
+        let world = WorldFile::from_toml(&self.text).map_err(|e| format!("{from}: {e}"))?;
+        let Some((text, from)) = &self.look else {
+            return Ok((world, WorldLook::default()));
+        };
+        let look = WorldLook::from_toml(text).map_err(|e| format!("{from}: {e}"))?;
+        match look.obstacles.keys().find(|name| !has(&world, name)) {
+            Some(name) => Err(format!("{from}: the world has no obstacle called {name:?}")),
+            None => Ok((world, look)),
+        }
     }
 
     /// The vehicle described by `text`, which is that of the file or another version of it.
@@ -100,18 +203,6 @@ fn look_beside(path: &Path) -> PathBuf {
     path.with_extension("look.toml")
 }
 
-fn on_disk(path: &Path) -> Result<Option<Files>, String> {
-    let Some(text) = read(path)? else {
-        return Ok(None);
-    };
-    let beside = look_beside(path);
-    Ok(Some(Files {
-        text,
-        from: path.display().to_string(),
-        look: read(&beside)?.map(|look| (look, beside.display().to_string())),
-    }))
-}
-
 /// The names that can be asked for: those built in, and those of the files in `folder`.
 fn names(folder: &Path, built_in: &[BuiltIn]) -> Vec<String> {
     let mut names: Vec<String> = built_in.iter().map(|b| b.0.to_owned()).collect();
@@ -141,9 +232,10 @@ pub fn worlds(assets: &Path) -> Vec<String> {
 /// Finds what was asked for. Anything with a folder or `.toml` in it is a path; the rest is a name.
 fn find(asked: &str, folder: &Path, built_in: &[BuiltIn]) -> Result<Files, String> {
     if asked.ends_with(".toml") || Path::new(asked).components().count() > 1 {
-        return on_disk(Path::new(asked))?.ok_or_else(|| format!("there is no file {asked}"));
+        return Files::on_disk(Path::new(asked))?
+            .ok_or_else(|| format!("there is no file {asked}"));
     }
-    if let Some(found) = on_disk(&folder.join(format!("{asked}.toml")))? {
+    if let Some(found) = Files::on_disk(&folder.join(format!("{asked}.toml")))? {
         return Ok(found);
     }
     if let Some((name, text, look)) = built_in.iter().find(|b| b.0 == asked) {
@@ -151,10 +243,21 @@ fn find(asked: &str, folder: &Path, built_in: &[BuiltIn]) -> Result<Files, Strin
             text: (*text).to_owned(),
             from: format!("built-in {name}"),
             look: look.map(|look| (look.to_owned(), format!("built-in look of {name}"))),
+            path: None,
         });
     }
     let known = names(folder, built_in).join(", ");
     Err(format!("{asked:?} is not one of: {known}"))
+}
+
+/// The files of the vehicle of this name or path.
+pub fn vehicle_files(asked: &str, assets: &Path) -> Result<Files, String> {
+    find(asked, &assets.join("vehicles"), &VEHICLES)
+}
+
+/// The files of the world of this name or path.
+pub fn world_files(asked: &str, assets: &Path) -> Result<Files, String> {
+    find(asked, &assets.join("worlds"), &WORLDS)
 }
 
 /// The vehicle of this name or path, how it is drawn, and the files that say so.
@@ -162,14 +265,11 @@ pub fn vehicle(
     asked: &str,
     assets: &Path,
 ) -> Result<(VehicleConfig, VehicleLook, Files), Box<dyn Error>> {
-    let found = find(asked, &assets.join("vehicles"), &VEHICLES)?;
-    let vehicle = found
-        .config(&found.text)
-        .map_err(|e| format!("{}: {e}", found.from))?;
+    let found = vehicle_files(asked, assets)?;
     if found.look.is_none() {
         info!("{} has no look: drawn as the shipped vehicle", found.from);
     }
-    let look = found.look(&vehicle)?;
+    let (vehicle, look) = found.vehicle()?;
     Ok((vehicle, look, found))
 }
 
@@ -183,22 +283,11 @@ fn has(world: &WorldFile, name: &str) -> bool {
 
 /// The world of this name or path, and how it is drawn.
 pub fn world(asked: &str, assets: &Path) -> Result<(WorldFile, WorldLook), Box<dyn Error>> {
-    let found = find(asked, &assets.join("worlds"), &WORLDS)?;
-    let world = WorldFile::from_toml(&found.text).map_err(|e| format!("{}: {e}", found.from))?;
-    let look = match found.look {
-        Some((text, from)) => {
-            let look = WorldLook::from_toml(&text).map_err(|e| format!("{from}: {e}"))?;
-            if let Some(name) = look.obstacles.keys().find(|name| !has(&world, name)) {
-                return Err(format!("{from}: the world has no obstacle called {name:?}").into());
-            }
-            look
-        }
-        None => {
-            info!("{} has no look: drawn as the shipped world", found.from);
-            WorldLook::default()
-        }
-    };
-    Ok((world, look))
+    let found = world_files(asked, assets)?;
+    if found.look.is_none() {
+        info!("{} has no look: drawn as the shipped world", found.from);
+    }
+    Ok(found.world()?)
 }
 
 #[cfg(test)]

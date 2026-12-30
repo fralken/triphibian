@@ -6137,6 +6137,7 @@ dependencies = [
  "indexmap",
  "toml_datetime",
  "toml_parser",
+ "toml_writer",
  "winnow",
 ]
 
@@ -6272,6 +6273,7 @@ dependencies = [
  "keepawake",
  "serde",
  "toml",
+ "toml_edit",
  "triphibian-sim",
 ]
 

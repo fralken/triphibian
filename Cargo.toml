@@ -23,6 +23,8 @@ criterion = { version = "0.8.2", default-features = false, features = ["cargo_be
 proptest = { version = "1.12", default-features = false, features = ["std"] }
 serde = { version = "1.0", features = ["derive"] }
 toml = "1.2"
+# Changes a file without touching the rest of it, comments included.
+toml_edit = "0.25"
 rapier3d-f64 = { version = "0.36.1", features = ["enhanced-determinism"] }
 
 [workspace.lints.rust]

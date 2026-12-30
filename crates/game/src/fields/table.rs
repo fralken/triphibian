@@ -16,7 +16,10 @@ pub struct Row {
     pub path: Vec<Step>,
 }
 
-/// A table of the file, or one of several with the same name.
+/// The name of the group of the keys outside any table.
+pub const GENERAL: &str = "general";
+
+/// A table of the file, one of several with the same name, or the keys outside any table.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Group {
     pub name: String,
@@ -68,10 +71,20 @@ pub fn groups(file: &Table) -> Vec<Group> {
         gather(value, String::new(), path.clone(), &mut rows);
         groups.push(Group { name, path, rows });
     };
-    for (key, value) in file {
+    // They stand before the first table, and go in one group without a path of its own.
+    let is_table = |value: &Value| match value {
+        Value::Array(list) => !list.is_empty() && list.iter().all(Value::is_table),
+        value => value.is_table(),
+    };
+    let loose = file.iter().filter(|(_, value)| !is_table(value));
+    let loose: Table = loose.map(|(k, v)| (k.clone(), v.clone())).collect();
+    if !loose.is_empty() {
+        group(GENERAL.into(), &Value::Table(loose), Vec::new());
+    }
+    for (key, value) in file.iter().filter(|(_, value)| is_table(value)) {
         let path = vec![Step::Key(key.clone())];
         match value {
-            Value::Array(list) if list.iter().all(Value::is_table) => {
+            Value::Array(list) => {
                 for (at, value) in list.iter().enumerate() {
                     let path = [path.clone(), vec![Step::At(at)]].concat();
                     group(format!("{key} {}", at + 1), value, path);
@@ -144,6 +157,19 @@ mod tests {
                 "axles 1: position, suspension › travel",
                 "axles 2: position, steered",
             ]
+        );
+    }
+
+    #[test]
+    fn keys_outside_any_table_are_one_group() {
+        let file: Table =
+            toml::from_str("hour = 10.0\nsize = [1.0, 2.0]\n[sea]\nclear = 6.0").unwrap();
+        let groups = groups(&file);
+        let names: Vec<_> = groups.iter().map(|g| (&*g.name, g.rows.len())).collect();
+        assert_eq!(names, [(GENERAL, 2), ("sea", 1)]);
+        assert_eq!(
+            value(&file, &groups[0].rows[0].path),
+            Some(&Value::Float(10.0))
         );
     }
 
