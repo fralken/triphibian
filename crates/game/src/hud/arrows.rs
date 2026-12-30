@@ -51,6 +51,10 @@ pub(super) fn spawn(hud: &mut ChildSpawnerCommands, physics: &Physics) {
     let lines = match physics.config {
         VehicleConfig::Car(_) => {
             let mut lines = wheels.to_vec();
+            if !physics.config.surfaces().is_empty() {
+                lines.push(("cyan", "water on the fin and the leg", AIR));
+                lines.push(("magenta", "one of them has stalled", SEPARATED));
+            }
             if physics.config.outboard().is_some() {
                 lines.push(("white", "thrust of the propeller", THRUST));
             }

@@ -324,6 +324,7 @@ mod tests {
     use triphibian_sim::{BoatConfig, CarConfig, PlaneConfig};
 
     use super::*;
+    use triphibian_sim::FoilSpec;
 
     fn standard(vehicle: &VehicleConfig) -> VehicleLook {
         VehicleLook::standard(vehicle).expect("a sound look")
@@ -420,7 +421,16 @@ mod tests {
             let all: Vec<Vec3> = parts.iter().flat_map(|p| p.1.clone()).collect();
             let (low, high) = box_of(&all);
             assert!((high.y - half.y).abs() < 1e-3, "{high} against {half}");
-            let out = (low.abs().max(high.abs()) - half).max_element();
+            // A car that swims has a fin under the box, which is drawn as deep as it is.
+            let mut under = half;
+            if let VehicleConfig::Car(car) = &vehicle {
+                let foot = |s: &FoilSpec| (0.5 * s.span - s.position.y) as f32;
+                let fins = car.strips();
+                let fins = fins.iter().filter(|s| s.control.is_none()).map(foot);
+                under.y = fins.fold(half.y, f32::max);
+                assert!((-low.y - under.y).abs() < 0.03, "{low} against {under}");
+            }
+            let out = (-low - under).max(high - half).max_element();
             assert!(out < 0.03, "{low} {high} outside {half}");
             if let VehicleConfig::Boat(boat) = &vehicle {
                 let deck = parts.iter().find(|(p, _)| p.paint == "deck");

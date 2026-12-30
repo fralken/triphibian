@@ -8,9 +8,9 @@ use super::attachments::{giving, wheel_parts};
 use crate::error::require;
 use crate::{
     AttachmentSpec, AttachmentsConfig, AxleConfig, BodyConfig, BrakeConfig, BuoyancyConfig,
-    ConfigError, Drag, Drivetrain, EngineConfig, Floating, ForceModel, GRAVITY, GearboxConfig,
-    HullPart, Outboard, OutboardConfig, RunningGear, ShellConfig, SteeringConfig, TractionConfig,
-    TyreConfig, VehicleSpec, WheelConfig,
+    ConfigError, Drag, Drivetrain, EngineConfig, Floating, Foil, FoilControl, FoilSpec, ForceModel,
+    GRAVITY, GearboxConfig, HullPart, Outboard, OutboardConfig, RunningGear, ShellConfig,
+    SteeringConfig, SurfaceConfig, TractionConfig, TyreConfig, VehicleSpec, WheelConfig,
 };
 
 /// The car shipped with the simulator, also used by the tests.
@@ -45,6 +45,9 @@ pub struct CarConfig {
     /// steering wheel with the road wheels, and pushes only where it is wet.
     #[serde(default)]
     pub outboard: Option<OutboardConfig>,
+    /// Fins under a hull that floats. One moved by the helm turns as far as the outboard engine.
+    #[serde(default)]
+    pub surfaces: Vec<SurfaceConfig>,
     /// Bodywork that can be dented. Without it the hull is rigid.
     #[serde(default)]
     pub shell: Option<ShellConfig>,
@@ -102,6 +105,20 @@ impl CarConfig {
         if let Some(outboard) = &self.outboard {
             outboard.check()?;
         }
+        self.surfaces.iter().try_for_each(SurfaceConfig::check)?;
+        require(&[
+            (
+                self.surfaces.is_empty() || self.buoyancy.is_some(),
+                "a car with surfaces must float, as they are fins in the water: it needs [buoyancy]",
+            ),
+            (
+                self.surfaces.iter().all(|s| match s.control {
+                    None => true,
+                    Some(control) => control == FoilControl::Helm && self.outboard.is_some(),
+                }),
+                "only the helm moves the surfaces of a car, with an [outboard]",
+            ),
+        ])?;
         self.shell.map_or(Ok(()), |shell| {
             shell.check(body.half_extents, body.mass, body.centre_of_mass, None)
         })
@@ -146,6 +163,12 @@ impl CarConfig {
         wheels.chain(outboard).collect()
     }
 
+    /// Every surface, mirrored ones included, in hull coordinates.
+    pub fn strips(&self) -> Vec<FoilSpec> {
+        let travel = self.outboard.map_or(0.0, |o| o.max_angle.to_radians());
+        SurfaceConfig::strips(&self.surfaces, |_, _| travel)
+    }
+
     fn running_gear(&self) -> RunningGear {
         RunningGear::new(
             &self.axles,
@@ -173,6 +196,9 @@ impl CarConfig {
         if let Some(outboard) = self.outboard {
             // After the car, whose engine is the first in the telemetry.
             models.push(Box::new(Outboard::new(outboard)));
+        }
+        for strip in self.strips() {
+            models.push(Box::new(Foil::new(strip)));
         }
         VehicleSpec {
             centre_of_mass,

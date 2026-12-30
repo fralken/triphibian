@@ -279,7 +279,7 @@ pub const TOGETHER: [(&str, &[&str]); 2] = [
         "wheels",
         &["gear", "steering", "wheel", "tyre", "wheels", "struts"],
     ),
-    ("outboard engine", &["outboard", "buoyancy"]),
+    ("outboard engine", &["outboard", "buoyancy", "surfaces"]),
 ];
 
 /// Where the strength of the wheels is.

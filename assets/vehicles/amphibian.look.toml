@@ -59,6 +59,13 @@ paint = "hull"
 floor = -0.02
 rise = 0.15
 
+# The fin that keeps it on its course.
+[[parts]]
+shape = "box"
+paint = "hull"
+size = [0.04, 0.17, 2.0]
+at = [0.0, -0.465, 0.8]
+
 # The upper body, which follows the plan of the hull, and the raised foredeck up to the windscreen.
 [[parts]]
 shape = "slab"
@@ -143,6 +150,14 @@ paint = "dark"
 mount = "engine"
 size = [0.11, 0.11, 0.26]
 at = [0.0, -0.3, 0.02]
+
+# The tip of the leg, below the gear case.
+[[parts]]
+shape = "box"
+paint = "dark"
+mount = "engine"
+size = [0.03, 0.13, 0.2]
+at = [0.0, -0.41, 0.03]
 
 # Four arms.
 [[parts]]

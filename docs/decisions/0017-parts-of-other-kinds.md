@@ -9,7 +9,7 @@ a boat's propeller. Controls, instruments and camera go by kind.
 
 ## Decision
 - **The three kinds stay, with optional parts.** A plane may have `[floats]`, and then needs no wheels; a car that
-  floats may have an `[outboard]`. The kind follows from the keys: `axles` make a car, else `outboard` a boat,
+  floats may have an `[outboard]`, and fins to steer by. The kind follows from the keys: `axles` make a car, else `outboard` a boat,
   else `surfaces` a plane.
 - **The game asks what a vehicle can do**, not what it is called: whether it lives on the water (`afloat`), has
   wheels (`has_wheels`), has a propeller in the water (`outboard`), and which hulls meet the water (`hulls`).

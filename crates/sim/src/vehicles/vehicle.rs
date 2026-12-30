@@ -102,7 +102,7 @@ impl VehicleConfig {
     /// it hangs on. A vehicle that does not bend has indices too, but no [attachments](Self::attached).
     pub fn held_strips(&self) -> Vec<(FoilSpec, Option<usize>)> {
         match self {
-            Self::Car(_) => Vec::new(),
+            Self::Car(car) => car.strips().into_iter().map(|s| (s, None)).collect(),
             Self::Plane(plane) => plane.held_strips(),
             Self::Boat(boat) => boat.strips().into_iter().map(|s| (s, None)).collect(),
             Self::Helicopter(helicopter) => helicopter.held_strips(),
@@ -112,7 +112,7 @@ impl VehicleConfig {
     /// The surfaces that the [strips](Self::held_strips) are made from, in the same order: a mirrored one gives two.
     pub fn surfaces(&self) -> &[SurfaceConfig] {
         match self {
-            Self::Car(_) => &[],
+            Self::Car(car) => &car.surfaces,
             Self::Plane(plane) => &plane.surfaces,
             Self::Boat(boat) => &boat.surfaces,
             Self::Helicopter(helicopter) => &helicopter.surfaces,

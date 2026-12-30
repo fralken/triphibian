@@ -127,8 +127,6 @@ worlds and in generated ones.
 
 - No scenario of the lab drives on the generated world, or in the wind.
 - No plane with both wheels and floats has been tuned.
-- The amphibious car hardly answers the helm afloat at full throttle; at half throttle it turns well. A fin under the hull, as
-  the boat has, may be what it lacks.
 - The instruments and sound of the amphibious car change at once: wheels that touch and leave the bottom in the
   shallows could make them flicker.
 - The helicopter afloat drifts at 0.5 m/s, pushed by its tail rotor, and its rotor turns on unharmed after it has turned over.

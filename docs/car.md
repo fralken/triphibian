@@ -140,7 +140,7 @@ The share is fixed. An axle does not get more when the other spins, and there is
 
 Any car with a `[buoyancy]` table floats ([water.md](water.md)). [`amphibian.toml`](../assets/vehicles/amphibian.toml)
 also moves there: it is the standard car with a hull that floats higher, a V bottom, a bow that narrows, and the
-`[outboard]` of a [boat](boat.md) under the tail.
+`[outboard]` of a [boat](boat.md) under the tail, with a fin and a steering leg.
 
 **There is no switch between road and water.** Wheels and propeller take the same pedals and the same
 steering all the time, and each pushes when it has something to push on. Near the shore both do, which helps
@@ -151,13 +151,21 @@ touches the ground**. Then the instruments, the sound and the reversing light fo
 since that of the wheels runs free, and the camera stays level instead of nodding with every wave.
 
 The balance decides how it swims. With the centre of mass 0.1 m behind the middle it does 4 m/s; at 0.3 m the bow
-rises and it planes at 8.8; at 0.4 m it no longer turns.
+rises and it planes at 8.2.
+
+**Two `[[surfaces]]` hold it on its course**, as on the boat: a fin of 2 m under the hull, 0.2 m above the road, and the leg of the
+propeller, which the helm turns like a rudder. The bottom alone hardly resists going sideways. Without them, at full
+throttle on a calm sea, the car went straight on for 8 s with the helm hard over and then span round at 60 degrees per second; in waves it span at
+once. With the fin alone it either hardly turned or span, by where the fin was: it takes both. A car may have such surfaces only if it floats. In the air they do next
+to nothing, and the fin, like that of the boat, touches nothing solid.
 
 | Check | Result |
 |---|---|
-| top speed, calm sea | 8.8 m/s (32 km/h) |
-| the same, waves of 0.3 to 1 m | 4.3 to 8.4 m/s |
-| in, half a turn and out again, beaches of 5, 10 and 30 % | always; dry 2.4 to 4.1 s after the shore |
+| top speed, calm sea | 8.2 m/s (30 km/h) |
+| the same, waves of 0.3 to 1 m | 4.7 to 7.7 m/s |
+| full helm from top speed, calm sea | 68 degrees in the first 3 s, then 25 per second on a radius of 11 m, sliding by 17 |
+| the same, waves of 0.3 and 1 m, 18 seas | 15 to 45 degrees per second, never on its side |
+| in, half a turn and out again, beaches of 5, 10 and 30 % | always; dry 2.1 to 4.0 s after the shore |
 | the same in waves of 0.3 and 1 m, on 12 % | 8 seas of 8 |
 | 0–100 km/h on the road | 4.8 s |
 

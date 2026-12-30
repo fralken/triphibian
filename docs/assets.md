@@ -58,6 +58,7 @@ copy** of the shipped file closest to what you want: [car.toml](../assets/vehicl
 |---|---|---|
 | `[floats]` | a plane or a helicopter | two floats. A helicopter has them in place of its `[skids]`, and then lives on the water. In a plane the wheels (`[[gear]]`, `[steering]`, `[wheel]` and `[tyre]`, all four together) can be left out, and the plane then starts on the water |
 | `[outboard]` | a car with `[buoyancy]` | the propeller of a boat, on the same pedals and steering as the wheels |
+| `[[surfaces]]` | a car with `[buoyancy]` | fins in the water, with the keys of those of a boat. With an `[outboard]` the `"helm"` can turn them. Without a fin the car [spins round](car.md#a-car-that-swims) |
 
 The keys of `[floats]`, all needed, in metres and degrees; the shape is explained in [water.md](water.md#floats-and-their-step):
 
@@ -152,7 +153,7 @@ Beside the first vehicle of each kind there are others that are nothing but file
 | [offroader](../assets/vehicles/offroader.toml), [look](../assets/vehicles/offroader.look.toml) | `car` | `drive_share` on both axles, larger wheels on longer springs: [which wheels drive](car.md#which-wheels-drive) |
 | [biplane](../assets/vehicles/biplane.toml), [look](../assets/vehicles/biplane.look.toml) | `plane` | a second wing is two more `[[surfaces]]`; lighter and shorter, it takes off sooner and rolls more than twice as fast |
 | [trawler](../assets/vehicles/trawler.toml), [look](../assets/vehicles/trawler.look.toml) | `boat` | more than five times as heavy, with a hull box up to the roof of the wheelhouse; it pushes through the water at 17 km/h where the motorboat planes at 60 |
-| [amphibian](../assets/vehicles/amphibian.toml), [look](../assets/vehicles/amphibian.look.toml) | `car` | floats higher, with a V bottom and a bow, and has an `[outboard]`: [a car that swims](car.md#a-car-that-swims) |
+| [amphibian](../assets/vehicles/amphibian.toml), [look](../assets/vehicles/amphibian.look.toml) | `car` | floats higher, with a V bottom and a bow, and has an `[outboard]` and fins: [a car that swims](car.md#a-car-that-swims) |
 | [seacopter](../assets/vehicles/seacopter.toml), [look](../assets/vehicles/seacopter.look.toml) | `helicopter` | `[floats]` instead of skids; larger, with three blades and nearly half as much power again: [on floats](helicopter.md#on-floats) |
 | [seaplane](../assets/vehicles/seaplane.toml), [look](../assets/vehicles/seaplane.look.toml) | `plane` | `[floats]` instead of wheels, a stronger engine, two rudders in the water: [on floats](airplane.md#on-floats) |
 | [jet](../assets/vehicles/jet.toml), [look](../assets/vehicles/jet.look.toml) | `plane` | `[jet]` instead of the propeller, `[stabiliser]`, `[air_brake]` and wheels that fold; nearly four times as heavy and as fast: [a jet](airplane.md#a-jet) |

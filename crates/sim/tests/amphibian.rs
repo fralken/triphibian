@@ -1,8 +1,8 @@
 //! The amphibious car: into the sea, across it, back up the beach, and on the road.
 
 use triphibian_sim::{
-    CarConfig, Controls, DQuat, DVec3, Environment, Fluid, PlaneWorld, STEP, Simulation, Surface,
-    SurfaceKind, VehicleConfig, VehicleId, VehicleState, Waves,
+    CarConfig, Controls, DQuat, DVec3, Environment, Fluid, PlaneWorld, STEP, SeaWorld, Simulation,
+    Surface, SurfaceKind, VehicleConfig, VehicleId, VehicleState, Waves,
 };
 
 const FILE: &str = include_str!("../../../assets/vehicles/amphibian.toml");
@@ -229,6 +229,107 @@ fn on_the_road_it_is_a_quick_car_and_the_propeller_does_nothing() {
         let slide = local.x.atan2(-local.z).to_degrees().abs();
         assert!(slide < 15.0 && upright(&state) > 0.9, "{slide} degrees");
     }
+}
+
+/// Out where it is deep.
+fn afloat(waves: Waves) -> (Simulation, VehicleId) {
+    let mut simulation = Simulation::new(SeaWorld { depth: 30.0, waves });
+    let car = simulation.spawn(config().vehicle(DVec3::ZERO, DQuat::IDENTITY));
+    (simulation, car)
+}
+
+/// Holds these controls. Gives how far it turned to the right, in degrees, and how far from where it points it went
+/// on average.
+fn hold(
+    simulation: &mut Simulation,
+    car: VehicleId,
+    throttle: f64,
+    steering: f64,
+    seconds: f64,
+) -> (f64, f64) {
+    let controls = Controls {
+        throttle,
+        steering,
+        ..Controls::default()
+    };
+    simulation.set_controls(car, controls);
+    let (mut turned, mut slide) = (0.0, 0.0);
+    let steps = (seconds / STEP) as usize;
+    for _ in 0..steps {
+        simulation.step();
+        let state = simulation.state(car);
+        turned -= state.angular_velocity.y.to_degrees() * STEP;
+        let local = state.rotation.inverse() * state.velocity;
+        slide += local.x.atan2(-local.z).to_degrees().abs() / steps as f64;
+        assert!(upright(&state) > 0.8, "leans over at {}", state.position);
+    }
+    (turned, slide)
+}
+
+/// Without its fin it went on for 8 seconds, and then span round on the spot.
+#[test]
+fn afloat_it_answers_the_helm_at_once_and_does_not_spin() {
+    for throttle in [1.0, 0.75, 0.5] {
+        for side in [1.0, -1.0] {
+            let (mut simulation, car) = afloat(Waves::CALM);
+            hold(&mut simulation, car, throttle, 0.0, 15.0);
+            let (first, _) = hold(&mut simulation, car, throttle, side, 3.0);
+            hold(&mut simulation, car, throttle, side, 5.0);
+            let (turned, slide) = hold(&mut simulation, car, throttle, side, 5.0);
+            let state = simulation.state(car);
+            let rate = side * turned / 5.0;
+            let radius = state.velocity.length() / rate.to_radians();
+            println!(
+                "throttle {throttle}, helm {side}: {:.0} degrees in 3 s, then {rate:.0} each second, \
+                 radius {radius:.0} m, sliding {slide:.0}",
+                side * first
+            );
+            assert!(side * first > 40.0, "{first} degrees in 3 s");
+            assert!((15.0..40.0).contains(&rate), "{rate} degrees per second");
+            assert!(slide < 25.0, "it slides by {slide} degrees");
+            // And goes straight on when the helm is let go.
+            hold(&mut simulation, car, throttle, 0.0, 3.0);
+            let (still, _) = hold(&mut simulation, car, throttle, 0.0, 2.0);
+            assert!(still.abs() < 3.0, "it goes on turning: {still} degrees");
+        }
+    }
+}
+
+#[test]
+fn it_answers_the_helm_in_waves_too() {
+    for height in [0.3, 1.0] {
+        for towards in [DVec3::X, DVec3::Z, DVec3::NEG_Z] {
+            for seed in 1..=3 {
+                for side in [1.0, -1.0] {
+                    let (mut simulation, car) = afloat(Waves::new(seed, height, towards));
+                    hold(&mut simulation, car, 1.0, 0.0, 8.0);
+                    let (turned, slide) = hold(&mut simulation, car, 1.0, side, 10.0);
+                    let rate = side * turned / 10.0;
+                    assert!(
+                        (15.0..45.0).contains(&rate) && slide < 30.0,
+                        "waves of {height} m: {rate} degrees per second, sliding {slide}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn fins_need_water_and_only_the_helm_moves_them() {
+    let refused = |text: &str| CarConfig::from_toml(text).unwrap_err().to_string();
+    let table = |text: &str, from: &str, to: &str| {
+        let start = text.find(from).expect("a table");
+        start..start + text[start..].find(to).expect("what follows")
+    };
+    let fins = &FILE[table(FILE, "# The fin under", "# What holds")];
+    let road = include_str!("../../../assets/vehicles/car.toml");
+    let mut dry = format!("{road}\n{fins}");
+    assert!(CarConfig::from_toml(&dry).is_ok(), "that one floats");
+    dry.replace_range(table(road, "[buoyancy]", "\n["), "");
+    assert!(refused(&dry).contains("[buoyancy]"), "{}", refused(&dry));
+    let flying = FILE.replace("control = \"helm\"", "control = \"rudder\"");
+    assert!(refused(&flying).contains("helm"), "{}", refused(&flying));
 }
 
 #[test]
