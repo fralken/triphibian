@@ -47,7 +47,7 @@ modules and data; it does not change the force models that exist.**
 | M9c | Helicopter | done | [helicopter.md](helicopter.md) |
 | M11 | User interface | done | [interface.md](interface.md) |
 | M14 | Parts that hit and bend | done | [bodywork.md](bodywork.md#parts-that-bend) |
-| M12 | Editor of vehicles and worlds | next | [below](#m12-editor-of-vehicles-and-worlds) |
+| M12 | Editor of vehicles and worlds | in progress | [below](#m12-editor-of-vehicles-and-worlds) |
 | M13 | Objects that move | after M12 | [below](#m13-objects-that-move) |
 | M9 | More extensions | not planned yet | [below](#m9-extensions-to-choose-from) |
 
@@ -90,28 +90,58 @@ vehicle can hit them. The numbers were kept.
 
 ## M12. Editor of vehicles and worlds
 
-**Aim.** Make and change vehicles, generated worlds and flat worlds on the screen, and try them at once. The result is the
-same pair of text files described in [assets.md](assets.md): what the editor writes can be changed by hand, and the other way round.
+**Aim.** A second program, `triphibian-editor`, that opens or makes a vehicle, a generated world or a flat world, changes it on the
+screen, tries it in the game, and saves the same pair of text files described in [assets.md](assets.md): what it writes can be changed by hand, and
+the other way round.
 
-**Today.** The files are read and checked, never written. The checks already say which key is wrong, so the editor can show the same messages.
-The [parameters panel](interface.md#the-parameters-panel) changes the numbers of a vehicle in the running game, with names, units and explanations;
-a [session](interface.md#sessions) can be built again in 0.13 s, and a vehicle replaced while it moves.
+**Before.** The files are read and checked, never written. The [parameters panel](interface.md#the-parameters-panel) changes the numbers of a vehicle
+in the running game, with names, units and explanations; a [session](interface.md#sessions) can be built again in 0.13 s.
 
-**To include**
-- **Vehicles:** the numbers of the physics and the parts of the look, with the vehicle in view and rebuilt at each change.
-- **Generated worlds:** the numbers of the land, colours and conditions, with a map like that of `examples/map.rs`.
-- **Flat worlds:** patches, obstacles and the start placed with the mouse. Bevy has a gizmo to move and turn things.
-- Start from an existing file, save under another name, undo.
+**What a trial showed**
 
-It is a program of its own in the `game` crate, so that it draws with the code of the game, and what it writes is loaded there.
-The fields are drawn with `egui`, like the parameters panel; menus and instruments stay with Bevy ([decision 0020](decisions/0020-menu-instruments-and-panel.md)).
+| Question | Answer |
+|---|---|
+| Saving without losing comments | `toml_edit` gives all 36 shipped files back byte for byte. Each of their 4390 values was changed alone: always one line changed and no comment was lost |
+| Adding and removing | a comment about all patches hangs on the first of them, and was lost or doubled with it; the rule below solves it |
+| A second program that draws with the code of the game | works, with the crate as a library and hardly a change in the game |
+| Speed | a changed number is applied in 0.6 to 2.8 ms; a flat world is built again when the mouse lets go, with no frame over 30 ms |
+| Map of a generated world | 0.3 s for a coarse picture, 2 s for a good one, 5 s for the finest, while the window stays at 60 frames a second |
+| Mistakes | the checks of the files say what is wrong, beside the field, and the picture keeps the last good version |
 
-**To decide, with a trial**
-- How to write a file without losing its comments, for which `toml_edit` is a candidate.
-- Whether the fields are listed by hand or follow from the structures that read the files, so that a new key appears by itself.
-- Whether the headings in the files of flat worlds follow the compass, like those on the screen; today they count to the left.
+| Topic | Decision | Why |
+|---|---|---|
+| Programs | one library, whose modules stay private, and two programs that call it: the game, which `cargo run` still starts, and the editor | the same drawing, and the compiler still tells what nobody uses |
+| What is edited | the text itself. What is drawn is read from it by the code that reads files | one way to read, and what is seen is what will be saved |
+| Comments above a table | what stands above the last empty line belongs to the place and stays there; the lines that touch the table go with it, and a copy does not repeat them | found with the shipped files |
+| Undo | the two texts before each change, in one history; a whole drag of the mouse is one step | files are small, and nothing can be forgotten |
+| Fields | they follow the file, as in the parameters panel. Generated worlds and looks of worlds are laid over the shipped `endless`, which lists every key; a key is written only once it is changed | nothing is listed twice, and a new key appears by itself |
+| Explanations | data in `assets/docs/`, one file for each kind of file: `parameters.toml` stays, new `world.toml`, `world-look.toml`, `vehicle-look.toml`, about 130 texts. They also give the words to choose from (`one_of`) and the value of a key that is not in the file (`usual`) | the same key means different things in different files |
+| New | a generated world is a file with its kind alone; a flat one is a meadow with a start; a vehicle asks for kind, sizes, mass and extra parts, and takes the shipped one of that kind with its numbers in proportion | a world may leave everything out, a vehicle hardly anything |
+| Saving | only what the checks accept; it asks before writing over another file, or over one that has changed on disk since; written beside and then renamed | nobody loses work |
+| Trying | the pair goes to a temporary folder and the game starts on it, without saving | it is tried with its real controls |
+| Headings in flat worlds | those of the compass, 90 for east, as on the screen and in `--at`; the shipped files have only 0 and 180, so no number changes | today they count to the left |
+| Screen | fields on the left with a camera of their own, the picture in the rest | otherwise the vehicle is not in the middle |
 
-**Order.** Worlds from numbers first, being the simplest, then flat worlds, then vehicles.
+**No reference of the lab may change.** Commits when asked for.
+
+1. **One library, two programs**. `lib.rs`, `game.rs`, `editor/`, `bin/triphibian-editor.rs`, which only opens a window. `fields/` takes from `panel/` the
+   rows, their explanations, letters and colours, and what keeps mouse and keys from the rest; keys outside any table go in one group.
+2. **The document.** `editor/document.rs` (set, take out, copy, remove, move) and `editor/pair.rs` (open, undo, redo, save, save as); `files/library.rs` and
+   `session.rs` read a vehicle or a world from texts.
+   Tests: every shipped file unchanged by opening and writing; each value changed alone changes one line, keeps every comment and its column; the rule of the
+   comments; undo; a refused file is not saved; one changed on disk is noticed.
+3. **The window, and generated worlds.** List of files, *New*, *Save*, *Save as*, *Try in the game*, *Undo*, *Redo*, a question before closing with changes. The map: strips on
+   other threads, coarse then finer; drag, wheel, place and height under the mouse, start, seed; *Try here*. `world.toml` and `world-look.toml`. **Stop and let the user try.**
+4. **Flat worlds.** Seen from above. A click chooses an obstacle, a patch or the start; a drag moves it by half metres, with Shift it turns by 15 degrees; the edges of a patch can be dragged. *Copy*,
+   *Remove*, *New box*, *New ramp*, *New patch*, order of the patches; a new name of obstacle gets a colour. *New* for the world itself. Headings of the compass.
+   Tests: a drag changes one line; the obstacle under a point, also when turned or in a row; a heading of 90 looks east. **Stop and let the user try.**
+5. **Vehicles.** First a trial of *New*: which numbers follow the mass and which the sizes, and how far from the shipped vehicle they still give one that stands, starts, turns, takes off or floats, measured
+   for each kind; *New* allows only that much. Then the vehicle on the proving ground, or at sea if it floats, with the camera of the game; its parts copied, removed, moved and added, the chosen one outlined; paints; *Add
+   a part of another kind* for the optional tables. `vehicle-look.toml`. **Stop and let the user try.**
+6. **Documents.** New `editor.md`; `assets.md`, `interface.md`, `architecture.md`, README with the options of the editor, decision 0022; this section to one line.
+
+**Stop and go back to planning** if picture or speed of the game change after step 1, or if a file has to be written in a way that a person would not.
+Not included: moving parts of a vehicle with the mouse, the ground of a generated world in 3D (it is tried in the game), several files at once.
 
 ## M13. Objects that move
 
@@ -137,7 +167,9 @@ worlds and in generated ones.
 
 - **Vehicles:** a flying boat with one central hull; for the helicopter, loads on a rope and dust under the rotor.
 - **Bodywork:** parts that come off, which needs meshes that can split; a cabin that dents; floats and skids that bend.
-- **World:** lakes, rivers and roads (rivers and roads are hard in a world without edges), gusts, earthquakes.
+- **World:** lakes and rivers (rivers are hard in a world without edges), gusts, earthquakes.
+- **Flat worlds:** a paved circuit with bends, which needs patches that follow a line. Stretches of road in the generated
+  worlds were tried and left out: they drive well, but a road that begins and ends in a meadow looks out of place there.
 - **Several vehicles** at once, and several players.
 - **Watching:** replay, with a second vehicle that repeats an earlier drive, replay cameras, slow motion, photo mode.
 - **Sea:** foam on the crests, waves bent by the wake, refraction, a view from under water.
