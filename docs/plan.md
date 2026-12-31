@@ -47,6 +47,7 @@ modules and data; it does not change the force models that exist.**
 | M9c | Helicopter | done | [helicopter.md](helicopter.md) |
 | M11 | User interface | done | [interface.md](interface.md) |
 | M14 | Parts that hit and bend | done | [bodywork.md](bodywork.md#parts-that-bend) |
+| M15 | Stretches of road in the generated worlds | tried, left out | [below](#what-each-one-gave) |
 | M12 | Editor of vehicles and worlds | done | [editor.md](editor.md) |
 | M13 | Objects that move | done | [physics.md](physics.md#things-that-move) |
 | M16 | Hulls as high as they are drawn | done | [bodywork.md](bodywork.md#the-outline-of-the-top) |
@@ -90,6 +91,9 @@ vehicle can hit them. The numbers were kept.
   vehicle while it moves, each with its name, unit and explanation.
 - **M14.** Wheels, wings and tail that hit what they meet and bend where they are fixed, with no bodies of their own; a bent wing that rolls the
   plane by itself; the same path to the bit as long as nothing is hit; the sound of what bends.
+- **M15.** Nothing that is in the game. A trial laid stretches of paved road in the generated worlds, as the generator lays airstrips: straights, wide bends, winding roads and
+  circuits, on ground smoothed for them. Everything measured was good: cars at 130 km/h stayed on the asphalt with a tenth of the shaking or less, and a height cost at most 2.2 µs of its 4. What was not good
+  was the look: a road that begins and ends in a meadow seems out of place in a natural landscape, and one network without ends would be far more work. The idea of straights joined by arcs came back in M18.
 - **M12.** A second program that changes the text of the files and keeps their comments; a map of a generated world, a course moved with the mouse, a vehicle
   whose every piece leads to its numbers; new vehicles of other sizes, with limits found by driving some 2000 of them.
 - **M13.** Crates, barrels, cones and balls in flat worlds, from one more number in the file; piles that stand until they are hit, and again after `R`; a yard full of
@@ -108,8 +112,7 @@ vehicle can hit them. The numbers were kept.
 - **World:** lakes and rivers (rivers are hard in a world without edges), gusts, earthquakes.
 - **Water in flat worlds:** shallows and islands, spray and sound of what floats, chains that are seen; an outboard that tilts up ashore.
 - **Roads in flat worlds:** raised bends, kerbs that shake, bridges, rows of tyres that follow a bend, a radius that is dragged in the editor.
-- **Roads in the generated worlds** were tried and left out: they drive well, but a road that begins and ends in a meadow looks out of
-  place there.
+- **Roads in the generated worlds:** only as a network that joins places. Stretches that end in a meadow were tried in M15 and left out.
 - **Several vehicles** at once, and several players.
 - **Watching:** replay, with a second vehicle that repeats an earlier drive, replay cameras, slow motion, photo mode.
 - **Sea:** foam on the crests, waves bent by the wake, refraction, a view from under water.
