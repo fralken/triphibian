@@ -2,7 +2,9 @@
 
 use glam::DVec3;
 use rapier3d_f64::prelude::*;
+use triphibian_environment::Environment;
 
+use crate::afloat::Afloat;
 use crate::{GRAVITY, Obstacle, Solid};
 
 /// Identifies something that moves and is not a vehicle in a [`Simulation`](crate::Simulation).
@@ -34,13 +36,24 @@ pub(crate) struct Thing {
     pub added: Obstacle,
     /// In kg.
     pub mass: f64,
+    /// How far a chain lets it go, in metres; 0 if it has none.
+    pub moored: f64,
+    /// How water acts on it, if there is any in this world.
+    water: Option<Box<Afloat>>,
     pub body: RigidBodyHandle,
     pub collider: ColliderHandle,
 }
 
 impl Thing {
-    /// Puts it in the world.
-    pub fn new(id: ThingId, added: Obstacle, mass: f64, world: &mut PhysicsWorld) -> Self {
+    /// Puts it in the world, `wet` if there is water in it.
+    pub fn new(
+        id: ThingId,
+        added: Obstacle,
+        mass: f64,
+        moored: f64,
+        wet: bool,
+        world: &mut PhysicsWorld,
+    ) -> Self {
         let body = RigidBodyBuilder::dynamic()
             .pose(Pose::from_parts(added.position, added.rotation))
             .user_data(id.0 as u128 + 1)
@@ -49,9 +62,18 @@ impl Thing {
         let collider = added.shape.collider().mass(mass);
         let collider = collider.friction(added.surface.friction);
         let (body, collider) = world.insert(body, collider);
+        if moored > 0.0 {
+            // Buoys are heavy at the bottom, so that they stand up in the water.
+            let shape = &mut world.colliders[collider];
+            let mut heavy = shape.mass_properties();
+            heavy.local_com.y -= 0.5 * added.shape.half_extents().y;
+            shape.set_mass_properties(heavy);
+        }
         Self {
             added,
             mass,
+            moored,
+            water: wet.then(|| Box::new(Afloat::new(&added, mass, moored))),
             body,
             collider,
         }
@@ -85,5 +107,28 @@ impl Thing {
         let less = ROLLING * GRAVITY / (inertia * radius) * dt;
         let left = (1.0 - less / spin.length().max(less)).max(0.0);
         body.set_angvel(spin * left, false);
+    }
+
+    /// Whether water keeps it off the ground where it is now.
+    pub fn floats(&self, world: &PhysicsWorld, environment: &dyn Environment) -> bool {
+        let at = world.bodies[self.body].translation();
+        let reach = 2.0 * self.added.shape.half_extents().length() + ROOM;
+        self.water.as_ref().is_some_and(|water| water.carries)
+            && environment.height(at.x, at.z) + reach < -environment.highest_water()
+    }
+
+    /// Lets the water act on it, and its chain.
+    pub fn float(
+        &mut self,
+        world: &mut PhysicsWorld,
+        environment: &dyn Environment,
+        time: f64,
+        dt: f64,
+    ) {
+        if let Some(water) = &mut self.water
+            && !world.bodies[self.body].is_sleeping()
+        {
+            water.act(world, self.body, environment, time, dt);
+        }
     }
 }

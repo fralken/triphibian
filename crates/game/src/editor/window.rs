@@ -162,7 +162,7 @@ impl Bench {
         self.worlds = library::worlds(assets);
         let dry = |name: &&String| {
             let world = library::world_files(name, assets).and_then(|files| files.world());
-            matches!(world, Ok((WorldFile::Flat(_), _)))
+            matches!(world, Ok((WorldFile::Flat(flat), _)) if flat.water.is_none())
         };
         self.dry = self.worlds.iter().filter(dry).cloned().collect();
         let afloat = |name: String| {
@@ -176,7 +176,7 @@ impl Bench {
     /// Nothing floats in a world without water: what does not suit what is open gives way to what does.
     fn suit(&mut self) {
         let floats = |(name, afloat): &(String, bool)| *afloat && *name == self.vehicle;
-        if self.desk.made().is_flat() && self.vehicles.iter().any(floats) {
+        if self.desk.made().is_dry() && self.vehicles.iter().any(floats) {
             self.vehicle = "car".into();
         }
         if self.afloat() && self.dry.contains(&self.world) {
@@ -775,7 +775,8 @@ fn workshop(ui: &mut egui::Ui, bench: &mut Bench) {
 fn tools(ui: &mut egui::Ui, bench: &mut Bench) {
     ui.horizontal(|ui| {
         ui.label(dim("new"));
-        for new in New::ALL {
+        let dry = bench.desk.made().is_dry();
+        for new in New::ALL.into_iter().filter(|new| new.suits(dry)) {
             if ui.button(new.name()).on_hover_text(new.about()).clicked() {
                 bench.add(new);
             }
@@ -822,16 +823,18 @@ enum New {
     Barrel,
     Cone,
     Ball,
+    Buoy,
     Patch,
 }
 
 impl New {
-    const ALL: [Self; 6] = [
+    const ALL: [Self; 7] = [
         Self::Box,
         Self::Ramp,
         Self::Barrel,
         Self::Cone,
         Self::Ball,
+        Self::Buoy,
         Self::Patch,
     ];
 
@@ -842,8 +845,14 @@ impl New {
             Self::Barrel => "Barrel",
             Self::Cone => "Cone",
             Self::Ball => "Ball",
+            Self::Buoy => "Buoy",
             Self::Patch => "Patch",
         }
+    }
+
+    /// Whether it can be added to a world, `dry` if there is no water in it.
+    fn suits(self, dry: bool) -> bool {
+        !(dry && matches!(self, Self::Buoy))
     }
 
     fn about(self) -> &'static str {
@@ -853,6 +862,7 @@ impl New {
             Self::Barrel => "It moves when it is hit. With a mass of 0 it is fixed.",
             Self::Cone => "It moves when it is hit. With a mass of 0 it is fixed.",
             Self::Ball => "It rolls when it is hit. With a mass of 0 it is fixed.",
+            Self::Buoy => "It floats on a chain to the bed, and comes back when it is hit.",
             Self::Patch => "Ground of another material.",
         }
     }
@@ -882,6 +892,10 @@ impl New {
                 obstacle("cone", "cone", "rubber", shape)
             }
             Self::Ball => obstacle("ball", "ball", "rubber", "radius = 0.5\nmass = 3.0"),
+            Self::Buoy => {
+                let shape = "radius = 0.5\nheight = 1.4\nmass = 80.0\nmoored = 0.4";
+                obstacle("buoy", "cone", "rubber", shape)
+            }
             Self::Patch => {
                 // Twenty metres wide, where there can be patches.
                 let edges = |at: f64, range: &std::ops::RangeInclusive<f64>| {
@@ -919,7 +933,9 @@ impl Bench {
         };
         self.choose(match new {
             New::Patch => Thing::Patch(at),
-            New::Box | New::Ramp | New::Barrel | New::Cone | New::Ball => Thing::Obstacle(at),
+            New::Box | New::Ramp | New::Barrel | New::Cone | New::Buoy | New::Ball => {
+                Thing::Obstacle(at)
+            }
         });
     }
 
@@ -1604,7 +1620,7 @@ mod tests {
     fn everything_new_is_accepted_wherever_the_picture_is() {
         let folder = Folder::new("pieces");
         let mut bench = Bench::new(Kind::World, "proving", 42, folder.0.clone()).unwrap();
-        for new in New::ALL {
+        for new in New::ALL.into_iter().filter(|new| new.suits(true)) {
             for (x, z) in [(0.0, 0.0), (900.0, -900.0)] {
                 let (list, text) = new.text(x, z);
                 bench.desk.add(Side::Physics, list, &text, false).unwrap();

@@ -139,12 +139,20 @@ impl VehicleConfig {
         }
     }
 
-    /// Where each row of nodes of the bodywork is along the hull and how high the hull is there, from nose
-    /// to tail and in metres.
-    pub fn shell_rows(&self) -> Option<Vec<[f64; 2]>> {
+    /// Where each row of nodes of the bodywork is along the hull, how high the hull is there and half of how
+    /// wide it is, from nose to tail and in metres.
+    pub fn shell_rows(&self) -> Option<Vec<[f64; 3]>> {
         let half = DVec3::from_array(self.half_extents());
         let rows = self.shell()?.rows(self.top()).into_iter();
-        let place = |row| [row * half.z, self.top().at(row * half.z, half)];
+        let bow = match self {
+            Self::Boat(boat) => boat.buoyancy.bow,
+            _ => None,
+        };
+        let place = |row| {
+            let z = row * half.z;
+            let share = bow.map_or(1.0, |bow| bow.breadth(half.z, z));
+            [z, self.top().at(z, half), half.x * share]
+        };
         Some(rows.map(place).collect())
     }
 

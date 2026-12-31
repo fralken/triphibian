@@ -125,6 +125,7 @@ impl ShellConfig {
         for nodes in lattice.positions.chunks_mut(along) {
             for (node, row) in nodes.iter_mut().zip(&rows) {
                 node.z = row * half_extents.z;
+                node.x *= top.breadth(node.z, half_extents);
                 // They touch things a radius further out: what rests on the hull, and what it rests on.
                 let high = top.at(node.z, half_extents) - NODE_RADIUS;
                 let low = bottom + NODE_RADIUS;
@@ -613,7 +614,7 @@ mod tests {
             assert_eq!(rows.first().unwrap()[0], -half.z);
             assert_eq!(rows.last().unwrap()[0], half.z);
             for ends in rows.windows(2) {
-                let ([a, low], [b, high]) = (ends[0], ends[1]);
+                let ([a, low, _], [b, high, _]) = (ends[0], ends[1]);
                 assert!(b - a > 0.01, "{name}: rows at {a} and {b}");
                 for k in 0..=10 {
                     let share = f64::from(k) / 10.0;

@@ -63,7 +63,7 @@ fn build(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<SeaMaterial>>,
 ) {
-    if matches!(*scene, Scene::Flat(_)) {
+    if scene.waves().is_none() {
         return;
     }
     commands.spawn((
@@ -261,7 +261,7 @@ fn ripple(
     sea: Query<&MeshMaterial3d<SeaMaterial>, With<Sea>>,
     mut materials: ResMut<Assets<SeaMaterial>>,
 ) {
-    let (Scene::Endless(world), Ok(handle)) = (&*scene, sea.single()) else {
+    let (Some(waves), Ok(handle)) = (scene.waves(), sea.single()) else {
         return;
     };
     let Some(mut material) = materials.get_mut(&handle.0) else {
@@ -270,8 +270,7 @@ fn ripple(
     let fraction = fixed.overstep_fraction();
     let uniform = &mut material.extension.sea;
     let time = physics.drawn_time(fraction);
-    uniform.waves = world
-        .waves()
+    uniform.waves = waves
         .components()
         .map(|wave| at_origin(wave, origin.0, time));
     uniform.ripples = uniform_ripples(origin.0, time);

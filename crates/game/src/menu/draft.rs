@@ -74,6 +74,8 @@ enum Start {
 #[derive(Clone, Copy, Debug)]
 struct Said {
     flat: bool,
+    /// Whether there may be waves.
+    sea: bool,
     hour: f32,
     wind: f64,
     waves: f64,
@@ -84,15 +86,17 @@ impl Said {
         let (file, look) = library::world(world, assets).map_err(|e| e.to_string())?;
         let (flat, wind, waves) = match file {
             WorldFile::Generated(config) => {
-                (false, config.conditions.wind, config.conditions.waves)
+                let conditions = config.conditions;
+                (false, conditions.wind, Some(conditions.waves))
             }
-            WorldFile::Flat(_) => (true, 0.0, 0.0),
+            WorldFile::Flat(config) => (true, 0.0, config.water.map(|water| water.waves)),
         };
         Ok(Self {
             flat,
+            sea: waves.is_some(),
             hour: look.hour,
             wind,
-            waves,
+            waves: waves.unwrap_or(0.0),
         })
     }
 }
@@ -205,7 +209,8 @@ impl Draft {
     /// Whether a row means anything with the other choices.
     pub fn counts(&self, row: Row) -> bool {
         match row {
-            Row::Seed | Row::Wind | Row::Waves => !self.said.flat,
+            Row::Seed | Row::Wind => !self.said.flat,
+            Row::Waves => self.said.sea,
             _ => true,
         }
     }
@@ -436,6 +441,12 @@ mod tests {
         }
         draft.type_seed(Some(7));
         assert_eq!((draft.seed, draft.wind, draft.waves), (42, None, None));
+        // But for the waves of one with water.
+        turn_to(&mut draft, Row::World, "regatta");
+        assert!(!draft.counts(Row::Wind));
+        assert_eq!(draft.text(Row::Waves), "0.3 m");
+        draft.step(Row::Waves, 1).unwrap();
+        assert_eq!(draft.choice().waves, Some(0.4));
     }
 
     #[test]

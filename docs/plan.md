@@ -115,8 +115,8 @@ A buoy that is hit gives way and comes back.
 
 **Not included:** shallows and islands, spray and sound of floating things, a chain that is seen, currents.
 
-1. **Physics**, with tests: things float as deep as their mass, buoys stand up and come back, nothing is dragged along, the ramp can be jumped.
-2. **Game**: the sea, the bed and the start; a world `regatta`; drawn dents that follow the narrow bow.
+1. **Physics** (done), with tests: things float as deep as their mass, buoys stand up and come back, nothing is dragged along, the ramp can be jumped.
+2. **Game** (done): the sea, the bed and the start; a world `regatta`; drawn dents that follow the narrow bow.
 3. **Editor**: a world of water in its colours, a button for buoys, things that stand on the bed.
 4. **Documents**, with decision 0025.
 

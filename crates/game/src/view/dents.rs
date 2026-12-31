@@ -79,14 +79,15 @@ fn cofactors(m: Mat3A) -> Mat3A {
     )
 }
 
-/// The nodes of the bodywork at rest: how many across, up and along. They are evenly spaced across, and up to
-/// the top of the hull, which is not as high everywhere.
+/// The nodes of the bodywork at rest: how many across, up and along. They are evenly spaced from side to side,
+/// and up to the top of the hull, which is neither as wide nor as high everywhere.
 #[derive(Clone, Copy)]
 pub(super) struct Grid {
     nodes: [usize; 3],
     half: Vec3,
-    /// Place along the hull and height of the hull at each row of nodes, from nose to tail; no more than 9.
-    rows: [[f32; 2]; 9],
+    /// At each row of nodes from nose to tail: its place along the hull, how high the hull is there and half of
+    /// how wide it is; no more than 9.
+    rows: [[f32; 3]; 9],
 }
 
 /// The place of a point in the box of nodes around it.
@@ -97,8 +98,8 @@ struct Anchor {
     share: Vec3,
     /// How much that grows in a metre along each axis: nothing outside the hull.
     slope: Vec3,
-    /// How much the share upwards grows in a metre along, where the top of the hull slopes.
-    lean: f32,
+    /// How much the shares across and upwards grow in a metre along, where the hull narrows or its top slopes.
+    lean: Vec2,
 }
 
 /// Where a place is among evenly spaced nodes, `cells` + 1 of them: the node before it, how far on it is
@@ -117,7 +118,7 @@ impl Grid {
     pub fn of(vehicle: &VehicleConfig) -> Option<Self> {
         let nodes = vehicle.shell()?.nodes;
         let rows = vehicle.shell_rows()?;
-        let row = |k: usize| rows.get(k).map_or([0.0; 2], |row| row.map(|v| v as f32));
+        let row = |k: usize| rows.get(k).map_or([0.0; 3], |row| row.map(|v| v as f32));
         Some(Self {
             nodes,
             half: Vec3::from_array(vehicle.half_extents().map(|v| v as f32)),
@@ -135,22 +136,28 @@ impl Grid {
         let [across, up, along] = self.nodes.map(|nodes| nodes - 1);
         let ahead = |row: &usize| self.rows[*row][0] <= point.z;
         let row = (1..along).take_while(ahead).last().unwrap_or(0);
-        let ([from, before], [to, after]) = (self.rows[row], self.rows[row + 1]);
+        let ([from, low, narrow], [to, high, wide]) = (self.rows[row], self.rows[row + 1]);
         let (_, z, per_z) = between(point.z, from, to, 1);
-        let top = before + (after - before) * z;
+        let top = low + (high - low) * z;
+        let side = narrow + (wide - narrow) * z;
 
-        let (right, x, per_x) = between(point.x, -self.half.x, self.half.x, across);
+        let (right, x, per_x) = between(point.x, -side, side, across);
         let (above, y, per_y) = between(point.y, -self.half.y, top, up);
-        let rise = (after - before) * per_z / (top + self.half.y);
+        // At a fixed place in metres the shares change along the hull, as the nodes come closer.
+        let widens = (wide - narrow) * per_z / side;
+        let rises = (high - low) * per_z / (top + self.half.y);
         Anchor {
             node: self.index([right, above, row]),
             share: Vec3::new(x, y, z),
             slope: Vec3::new(per_x, per_y, per_z),
-            lean: if per_y > 0.0 {
-                -(above as f32 + y) * rise
-            } else {
-                0.0
-            },
+            lean: Vec2::new(
+                -point.x * per_x * widens,
+                if per_y > 0.0 {
+                    -(above as f32 + y) * rises
+                } else {
+                    0.0
+                },
+            ),
         }
     }
 
@@ -178,7 +185,9 @@ impl Grid {
         let gradient = Mat3A::from_cols(
             (b - a) * slope.x,
             (ay + (by - ay) * share.x) * slope.y,
-            (az + (bz - az) * share.x) * slope.z + (ay + (by - ay) * share.x) * lean,
+            (az + (bz - az) * share.x) * slope.z
+                + (b - a) * lean.x
+                + (ay + (by - ay) * share.x) * lean.y,
         );
         (a + (b - a) * share.x, gradient)
     }
@@ -225,25 +234,30 @@ mod tests {
         nodes: [3, 2, 7],
         half: Vec3::new(0.85, 0.35, 1.9),
         rows: [
-            [-1.9, 0.14],
-            [-1.2, 0.14],
-            [-0.5, 0.14],
-            [-0.11, 0.35],
-            [0.91, 0.35],
-            [1.2, 0.14],
-            [1.9, 0.14],
-            [0.0, 0.0],
-            [0.0, 0.0],
+            [-1.9, 0.14, 0.85],
+            [-1.2, 0.14, 0.85],
+            [-0.5, 0.14, 0.85],
+            [-0.11, 0.35, 0.85],
+            [0.91, 0.35, 0.85],
+            [1.2, 0.14, 0.85],
+            [1.9, 0.14, 0.85],
+            [0.0; 3],
+            [0.0; 3],
         ],
     };
 
     fn rest(index: usize) -> Vec3 {
-        let [_, up, along] = GRID.nodes;
+        place(GRID, index)
+    }
+
+    /// Where a node is at rest.
+    fn place(grid: Grid, index: usize) -> Vec3 {
+        let [_, up, along] = grid.nodes;
         let steps = [index / (up * along), index / along % up, index % along];
-        let share = |axis: usize| steps[axis] as f32 / (GRID.nodes[axis] - 1) as f32;
-        let [along, high] = GRID.rows[steps[2]];
-        let up = share(1) * (high + GRID.half.y) - GRID.half.y;
-        Vec3::new((share(0) * 2.0 - 1.0) * GRID.half.x, up, along)
+        let share = |axis: usize| steps[axis] as f32 / (grid.nodes[axis] - 1) as f32;
+        let [along, high, side] = grid.rows[steps[2]];
+        let up = share(1) * (high + grid.half.y) - grid.half.y;
+        Vec3::new((share(0) * 2.0 - 1.0) * side, up, along)
     }
 
     /// How far every node has moved.
@@ -266,23 +280,25 @@ mod tests {
 
     #[test]
     fn the_nodes_are_in_the_order_the_simulation_gives_them() {
-        use triphibian_sim::{CarConfig, PlaneWorld, Simulation, Surface, SurfaceKind};
-        let config = triphibian_sim::VehicleConfig::Car(CarConfig::standard());
-        let mut sim = Simulation::new(PlaneWorld::flat(Surface {
-            friction: 1.0,
-            kind: SurfaceKind::Asphalt,
-        }));
-        let mut spec = config.vehicle(default(), default());
-        spec.shell = config.shell();
-        let id = sim.spawn(spec);
-        let dents = sim.dents(id).expect("a shell");
-        let grid = Grid::of(&config).expect("a shell");
+        use triphibian_sim::{BoatConfig, CarConfig, PlaneWorld, Simulation, Surface, SurfaceKind};
+        let car = VehicleConfig::Car(CarConfig::standard());
+        let boat = VehicleConfig::Boat(BoatConfig::standard());
+        let grid = Grid::of(&car).expect("a shell");
         assert_eq!((grid.nodes, grid.half), (GRID.nodes, GRID.half));
-        for (k, node) in dents.rest.iter().enumerate() {
-            // The nodes are inside the skin of the hull, by their radius at the top and the bottom.
-            let off = node.as_vec3() - rest(k);
-            assert!(off.xz().length() < 0.02, "{k}: {node}");
-            assert!(off.y.abs() < 0.031, "{k}: {node}");
+        for config in [car, boat] {
+            let mut sim = Simulation::new(PlaneWorld::flat(Surface {
+                friction: 1.0,
+                kind: SurfaceKind::Asphalt,
+            }));
+            let id = sim.spawn(config.damageable(default(), default()));
+            let dents = sim.dents(id).expect("a shell");
+            let grid = Grid::of(&config).expect("a shell");
+            for (k, node) in dents.rest.iter().enumerate() {
+                // The nodes are inside the skin of the hull, by their radius at the top and the bottom.
+                let off = node.as_vec3() - place(grid, k);
+                assert!(off.xz().length() < 0.02, "{k}: {node}");
+                assert!(off.y.abs() < 0.031, "{k}: {node}");
+            }
         }
     }
 
@@ -357,6 +373,28 @@ mod tests {
             }
         }
         assert!(shared > 20, "{shared}");
+    }
+
+    #[test]
+    fn a_bow_bends_as_smoothly_as_the_gradient_says() {
+        let boat = VehicleConfig::Boat(triphibian_sim::BoatConfig::standard());
+        let grid = Grid::of(&boat).expect("a shell");
+        let count = grid.nodes.iter().product();
+        let moved: Vec<Vec3A> = (0..count).map(|k| crash(place(grid, k)).into()).collect();
+        let at = |point| grid.at(&grid.anchor(point), &moved);
+        let [front, second] = [grid.rows[0], grid.rows[1]];
+        assert!(front[2] < 0.5 * second[2], "the bow is narrow");
+        let point = Vec3::new(0.2 * second[2], 0.05, 0.4 * front[0] + 0.6 * second[0]);
+        let gradient = at(point).1;
+        for (axis, column) in [
+            (Vec3::X, gradient.x_axis),
+            (Vec3::Y, gradient.y_axis),
+            (Vec3::Z, gradient.z_axis),
+        ] {
+            let step = 0.01;
+            let grown = (at(point + axis * step).0 - at(point - axis * step).0) / (2.0 * step);
+            assert!(grown.distance(column) < 0.02, "{axis}: {grown}, {column}");
+        }
     }
 
     #[test]

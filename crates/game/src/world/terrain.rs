@@ -332,7 +332,7 @@ pub fn colour(look: &WorldLook, kind: SurfaceKind, height: f64, x: f64, z: f64) 
 /// The colour of the ground seen through the water above it, `height` metres from the level of the
 /// sea. The sea itself has one opacity everywhere: the floor is tinted instead, so that the shallows
 /// stay clear and the deep water turns blue without the sea having to know how deep it is.
-fn under_water(sea: &SeaLook, colour: [f32; 4], height: f64) -> [f32; 4] {
+pub(super) fn under_water(sea: &SeaLook, colour: [f32; 4], height: f64) -> [f32; 4] {
     if height >= 0.0 {
         return colour;
     }

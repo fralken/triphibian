@@ -6,7 +6,7 @@ use glam::DVec3;
 use serde::Deserialize;
 
 use crate::config::{FrictionConfig, Kind, WorldError};
-use crate::{Environment, Fluid, Start, Surface, SurfaceKind};
+use crate::{Environment, Fluid, SEA_LEVEL, Start, Surface, SurfaceKind, Waves};
 
 /// Patches lie within these, along x and along z, in metres. It is the part of the ground that is
 /// drawn in detail.
@@ -35,8 +35,52 @@ pub struct FlatConfig {
     pub start: StartConfig,
     /// Grip of each material.
     pub friction: FrictionConfig,
+    /// Water over all of it, if there is any.
+    pub water: Option<WaterConfig>,
     /// Solid things. Those with a mass move.
     pub obstacles: Vec<ObstacleConfig>,
+}
+
+/// Water that covers a flat world. Heights are then measured from its level at rest.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct WaterConfig {
+    /// From the level at rest to the ground, in metres.
+    pub depth: f64,
+    /// Significant height of the waves, in metres.
+    pub waves: f64,
+    /// Heading of the compass in degrees that the waves come from.
+    pub from: f64,
+}
+
+impl WaterConfig {
+    /// The highest waves there can be on water of this depth, in metres.
+    pub fn highest_waves(&self) -> f64 {
+        (self.depth / 4.0).min(2.0)
+    }
+
+    fn check(&self) -> Result<(), &'static str> {
+        if !(2.0..=100.0).contains(&self.depth) {
+            return Err("the water must be from 2 to 100 m deep");
+        }
+        if !(0.0..=self.highest_waves()).contains(&self.waves) {
+            return Err("the waves must be from 0 to 2 m, and at most a quarter of the depth");
+        }
+        if !self.from.is_finite() {
+            return Err("the waves must come from a heading in degrees");
+        }
+        Ok(())
+    }
+}
+
+impl Default for WaterConfig {
+    fn default() -> Self {
+        Self {
+            depth: 8.0,
+            waves: 0.3,
+            from: 300.0,
+        }
+    }
 }
 
 impl Default for FlatConfig {
@@ -46,6 +90,7 @@ impl Default for FlatConfig {
             patches: Vec::new(),
             start: StartConfig::default(),
             friction: FrictionConfig::default(),
+            water: None,
             obstacles: Vec::new(),
         }
     }
@@ -101,6 +146,8 @@ pub struct ObstacleConfig {
     pub step: DVec3,
     /// Its mass in kg. It moves when something hits it; with 0 it is fixed.
     pub mass: f64,
+    /// A buoy hangs on a chain that is longer than the water is deep by this, in metres; 0 for no chain.
+    pub moored: f64,
     /// Its shape.
     pub shape: ObstacleShape,
 }
@@ -160,6 +207,7 @@ struct File {
     start: StartConfig,
     #[serde(default)]
     friction: FrictionConfig,
+    water: Option<WaterConfig>,
     #[serde(default)]
     obstacles: Vec<toml::Table>,
 }
@@ -184,14 +232,16 @@ struct Common {
     step: [f64; 3],
     #[serde(default)]
     mass: f64,
+    #[serde(default)]
+    moored: f64,
 }
 
 fn one() -> u32 {
     1
 }
 
-const COMMON: [&str; 8] = [
-    "name", "at", "heading", "surface", "friction", "count", "step", "mass",
+const COMMON: [&str; 9] = [
+    "name", "at", "heading", "surface", "friction", "count", "step", "mass", "moored",
 ];
 
 impl ObstacleConfig {
@@ -211,11 +261,13 @@ impl ObstacleConfig {
             count: common.count,
             step: DVec3::from_array(common.step),
             mass: common.mass,
+            moored: common.moored,
             shape,
         })
     }
 
-    fn check(&self) -> Result<(), &'static str> {
+    /// `ground` is the height of the ground, `wet` whether there is water over it.
+    fn check(&self, ground: f64, wet: bool) -> Result<(), &'static str> {
         let long = |v: &f64| (0.01..=1000.0).contains(v);
         let (lengths, slope) = match self.shape {
             ObstacleShape::Box { size } => (size.to_vec(), None),
@@ -271,8 +323,16 @@ impl ObstacleConfig {
                 "with a mass, its lengths can be 20 m at most",
             ),
             (
-                fixed || self.at.y.min(last.y) >= 0.0,
+                fixed || self.at.y.min(last.y) >= ground,
                 "with a mass, it cannot be sunk in the ground",
+            ),
+            (
+                (0.0..=20.0).contains(&self.moored),
+                "what it is moored with must be from 0 to 20 m",
+            ),
+            (
+                self.moored == 0.0 || (wet && !fixed),
+                "it can only be moored with a mass, in a world with water",
             ),
         ];
         rules
@@ -302,10 +362,16 @@ impl FlatConfig {
             patches: file.patches,
             start: file.start,
             friction: file.friction,
+            water: file.water,
             obstacles,
         };
         config.check()?;
         Ok(config)
+    }
+
+    /// Height of the ground: 0, or the bottom of the water.
+    fn ground(&self) -> f64 {
+        self.water.map_or(0.0, |water| SEA_LEVEL - water.depth)
     }
 
     /// Refuses what cannot be driven on or drawn.
@@ -351,8 +417,11 @@ impl FlatConfig {
         if !self.friction.holds() {
             return refuse("every friction must be from 0.05 to 1.5".into());
         }
+        if let Some(Err(what)) = self.water.map(|water| water.check()) {
+            return refuse(what.into());
+        }
         for (i, obstacle) in self.obstacles.iter().enumerate() {
-            if let Err(what) = obstacle.check() {
+            if let Err(what) = obstacle.check(self.ground(), self.water.is_some()) {
                 return refuse(format!("obstacle {} ({}): {what}", i + 1, obstacle.name));
             }
         }
@@ -373,18 +442,32 @@ impl FlatConfig {
     }
 }
 
-/// Level ground at height zero as a [`FlatConfig`] describes it, with still air and no water.
+/// Level ground as a [`FlatConfig`] describes it, with still air.
 ///
 /// The obstacles are not part of the ground: whoever simulates the world adds them.
 #[derive(Clone, Debug, Default)]
 pub struct FlatWorld {
     config: FlatConfig,
+    waves: Option<Waves>,
 }
 
 impl FlatWorld {
     /// The world of this description.
     pub fn new(config: FlatConfig) -> Self {
-        Self { config }
+        let waves = config.water.map(|water| {
+            let from = water.from.to_radians();
+            Waves::new(
+                0,
+                water.waves,
+                DVec3::new(-libm::sin(from), 0.0, libm::cos(from)),
+            )
+        });
+        Self { config, waves }
+    }
+
+    /// The waves on its water, if it has any.
+    pub fn waves(&self) -> Option<&Waves> {
+        self.waves.as_ref()
     }
 
     /// What it was made from.
@@ -415,7 +498,7 @@ impl FlatWorld {
 
 impl Environment for FlatWorld {
     fn height(&self, _x: f64, _z: f64) -> f64 {
-        0.0
+        self.config.ground()
     }
 
     fn surface(&self, x: f64, z: f64) -> Surface {
@@ -427,16 +510,24 @@ impl Environment for FlatWorld {
         }
     }
 
-    fn water_level(&self, _x: f64, _z: f64, _time: f64) -> Option<f64> {
-        None
+    fn water_level(&self, x: f64, z: f64, time: f64) -> Option<f64> {
+        let level = SEA_LEVEL + self.waves.as_ref()?.height(x, z, time);
+        (self.config.ground() < level).then_some(level)
     }
 
     fn highest_water(&self) -> f64 {
-        f64::NEG_INFINITY
+        self.waves
+            .as_ref()
+            .map_or(f64::NEG_INFINITY, |waves| SEA_LEVEL + waves.highest())
     }
 
-    fn fluid(&self, _point: DVec3, _time: f64) -> Fluid {
-        Fluid::STILL_AIR
+    fn fluid(&self, point: DVec3, time: f64) -> Fluid {
+        match (&self.waves, self.water_level(point.x, point.z, time)) {
+            (Some(waves), Some(level)) if point.y < level => {
+                Fluid::water(waves.velocity(point - DVec3::Y * SEA_LEVEL, time))
+            }
+            _ => Fluid::STILL_AIR,
+        }
     }
 }
 
@@ -467,6 +558,54 @@ mod tests {
         assert_eq!(at(5.0, 5.0).friction, 0.4);
         assert_eq!(at(-5.0, 5.0).kind, SurfaceKind::Asphalt);
         assert_eq!(at(50.0, 5.0).kind, SurfaceKind::Snow);
+    }
+
+    #[test]
+    fn water_covers_a_world_down_to_its_bed() {
+        let text = |water: &str| format!("kind = \"flat\"\nbase = \"sand\"\n[water]\n{water}");
+        let world = |water| FlatWorld::new(FlatConfig::from_toml(&text(water)).expect("valid"));
+        let calm = world("depth = 5.0\nwaves = 0.0");
+        assert_eq!(calm.height(3.0, 4.0), -5.0);
+        assert_eq!(calm.water_level(3.0, 4.0, 7.0), Some(0.0));
+        let density = |y| calm.fluid(DVec3::new(3.0, y, 4.0), 7.0).density;
+        assert!(density(-1.0) > 1000.0 && density(1.0) < 2.0);
+
+        let rough = world("waves = 1.0");
+        let levels = (0..200).map(|k| rough.water_level(f64::from(k), 0.0, 0.0).unwrap());
+        let highest = levels.fold(f64::MIN, f64::max);
+        assert!(
+            (0.3..=rough.highest_water()).contains(&highest),
+            "{highest}"
+        );
+
+        let dry = FlatWorld::new(FlatConfig::default());
+        assert_eq!(
+            (dry.height(0.0, 0.0), dry.water_level(0.0, 0.0, 0.0)),
+            (0.0, None)
+        );
+
+        let buoy = "\n[[obstacles]]\nname = \"buoy\"\nkind = \"ball\"\nradius = 0.5\nat = [0.0, 0.0, 0.0]\nsurface = \"rubber\"\n";
+        for (water, named) in [
+            ("depth = 1.0".to_owned(), "2 to 100 m deep"),
+            ("waves = 2.5".into(), "a quarter of the depth"),
+            ("depth = 4.0\nwaves = 1.5".into(), "a quarter of the depth"),
+            ("waves = nan".into(), "a quarter of the depth"),
+            ("from = inf".into(), "heading"),
+            ("deep = 4.0".into(), "deep"),
+            (format!("{buoy}moored = 0.4"), "only be moored with a mass"),
+            (
+                format!("{buoy}mass = 9.0\nmoored = 30.0"),
+                "moored with must be",
+            ),
+        ] {
+            let said = FlatConfig::from_toml(&text(&water)).expect_err(&water);
+            assert!(said.to_string().contains(named), "{water}: {said}");
+        }
+        let ashore = format!("kind = \"flat\"{buoy}mass = 9.0\nmoored = 0.4");
+        assert!(
+            FlatConfig::from_toml(&ashore).is_err(),
+            "no water to float in"
+        );
     }
 
     #[test]

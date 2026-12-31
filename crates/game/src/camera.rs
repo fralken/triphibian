@@ -224,6 +224,7 @@ fn haze(scene: &Scene, flies: bool, height: f64) -> FogFalloff {
             let start = if flies { 1500.0 } else { 400.0 };
             (start * end / reach(0.0), end)
         }
+        Scene::Flat(world) if world.waves().is_some() => (300.0, 2500.0),
         Scene::Flat(_) => (150.0, 900.0),
     };
     FogFalloff::Linear {

@@ -57,7 +57,7 @@ pub struct BuoyancyConfig {
 
 /// A hull that narrows towards the front, seen from above. Its bottom stays level: faces that look
 /// down at the bow would throw it into the air at every wave.
-#[derive(Clone, Copy, Debug, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BowConfig {
     /// Length of the part that narrows, in metres.

@@ -18,7 +18,7 @@
 [[sections]]
 name = "Place"
 text = "What lies everywhere, and where to start."
-of = ["general", "start"]
+of = ["general", "start", "water"]
 
 [[sections]]
 name = "Patches"
@@ -165,6 +165,11 @@ unit = "°"
 text = "How far it is turned, as on a compass. A ramp rises that way: 0 is north, 90 east."
 most = 360.0
 drag = 0.5
+
+[obstacles.moored]
+name = "moored"
+unit = "m"
+text = "For what floats: it hangs on a chain to the bed, this much longer than the water is deep. 0.4 is a buoy, which is back in its place soon after it is hit; with 0 it drifts."
 
 [obstacles.mass]
 name = "mass"
@@ -376,6 +381,25 @@ text = "Of the meadows."
 [friction.gravel]
 name = "gravel"
 text = "Of loose stones, on slopes and in patches."
+
+[water]
+name = "water"
+text = "Covers the whole of a flat world."
+
+[water.depth]
+name = "depth"
+unit = "m"
+text = "From the calm surface to the bed, which is what the ground is then."
+
+[water.waves]
+name = "waves"
+unit = "m"
+text = "Height of the higher waves, from 0 (calm) to 2. The option --waves wins over it."
+
+[water.from]
+name = "waves from"
+unit = "°"
+text = "Of the compass, where most of the waves come from: 0 is north, 90 east."
 
 [friction.sand]
 name = "sand"

@@ -903,6 +903,29 @@ fn yard() -> Physics {
     flat(include_str!("../../../../assets/worlds/yard.toml"))
 }
 
+#[test]
+fn every_vehicle_starts_afloat_in_a_world_of_water() {
+    let text = include_str!("../../../../assets/worlds/regatta.toml");
+    for vehicle in [car(), VehicleConfig::Boat(BoatConfig::standard())] {
+        let config = FlatConfig::from_toml(text).unwrap();
+        let scene = Scene::Flat(Arc::new(FlatWorld::new(config)));
+        let mut physics = Physics::new(vehicle, &scene, None, None);
+        let start = physics.state().position;
+        drive(&mut physics, 0.0, 5.0, |_| ());
+        // There is no dry land to go to.
+        physics.set_upright();
+        drive(&mut physics, 0.0, 3.0, |_| ());
+        let at = physics.state().position;
+        assert!((at - start).length() < 6.0 && at.y.abs() < 1.5, "{at}");
+        assert!(upright(&physics) > 0.9);
+        // The buoys, too, are near where they were put; what drifts goes farther.
+        let near = astray(&physics).into_iter().filter(|d| *d < 4.0).count();
+        assert!(near >= 21, "only {near}");
+        physics.restart();
+        assert!(farthest(&physics) < 1e-9);
+    }
+}
+
 /// How far each thing is from where it was put, in the order of the simulation.
 fn astray(physics: &Physics) -> Vec<f64> {
     let there = |(id, put): (_, &Obstacle)| {

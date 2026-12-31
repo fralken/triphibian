@@ -415,6 +415,11 @@ impl Desk {
 }
 
 impl Made {
+    /// Whether nothing floats in it.
+    pub fn is_dry(&self) -> bool {
+        matches!(self, Self::Flat(flat) if flat.world.config().water.is_none())
+    }
+
     pub fn is_flat(&self) -> bool {
         matches!(self, Self::Flat(_))
     }

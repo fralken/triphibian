@@ -3,6 +3,7 @@
 use glam::DVec3;
 use serde::Deserialize;
 
+use crate::BowConfig;
 use crate::ConfigError;
 use crate::error::{finite, not_negative, positive, require};
 
@@ -11,20 +12,52 @@ use crate::error::{finite, not_negative, positive, require};
 /// the half height of the hull. They are shares and not metres so that the outline is stretched with
 /// the hull, as what is drawn is.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
-#[serde(transparent)]
-pub struct Outline(Vec<[f64; 2]>);
+#[serde(from = "Vec<[f64; 2]>")]
+pub struct Outline {
+    points: Vec<[f64; 2]>,
+    /// How the hull narrows, seen from above.
+    bow: Option<BowConfig>,
+}
+
+impl From<Vec<[f64; 2]>> for Outline {
+    fn from(points: Vec<[f64; 2]>) -> Self {
+        Self { points, bow: None }
+    }
+}
+
+impl Outline {
+    /// The same on a hull with a bow.
+    pub(crate) fn with_bow(mut self, bow: Option<BowConfig>) -> Self {
+        self.bow = bow;
+        self
+    }
+
+    /// Width at `z` as a share of the full one.
+    pub(crate) fn breadth(&self, z: f64, half_extents: DVec3) -> f64 {
+        self.bow.map_or(1.0, |bow| bow.breadth(half_extents.z, z))
+    }
+
+    /// Where a bow made of straight pieces bends, in metres along the hull.
+    pub(crate) fn stations(&self, half_extents: DVec3) -> Vec<f64> {
+        self.bow.map_or(Vec::new(), |bow| {
+            (1..=4)
+                .map(|k| bow.length * f64::from(k) / 4.0 - half_extents.z)
+                .collect()
+        })
+    }
+}
 
 impl Default for Outline {
     /// That of a box.
     fn default() -> Self {
-        Self(vec![[-1.0, 1.0], [1.0, 1.0]])
+        vec![[-1.0, 1.0], [1.0, 1.0]].into()
     }
 }
 
 impl Outline {
     /// Refuses points that are out of order or out of reach.
     fn check(&self) -> Result<(), ConfigError> {
-        let points = &self.0;
+        let points = &self.points;
         let ends = points.first().zip(points.last());
         require(&[
             (
@@ -45,20 +78,22 @@ impl Outline {
     /// The points on a hull with these half sizes, in metres.
     pub(crate) fn points(&self, half_extents: DVec3) -> impl Iterator<Item = [f64; 2]> {
         let to_metres = move |[z, y]: &[f64; 2]| [z * half_extents.z, y * half_extents.y];
-        self.0.iter().map(to_metres)
+        self.points.iter().map(to_metres)
     }
 
     /// Where along the hull it bends, as shares of the half length.
     pub(crate) fn bends(&self) -> impl Iterator<Item = f64> {
-        self.0[1..self.0.len() - 1].iter().map(|point| point[0])
+        self.points[1..self.points.len() - 1]
+            .iter()
+            .map(|point| point[0])
     }
 
     /// Height above the centre of the hull at a distance along it, both in metres.
     pub fn at(&self, z: f64, half_extents: DVec3) -> f64 {
         let z = z / half_extents.z;
-        let after = self.0.partition_point(|point| point[0] <= z);
-        let after = after.clamp(1, self.0.len() - 1);
-        let ([a, low], [b, high]) = (self.0[after - 1], self.0[after]);
+        let after = self.points.partition_point(|point| point[0] <= z);
+        let after = after.clamp(1, self.points.len() - 1);
+        let ([a, low], [b, high]) = (self.points[after - 1], self.points[after]);
         (low + (high - low) * ((z - a) / (b - a)).clamp(0.0, 1.0)) * half_extents.y
     }
 

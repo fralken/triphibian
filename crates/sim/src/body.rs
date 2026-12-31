@@ -102,6 +102,13 @@ impl RigidMounts {
         body.add_torque(self.torque, true);
     }
 
+    /// Hands over the forces of this step as impulses, for a body that not every step loads. It may come to
+    /// rest unless it is to be kept awake.
+    pub fn push(&self, body: &mut RigidBody, dt: f64, awake: bool) {
+        body.apply_impulse(self.force * dt, awake);
+        body.apply_torque_impulse(self.torque * dt, awake);
+    }
+
     fn world_point(&self, id: MountId) -> DVec3 {
         self.position + self.rotation * self.on_hull(id).0
     }

@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use bevy::prelude::*;
-use triphibian_sim::{DVec3, EndlessWorld, FlatWorld};
+use triphibian_sim::{DVec3, EndlessWorld, FlatWorld, Waves};
 
 use crate::physics::Physics;
 
@@ -19,6 +19,16 @@ pub enum Scene {
     Endless(Arc<EndlessWorld>),
     /// Flat ground with patches and obstacles, from a file.
     Flat(Arc<FlatWorld>),
+}
+
+impl Scene {
+    /// The waves of its water, if it has any.
+    pub fn waves(&self) -> Option<&Waves> {
+        match self {
+            Self::Endless(world) => Some(world.waves()),
+            Self::Flat(world) => world.waves(),
+        }
+    }
 }
 
 /// The point of the world that is drawn at zero. The simulation works in `f64`, the drawing in

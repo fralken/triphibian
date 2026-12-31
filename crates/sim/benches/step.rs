@@ -1,7 +1,7 @@
 //! How long physics takes: a second of simulated time, which is 240 steps, for the car, the car
 //! afloat, the boat and the plane on the generated world, terrain colliders included; and for the
 //! car with bodywork that dents, driving and lying on its roof; and
-//! for the car standing among things that can move.
+//! for the car standing among things that can move, and the boat among things that float.
 //!
 //! `cargo bench -p triphibian-sim`. The result is time per second of simulation: divide by 240 for
 //! one step. The budgets are in `docs/testing.md`.
@@ -10,8 +10,9 @@ use std::time::Duration;
 
 use criterion::{BatchSize, Criterion, Throughput, criterion_group, criterion_main};
 use triphibian_sim::{
-    BoatConfig, CarConfig, Controls, DQuat, DVec3, EndlessWorld, Environment, Obstacle,
-    PlaneConfig, PlaneWorld, Simulation, Solid, Surface, SurfaceKind, VehicleId, VehicleSpec,
+    BoatConfig, CarConfig, Controls, DQuat, DVec3, EndlessWorld, Environment, FlatConfig,
+    FlatWorld, Obstacle, PlaneConfig, PlaneWorld, Simulation, Solid, Surface, SurfaceKind,
+    VehicleId, VehicleSpec,
 };
 
 const SEED: u64 = 42;
@@ -66,6 +67,28 @@ fn among_things() -> Simulation {
             surface: wood,
         };
         sim.add_thing(one, 30.0);
+    }
+    sim
+}
+
+/// The boat on waves among 200 buoys and barrels.
+fn among_buoys() -> Simulation {
+    let metal = Surface {
+        friction: 0.4,
+        kind: SurfaceKind::Metal,
+    };
+    let water = "kind = \"flat\"\n[water]\nwaves = 0.3";
+    let mut sim = Simulation::new(FlatWorld::new(FlatConfig::from_toml(water).unwrap()));
+    sim.spawn(BoatConfig::standard().vehicle(DVec3::new(-20.0, 0.0, 0.0), DQuat::IDENTITY));
+    for i in 0..200 {
+        let place = DVec3::new(4.0 * f64::from(i % 20), 0.4, 4.0 * f64::from(i / 20));
+        let one = Obstacle {
+            shape: Solid::Ball(0.4),
+            position: place,
+            rotation: DQuat::IDENTITY,
+            surface: metal,
+        };
+        sim.add_moored(one, 60.0, if i % 2 == 0 { 0.4 } else { 0.0 });
     }
     sim
 }
@@ -215,6 +238,13 @@ fn steps(c: &mut Criterion) {
                 }
                 sim
             },
+            |mut sim| run(&mut sim),
+            BatchSize::PerIteration,
+        );
+    });
+    group.bench_function("boat among 200 things afloat", |b| {
+        b.iter_batched(
+            among_buoys,
             |mut sim| run(&mut sim),
             BatchSize::PerIteration,
         );

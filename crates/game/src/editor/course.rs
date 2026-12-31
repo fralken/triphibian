@@ -480,7 +480,12 @@ fn draw(painter: &egui::Painter, on: egui::Rect, view: &View, flat: &Flat, chose
     let world = flat.world.config();
     let ground = |kind: SurfaceKind| {
         let [light, dark] = flat.look.pair(kind, 0.0).map(Color::srgb_from_array);
-        paint(light.mix(&dark, 0.5))
+        let mixed = light.mix(&dark, 0.5);
+        match world.water {
+            // Half seen through the water.
+            Some(_) => paint(Color::srgb_from_array(flat.look.sea.colour).mix(&mixed, 0.15)),
+            None => paint(mixed),
+        }
     };
     painter.rect_filled(on, 0.0, ground(world.base));
     let rect = |[x, z]: [[f64; 2]; 2]| {

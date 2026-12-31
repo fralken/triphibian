@@ -649,6 +649,7 @@ fn described(shape: ObstacleShape, heading: f64) -> ObstacleConfig {
         count: 3,
         step: DVec3::new(0.0, 0.0, -10.0),
         mass: 0.0,
+        moored: 0.0,
         shape,
     }
 }

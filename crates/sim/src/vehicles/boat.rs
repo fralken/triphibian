@@ -128,7 +128,7 @@ impl BoatConfig {
             position: water + rotation * DVec3::Y * self.ride_height(),
             rotation,
             models,
-            top: self.body.top.clone(),
+            top: self.body.top.clone().with_bow(self.buoyancy.bow),
             ..VehicleSpec::cuboid(half, body.mass)
         }
     }

@@ -5,6 +5,7 @@
 //! [`Body`] traits. See `docs/physics.md`.
 #![warn(missing_docs)]
 
+mod afloat;
 mod attachment;
 mod body;
 mod controls;

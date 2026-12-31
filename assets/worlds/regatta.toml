@@ -1,0 +1,228 @@
+# A course on the water: buoys that stay where they are moored, and things that drift.
+
+kind = "flat"
+base = "sand"
+
+[water]
+depth = 8.0
+waves = 0.3
+from = 300.0
+
+[start]
+x = 0.0
+z = 60.0
+heading = 0.0
+
+# Gates: red to the left, green to the right.
+
+[[obstacles]]
+name = "red buoy"
+kind = "cone"
+at = [-5.0, 0.0, 20.0]
+surface = "rubber"
+radius = 0.5
+height = 1.4
+mass = 80.0
+moored = 0.4
+
+[[obstacles]]
+name = "green buoy"
+kind = "cone"
+at = [5.0, 0.0, 20.0]
+surface = "rubber"
+radius = 0.5
+height = 1.4
+mass = 80.0
+moored = 0.4
+
+[[obstacles]]
+name = "red buoy"
+kind = "cone"
+at = [9.0, 0.0, -18.0]
+surface = "rubber"
+radius = 0.5
+height = 1.4
+mass = 80.0
+moored = 0.4
+
+[[obstacles]]
+name = "green buoy"
+kind = "cone"
+at = [19.0, 0.0, -18.0]
+surface = "rubber"
+radius = 0.5
+height = 1.4
+mass = 80.0
+moored = 0.4
+
+[[obstacles]]
+name = "red buoy"
+kind = "cone"
+at = [-11.0, 0.0, -56.0]
+surface = "rubber"
+radius = 0.5
+height = 1.4
+mass = 80.0
+moored = 0.4
+
+[[obstacles]]
+name = "green buoy"
+kind = "cone"
+at = [-1.0, 0.0, -56.0]
+surface = "rubber"
+radius = 0.5
+height = 1.4
+mass = 80.0
+moored = 0.4
+
+[[obstacles]]
+name = "red buoy"
+kind = "cone"
+at = [-27.0, 0.0, -94.0]
+surface = "rubber"
+radius = 0.5
+height = 1.4
+mass = 80.0
+moored = 0.4
+
+[[obstacles]]
+name = "green buoy"
+kind = "cone"
+at = [-17.0, 0.0, -94.0]
+surface = "rubber"
+radius = 0.5
+height = 1.4
+mass = 80.0
+moored = 0.4
+
+[[obstacles]]
+name = "red buoy"
+kind = "cone"
+at = [-13.0, 0.0, -132.0]
+surface = "rubber"
+radius = 0.5
+height = 1.4
+mass = 80.0
+moored = 0.4
+
+[[obstacles]]
+name = "green buoy"
+kind = "cone"
+at = [-3.0, 0.0, -132.0]
+surface = "rubber"
+radius = 0.5
+height = 1.4
+mass = 80.0
+moored = 0.4
+
+[[obstacles]]
+name = "red buoy"
+kind = "cone"
+at = [5.0, 0.0, -170.0]
+surface = "rubber"
+radius = 0.5
+height = 1.4
+mass = 80.0
+moored = 0.4
+
+[[obstacles]]
+name = "green buoy"
+kind = "cone"
+at = [15.0, 0.0, -170.0]
+surface = "rubber"
+radius = 0.5
+height = 1.4
+mass = 80.0
+moored = 0.4
+
+# A row to weave through on the way back.
+
+[[obstacles]]
+name = "yellow buoy"
+kind = "ball"
+at = [45.0, 0.0, -170.0]
+surface = "rubber"
+radius = 0.5
+mass = 90.0
+moored = 0.4
+count = 9
+step = [0.0, 0.0, 22.0]
+
+# What fell off a ship.
+
+[[obstacles]]
+name = "barrel"
+kind = "cylinder"
+at = [-34.0, 0.0, 10.0]
+surface = "metal"
+radius = 0.29
+height = 0.88
+mass = 40.0
+count = 8
+step = [1.4, 0.0, -1.1]
+
+[[obstacles]]
+name = "crate"
+kind = "box"
+at = [-45.0, 0.0, -20.0]
+surface = "wood"
+size = [1.0, 1.0, 1.0]
+mass = 250.0
+count = 6
+step = [2.0, 0.0, 1.2]
+
+[[obstacles]]
+name = "container"
+kind = "box"
+at = [-40.0, 0.0, -55.0]
+surface = "metal"
+size = [2.4, 2.6, 6.0]
+mass = 6000.0
+
+# A jetty that stands on the bed, and a ramp to jump from, wet and slippery: at full speed from the south.
+
+[[obstacles]]
+name = "jetty"
+kind = "box"
+at = [20.0, -8.0, 62.0]
+surface = "wood"
+size = [4.0, 8.8, 30.0]
+
+[[obstacles]]
+name = "ramp"
+kind = "ramp"
+at = [75.0, -0.6, -40.0]
+surface = "wood"
+length = 12.0
+width = 7.0
+angle = 10.0
+friction = 0.05
+
+# The posts of the ramp, from the bed up into its planks.
+
+[[obstacles]]
+name = "post"
+kind = "box"
+at = [72.0, -8.0, -41.5]
+surface = "wood"
+size = [0.4, 7.53, 0.4]
+count = 2
+step = [6.0, 0.0, 0.0]
+
+[[obstacles]]
+name = "post"
+kind = "box"
+at = [72.0, -8.0, -46.0]
+surface = "wood"
+size = [0.4, 8.32, 0.4]
+count = 2
+step = [6.0, 0.0, 0.0]
+
+[[obstacles]]
+name = "post"
+kind = "box"
+at = [72.0, -8.0, -50.5]
+surface = "wood"
+size = [0.4, 9.12, 0.4]
+count = 2
+step = [6.0, 0.0, 0.0]

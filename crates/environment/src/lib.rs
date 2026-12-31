@@ -22,7 +22,9 @@ pub use config::{
     Kind, LandConfig, MountainsConfig, WorldConfig, WorldError, WorldFile,
 };
 pub use endless::{Airstrip, EndlessWorld, GENERATOR_VERSION, SEA_LEVEL, Start};
-pub use flat::{FlatConfig, FlatWorld, ObstacleConfig, ObstacleShape, PATCHED, Patch, StartConfig};
+pub use flat::{
+    FlatConfig, FlatWorld, ObstacleConfig, ObstacleShape, PATCHED, Patch, StartConfig, WaterConfig,
+};
 pub use plane::PlaneWorld;
 pub use sea::SeaWorld;
 pub use shore::{dry_land, nearest, open_water};

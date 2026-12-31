@@ -200,7 +200,7 @@ fn build(
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    if matches!(*scene, Scene::Flat(_)) {
+    if scene.waves().is_none() {
         return;
     }
     // Lit, so that it is dark at night.
@@ -266,11 +266,10 @@ fn lay(
     mut meshes: ResMut<Assets<Mesh>>,
     mut wakes: Query<(&mut HullWake, &Mesh3d, &mut Transform, &mut Visibility)>,
 ) {
-    let Scene::Endless(world) = &*scene else {
+    let Some(waves) = scene.waves() else {
         return;
     };
     let now = physics.drawn_time(fixed.overstep_fraction());
-    let waves = world.waves();
     for (mut wake, mesh, mut transform, mut visibility) in &mut wakes {
         let stern = stern(&physics, &wake.hull, look.wake.width);
         wake.wake.advance(now, stern);

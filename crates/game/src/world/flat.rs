@@ -12,7 +12,7 @@ use bevy::{
 };
 use triphibian_sim::{Environment, FlatWorld, Obstacle, ObstacleShape, Solid, SurfaceKind};
 
-use super::textures::mipmapped;
+use super::{terrain::under_water, textures::mipmapped};
 use crate::files::world_look::WorldLook;
 use crate::physics::Physics;
 use crate::scene::{Origin, Scene};
@@ -104,6 +104,7 @@ fn build(
             },
             extension: Around { texture: around },
         })),
+        Transform::from_xyz(0.0, world.height(0.0, 0.0) as f32, 0.0),
     ));
     let mut paint = |colour| {
         materials.add(StandardMaterial {
@@ -241,9 +242,16 @@ fn speckle(x: u32, y: u32) -> f32 {
 }
 
 /// The colour of a texel of the ground, speckled between the two of its surface. The alpha is 1 on
-/// asphalt and 0 elsewhere: it tells the shader where to draw the lines.
-fn painted(kind: SurfaceKind, i: u32, j: u32, look: &WorldLook) -> [u8; 4] {
-    let [light, dark] = look.pair(kind, 0.0);
+/// asphalt and 0 elsewhere: it tells the shader where to draw the lines. Below the level of the sea, at a
+/// `height` less than 0, it is as seen through the water.
+fn painted(kind: SurfaceKind, i: u32, j: u32, look: &WorldLook, height: f64) -> [u8; 4] {
+    let [light, dark] = look.pair(kind, height).map(|colour| {
+        let dry = Color::srgb_from_array(colour).to_linear().to_f32_array();
+        let [red, green, blue, _] = under_water(&look.sea, dry, height);
+        Color::linear_rgb(red, green, blue)
+            .to_srgba()
+            .to_f32_array_no_alpha()
+    });
     // From 0 to 1: single texels, and patches of 4 m.
     let share = 0.5 + (speckle(i, j) + speckle(i / 8, j / 8) * 0.5) / 3.0;
     let channel = |c: usize| {
@@ -262,7 +270,13 @@ fn ground_texture(world: &FlatWorld, look: &WorldLook) -> Image {
             let (i, j) = (k % TEXELS, k / TEXELS);
             let x = (i as f32 + 0.5) * texel - TEXTURED / 2.0;
             let z = (j as f32 + 0.5) * texel - TEXTURED / 2.0 + CENTRE_Z;
-            painted(world.surface(x.into(), z.into()).kind, i, j, look)
+            painted(
+                world.surface(x.into(), z.into()).kind,
+                i,
+                j,
+                look,
+                world.height(0.0, 0.0),
+            )
         })
         .collect();
     mipmapped(TEXELS, level, false)
@@ -272,7 +286,7 @@ fn ground_texture(world: &FlatWorld, look: &WorldLook) -> Image {
 fn texture_around(world: &FlatWorld, look: &WorldLook) -> Image {
     let base = world.config().base;
     let level = (0..AROUND * AROUND)
-        .map(|k| painted(base, k % AROUND, k / AROUND, look))
+        .map(|k| painted(base, k % AROUND, k / AROUND, look, world.height(0.0, 0.0)))
         .collect();
     mipmapped(AROUND, level, true)
 }

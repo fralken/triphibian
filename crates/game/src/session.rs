@@ -135,7 +135,12 @@ pub fn join(
                 .with_waves(choice.waves.unwrap_or(config.conditions.waves));
             Scene::Endless(Arc::new(world))
         }
-        WorldFile::Flat(config) => Scene::Flat(Arc::new(FlatWorld::new(config))),
+        WorldFile::Flat(mut config) => {
+            if let (Some(water), Some(waves)) = (&mut config.water, choice.waves) {
+                water.waves = waves.min(water.highest_waves());
+            }
+            Scene::Flat(Arc::new(FlatWorld::new(config)))
+        }
     };
     if vehicle.afloat() {
         let afloat = match &scene {
@@ -144,7 +149,7 @@ pub fn join(
                 let (x, z) = choice.at.map_or((start.x, start.z), |p| (p.x, p.z));
                 open_water(&**world, x, z).is_some()
             }
-            Scene::Flat(_) => false,
+            Scene::Flat(world) => world.waves().is_some(),
         };
         if !afloat {
             return Err(format!(
@@ -332,6 +337,7 @@ mod tests {
                 let flat = ["proving", "slalom", "yard"].contains(&world.as_str());
                 match loaded {
                     Ok(_) => assert!(!(flat && floats), "{vehicle} floats in {world}"),
+                    Err(error) if world == "regatta" => panic!("{vehicle}: {error}"),
                     // The desert is too dry as well.
                     Err(error) => {
                         assert!(floats, "{vehicle} in {world}: {error}");

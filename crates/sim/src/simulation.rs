@@ -153,14 +153,22 @@ fn block(half_extents: DVec3, position: DVec3) -> ColliderBuilder {
 /// A hull that is rigid all through: a solid under each straight piece of its outline.
 fn solids(half_extents: DVec3, top: &Outline) -> Vec<ColliderBuilder> {
     let DVec3 { x, y: low, .. } = half_extents;
-    let points: Vec<[f64; 2]> = top.points(half_extents).collect();
+    let mut points: Vec<[f64; 2]> = top.points(half_extents).collect();
+    points.extend(
+        top.stations(half_extents)
+            .iter()
+            .map(|&z| [z, top.at(z, half_extents)]),
+    );
+    points.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    points.dedup_by(|a, b| (a[0] - b[0]).abs() < 0.02);
     let solid = |ends: &[[f64; 2]]| {
         let ([from, a], [to, b]) = (ends[0], ends[1]);
-        if a == b {
+        if a == b && top.breadth(from, half_extents) == 1.0 {
             let half = DVec3::new(x, (a + low) / 2.0, (to - from) / 2.0);
             return block(half, DVec3::new(0.0, (a - low) / 2.0, (from + to) / 2.0));
         }
         let end = |[z, high]: [f64; 2]| {
+            let x = x * top.breadth(z, half_extents);
             [(-x, -low), (x, -low), (-x, high), (x, high)].map(|(x, y)| DVec3::new(x, y, z))
         };
         let corners = [end([from, a]), end([to, b])].concat();
@@ -452,8 +460,14 @@ impl Simulation {
     /// Adds something with a mass, in kg, that moves when it is pushed. It comes to rest and then costs
     /// next to nothing, until something touches it.
     pub fn add_thing(&mut self, obstacle: Obstacle, mass: f64) -> ThingId {
+        self.add_moored(obstacle, mass, 0.0)
+    }
+
+    /// The same for something on a chain that lets it go this far, in metres.
+    pub fn add_moored(&mut self, obstacle: Obstacle, mass: f64, moored: f64) -> ThingId {
+        let wet = self.environment.highest_water().is_finite();
         let id = ThingId(self.things.len());
-        let thing = Thing::new(id, obstacle, mass, &mut self.world);
+        let thing = Thing::new(id, obstacle, mass, moored, wet, &mut self.world);
         self.surfaces.insert(thing.collider, obstacle.surface);
         self.things.push(thing);
         self.stale_queries = true;
@@ -465,7 +479,7 @@ impl Simulation {
         for described in &world.config().obstacles {
             for obstacle in Obstacle::row(described, world.surface_of(described)) {
                 if described.mass > 0.0 {
-                    self.add_thing(obstacle, described.mass);
+                    self.add_moored(obstacle, described.mass, described.moored);
                 } else {
                     self.add_obstacle(obstacle);
                 }
@@ -503,8 +517,16 @@ impl Simulation {
             self.surfaces.remove(&thing.collider);
             self.world.remove_body(thing.body);
         }
+        let wet = self.environment.highest_water().is_finite();
         for (i, thing) in self.things.iter_mut().enumerate() {
-            *thing = Thing::new(ThingId(i), thing.added, thing.mass, &mut self.world);
+            *thing = Thing::new(
+                ThingId(i),
+                thing.added,
+                thing.mass,
+                thing.moored,
+                wet,
+                &mut self.world,
+            );
             self.surfaces.insert(thing.collider, thing.added.surface);
         }
         self.stale_queries = true;
@@ -628,7 +650,8 @@ impl Simulation {
         for (vehicle, hull) in self.vehicles.iter().zip(&self.hulls) {
             vehicle.mounts.load(&mut self.world.bodies[*hull]);
         }
-        for thing in &self.things {
+        for thing in &mut self.things {
+            thing.float(&mut self.world, &*self.environment, time, self.dt);
             thing.slow(&mut self.world, self.dt);
         }
         let contacts = Contacts::new(&self.attached, self.dt);
@@ -788,7 +811,12 @@ impl Simulation {
             .map(|hull| self.world.bodies[*hull].translation())
             .collect();
         // Under those at rest too: ground that comes back under a thing wakes it, and all that leans on it.
-        let things: Vec<_> = self.things.iter().map(|t| t.stands(&self.world)).collect();
+        let things: Vec<_> = self
+            .things
+            .iter()
+            .filter(|t| !t.floats(&self.world, &*self.environment))
+            .map(|t| t.stands(&self.world))
+            .collect();
         if self
             .terrain
             .update(&mut self.world, &*self.environment, &centres, &things, all)

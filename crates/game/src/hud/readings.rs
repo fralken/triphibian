@@ -122,10 +122,7 @@ pub fn readings(physics: &Physics, scene: &Scene, hour: f32) -> Readings {
         arc: arc.clamp(0.0, 1.0) as f32,
         engine,
         cells,
-        conditions: match scene {
-            Scene::Endless(world) => conditions(physics, world),
-            Scene::Flat(_) => Vec::new(),
-        },
+        conditions: conditions(physics, scene),
         place: format!(
             "x {}{GAP}z {}{GAP}heading {} deg{GAP}time {}{}",
             whole(state.position.x),
@@ -158,14 +155,18 @@ fn revs(physics: &Physics) -> Option<(f64, f64)> {
 
 /// The wind and the waves, when there are any and the vehicle feels them: the wind in an aircraft,
 /// the waves in whatever lives on the water or has ended up in it.
-fn conditions(physics: &Physics, world: &EndlessWorld) -> Vec<Cell> {
+fn conditions(physics: &Physics, scene: &Scene) -> Vec<Cell> {
     let mut cells = Vec::new();
-    if let Some(from) = wind_from(physics, world) {
+    if let Scene::Endless(world) = scene
+        && let Some(from) = wind_from(physics, world)
+    {
         let speed = whole(world.wind().length());
         let from = from.round().rem_euclid(360.0) as i64;
         cells.push(Cell::new("wind", 0, format!("{speed} m/s from {from} deg")));
     }
-    let waves = world.waves().significant_height();
+    let waves = scene
+        .waves()
+        .map_or(0.0, |waves| waves.significant_height());
     if waves > 0.0 && (physics.config.afloat() || !physics.telemetry().water.is_empty()) {
         cells.push(Cell::new("waves", 0, format!("{waves:.1} m")));
     }
