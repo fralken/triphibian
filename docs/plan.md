@@ -50,6 +50,7 @@ modules and data; it does not change the force models that exist.**
 | M12 | Editor of vehicles and worlds | done | [editor.md](editor.md) |
 | M13 | Objects that move | done | [physics.md](physics.md#things-that-move) |
 | M16 | Hulls as high as they are drawn | done | [bodywork.md](bodywork.md#the-outline-of-the-top) |
+| M17 | Flat worlds of water | in progress | [below](#m17-flat-worlds-of-water) |
 | M9 | More extensions | not planned yet | [below](#m9-extensions-to-choose-from) |
 
 M6 was put off until after M8: water needed only the three interfaces, and the reference results of M7 are
@@ -95,13 +96,35 @@ vehicle can hit them. The numbers were kept.
 - **M16.** Hulls as high as they are drawn, from one line in the file: a crate on the bonnet rests on it. The rows of the bodywork stand where the outline
   bends; the same handling, softer noses.
 
+## M17. Flat worlds of water
+
+**Aim.** A flat world may be covered with water: a course of buoys for boats and floats, things that drift, a jetty, a ramp.
+A buoy that is hit gives way and comes back.
+
+| Topic | Decision | Why |
+|---|---|---|
+| Format | an optional table `[water]` in a flat world: `depth`, `waves`, `from`. The ground is then the bed | without it nothing changes |
+| What floats | mass and shape decide, as for hulls; no key says it | one rule: what is heavier than water goes to the bed |
+| How it floats | the model of hulls on 2 x 2 x 2 cells; the water is looked at once for each thing, as a sloping plane | about 3 µs a step each instead of 20 |
+| Buoys | anything with `moored`: a chain that much longer than the water is deep, which pulls towards an anchor on the bed, as hard as the thing floats | one that pulled only sideways left buoys stuck on the bow, and they were pushed along for tens of metres |
+| Balance | what is moored is heavier at the bottom | buoys stand upright |
+| Bow | the hull that collides narrows towards the bow, as the one that floats and the one that is drawn | a bow as wide as the hull pushes everything ahead of it |
+| Fixed things | they stand on the bed, on posts if need be: plain boxes in the file | a ramp that hangs in the water looks wrong |
+| Cars and planes on wheels | they float there as they do on the sea | the amphibious car is at home, and nothing has to be refused |
+| Generated worlds | nothing floats in them but vehicles | no use for it that is worth the effort |
+
+**Not included:** shallows and islands, spray and sound of floating things, a chain that is seen, currents.
+
+1. **Physics**, with tests: things float as deep as their mass, buoys stand up and come back, nothing is dragged along, the ramp can be jumped.
+2. **Game**: the sea, the bed and the start; a world `regatta`; drawn dents that follow the narrow bow.
+3. **Editor**: a world of water in its colours, a button for buoys, things that stand on the bed.
+4. **Documents**, with decision 0025.
+
 ## M9. Extensions to choose from
 
 - **Vehicles:** a flying boat with one central hull; for the helicopter, loads on a rope and dust under the rotor.
 - **Bodywork:** parts that come off, which needs meshes that can split; a cabin that dents; floats and skids that bend.
 - **World:** lakes and rivers (rivers are hard in a world without edges), gusts, earthquakes.
-- **Flat worlds of water:** a course for boats and floats, with waves, and buoys and barrels that float. Things that float were
-  tried with M13, with the model of hulls: about 20 µs a step for each, as they never come to rest on waves.
 - **Flat worlds:** a paved circuit with bends, which needs patches that follow a line. Stretches of road in the generated
   worlds were tried and left out: they drive well, but a road that begins and ends in a meadow looks out of place there.
 - **Several vehicles** at once, and several players.
