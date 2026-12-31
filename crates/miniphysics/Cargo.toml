@@ -14,3 +14,4 @@ glam.workspace = true
 
 [dev-dependencies]
 rapier3d-f64.workspace = true
+triphibian-sim.workspace = true

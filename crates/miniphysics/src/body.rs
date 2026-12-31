@@ -1,6 +1,18 @@
-//! State of a rigid box and how it moves when nothing touches it.
+//! State of a rigid box, how it moves by itself, and how forces change that.
 
 use glam::{DMat3, DQuat, DVec3};
+
+/// How many times the turn of a step is guessed again.
+const PASSES: usize = 4;
+
+/// A force at a point of the world: what the ground, the air and the water do to a body.
+#[derive(Clone, Copy, Debug)]
+pub struct Push {
+    /// Where it acts, in metres.
+    pub point: DVec3,
+    /// In newtons.
+    pub force: DVec3,
+}
 
 /// A solid box of uniform density.
 ///
@@ -44,6 +56,11 @@ impl RigidBody {
         }
     }
 
+    /// The same body with other moments of inertia: a car is not an even box.
+    pub fn with_inertia(self, inertia: DVec3) -> Self {
+        Self { inertia, ..self }
+    }
+
     /// Moments of inertia about the body's own axes, in kg m².
     pub fn inertia(&self) -> DVec3 {
         self.inertia
@@ -55,8 +72,13 @@ impl RigidBody {
             // Bits 0, 1 and 2 of the index choose the side along x, y and z.
             let side = |bit: usize| if i >> bit & 1 == 1 { 1.0 } else { -1.0 };
             let local = self.half_extents * DVec3::new(side(0), side(1), side(2));
-            self.position + self.orientation * local
+            self.place(local)
         })
+    }
+
+    /// Where a point fixed to the body is in the world; `local` is measured from the centre of mass.
+    pub fn place(&self, local: DVec3) -> DVec3 {
+        self.position + self.orientation * local
     }
 
     /// Velocity of the material at a world point: the centre's plus the effect of rotation.
@@ -95,41 +117,34 @@ impl RigidBody {
         1.0 / self.mass + direction.dot(turn.cross(arm))
     }
 
-    /// First half of semi-implicit Euler: update the velocities.
+    /// Lets forces act for `dt` seconds. They must all have been worked out from the same state, and
+    /// then their order does not matter.
+    pub fn push(&mut self, pushes: &[Push], dt: f64) {
+        for push in pushes {
+            self.apply_impulse(push.point, push.force * dt);
+        }
+    }
+
+    /// First half of semi-implicit Euler: gravity changes the velocity.
     pub(crate) fn integrate_velocity(&mut self, gravity: DVec3, dt: f64) {
         self.velocity += gravity * dt;
-        self.apply_gyroscopic_term(dt);
     }
 
     /// Second half: move with the new velocities.
+    ///
+    /// Without torque the angular momentum stays, but the angular velocity does not: as the body
+    /// turns, its axes of inertia turn with it. That is what makes a spinning box wobble and flip.
+    /// So the body turns with the mean of the angular velocities before and after the step (the
+    /// implicit midpoint rule). The one after is not known yet, so it is guessed, and each pass
+    /// brings the guess nearer.
     pub(crate) fn integrate_position(&mut self, dt: f64) {
         self.position += self.velocity * dt;
-        // Rotate by the angle travelled about the axis of spin.
-        let turn = DQuat::from_scaled_axis(self.angular_velocity * dt);
-        self.orientation = (turn * self.orientation).normalize();
+        let momentum = self.angular_momentum();
+        let (before, start) = (self.angular_velocity, self.orientation);
+        for _ in 0..PASSES {
+            let mean = (before + self.angular_velocity) / 2.0;
+            self.orientation = (DQuat::from_scaled_axis(mean * dt) * start).normalize();
+            self.angular_velocity = self.inverse_inertia() * momentum;
+        }
     }
-
-    /// Euler's equations without torque, `I dω/dt = -ω × Iω`, in body coordinates.
-    ///
-    /// The term is what makes a spinning box wobble and flip. Stepping it explicitly adds energy
-    /// and eventually blows up, so it is solved implicitly: find the new ω satisfying
-    /// `I (ω - ω₀) + dt ω × Iω = 0` with one step of Newton's method.
-    fn apply_gyroscopic_term(&mut self, dt: f64) {
-        let inertia = DMat3::from_diagonal(self.inertia);
-        let spin = self.orientation.inverse() * self.angular_velocity;
-        let momentum = self.inertia * spin;
-        let residual = dt * spin.cross(momentum);
-        let jacobian = inertia + (skew(spin) * inertia - skew(momentum)) * dt;
-        let spin = spin - jacobian.inverse() * residual;
-        self.angular_velocity = self.orientation * spin;
-    }
-}
-
-/// The matrix that does `v × ·`.
-fn skew(v: DVec3) -> DMat3 {
-    DMat3::from_cols(
-        DVec3::new(0.0, v.z, -v.y),
-        DVec3::new(-v.z, 0.0, v.x),
-        DVec3::new(v.y, -v.x, 0.0),
-    )
 }

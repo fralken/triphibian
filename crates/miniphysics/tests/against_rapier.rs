@@ -229,8 +229,12 @@ fn torque_free_tumbling() {
             } else {
                 assert!(lowest > 4.9, "{engine} {name}: wobbled to {lowest}");
             }
-            assert!(momentum < 0.05, "{engine}: momentum error {momentum}");
-            assert!(energy.abs() < 0.1, "{engine}: energy change {energy}");
+            let most = match engine {
+                "mini" => (1e-9, 1e-5),
+                _ => (0.05, 0.1),
+            };
+            assert!(momentum < most.0, "{engine}: momentum error {momentum}");
+            assert!(energy.abs() < most.1, "{engine}: energy change {energy}");
         }
     }
 }
