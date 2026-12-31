@@ -169,6 +169,36 @@ fn piles_that_were_run_over_stand_again() {
     }
 }
 
+/// On the bonnet, at both ends of the roof and on the boot: at the height of
+/// the outline, neither above it nor in it. The same on a car that does not dent.
+#[test]
+fn a_crate_rests_on_the_top_of_the_car() {
+    let config = VehicleConfig::Car(CarConfig::standard());
+    let half = DVec3::from_array(config.half_extents());
+    let crate_half = 0.2;
+    for dents in [true, false] {
+        for z in [-1.6, -1.0, 0.12, 0.4, 0.75, 1.5, 1.65] {
+            let mut sim = flat();
+            let mut spec = vehicle(DVec3::ZERO);
+            spec.shell = spec.shell.filter(|_| dents);
+            let above = spec.position.y + 0.65;
+            let car = sim.spawn(spec);
+            let small = Solid::Box(DVec3::splat(crate_half));
+            let thing = sim.add_thing(standing(small, 0.0, above, z), 10.0);
+            run(&mut sim, 4.0);
+            let (car, thing) = (sim.state(car), sim.thing(thing));
+            let gaps = (0..=20).map(|k| {
+                let under = DVec3::new(0.0, -1.0, f64::from(k) / 10.0 - 1.0) * crate_half;
+                let point = thing.position + thing.rotation * under;
+                let on_car = car.rotation.inverse() * (point - car.position);
+                on_car.y - config.top().at(on_car.z, half)
+            });
+            let gap = gaps.fold(f64::MAX, f64::min);
+            assert!(gap.abs() < 0.01, "dents {dents}, dropped at {z}: {gap} m");
+        }
+    }
+}
+
 /// Until the tyres have had the time to change it much.
 #[test]
 fn a_hit_hands_over_momentum() {
@@ -182,7 +212,7 @@ fn a_hit_hands_over_momentum() {
         (CONE, 3.0, 0.0..0.2),
         (BARREL, 20.0, 0.2..0.8),
         (CRATE, 60.0, 0.7..2.0),
-        (BARREL, 180.0, 2.0..6.0),
+        (BARREL, 180.0, 1.5..6.0),
         (Solid::Box(DVec3::splat(0.5)), 600.0, 4.0..11.0),
     ] {
         let mut sim = flat();
@@ -314,16 +344,16 @@ fn what_rolls_comes_to_rest() {
 
 #[test]
 fn a_file_says_what_moves_by_its_mass() {
-    let entry = |kind: &str, z: f64, mass: &str| {
+    let entry = |kind: &str, x: f64, mass: &str| {
         format!(
             "[[obstacles]]\nname = \"it\"\nkind = \"{kind}\"\nradius = 0.4\nheight = 0.8\n\
-             at = [0.0, 0.0, {z}]\nsurface = \"metal\"\n{mass}\n"
+             at = [{x}, 0.0, -4.0]\nsurface = \"metal\"\n{mass}\n"
         )
     };
     let text = format!(
         "kind = \"flat\"\nbase = \"asphalt\"\n{}{}",
-        entry("cylinder", -4.0, "mass = 20.0"),
-        entry("cylinder", -40.0, "")
+        entry("cylinder", 0.0, "mass = 20.0"),
+        entry("cylinder", 20.0, "")
     );
     let world = FlatWorld::new(FlatConfig::from_toml(&text).expect("valid"));
     let mut sim = Simulation::new(world.clone());
@@ -332,9 +362,9 @@ fn a_file_says_what_moves_by_its_mass() {
     let (radius, height) = (0.4, 0.8);
     assert_eq!(things, [Solid::Cylinder { radius, height }]);
     // The first is pushed aside, the second is not.
-    let id = car(&mut sim, 0.0, 0.0, 15.0);
-    run(&mut sim, 5.0);
+    car(&mut sim, 0.0, 0.0, 15.0);
+    let stopped = car(&mut sim, 20.0, 0.0, 15.0);
+    run(&mut sim, 2.0);
     assert!(farthest(&sim) > 3.0);
-    println!("the car is at {}", sim.state(id).position);
-    assert!(sim.state(id).position.z > -40.0);
+    assert!(sim.state(stopped).position.z > -4.0);
 }

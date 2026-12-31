@@ -147,6 +147,7 @@ impl HelicopterConfig {
         self.shell.map_or(Ok(()), |shell| {
             shell.check(
                 body.half_extents,
+                &body.top,
                 body.mass,
                 body.centre_of_mass,
                 Some(body.inertia),
@@ -300,6 +301,7 @@ impl HelicopterConfig {
             inertia: Some(inertia),
             parts: self.parts(),
             models,
+            top: self.body.top.clone(),
             ..VehicleSpec::cuboid(half_extents, body.mass)
         }
     }

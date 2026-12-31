@@ -95,7 +95,8 @@ fn a_ray_finds_the_shell_of_another_vehicle_and_not_its_own() {
     let hit = hit.expect("the car is below");
     assert_eq!(hit.vehicle, Some(car));
     assert_eq!(hit.surface.kind, SurfaceKind::Metal);
-    let top = sim.state(car).position.y + 0.35;
+    // The bonnet, not as high as the roof.
+    let top = sim.state(car).position.y + 0.14;
     assert!((hit.point.y - top).abs() < 0.05, "hit at {}", hit.point.y);
 
     let hit = sim.ground(Some(car)).cast(nose, DVec3::NEG_Y, 10.0);

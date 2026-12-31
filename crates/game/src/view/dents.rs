@@ -79,11 +79,14 @@ fn cofactors(m: Mat3A) -> Mat3A {
     )
 }
 
-/// The nodes of the bodywork at rest: how many across, up and along, evenly over the hull box.
+/// The nodes of the bodywork at rest: how many across, up and along. They are evenly spaced across, and up to
+/// the top of the hull, which is not as high everywhere.
 #[derive(Clone, Copy)]
 pub(super) struct Grid {
     nodes: [usize; 3],
     half: Vec3,
+    /// Place along the hull and height of the hull at each row of nodes, from nose to tail; no more than 9.
+    rows: [[f32; 2]; 9],
 }
 
 /// The place of a point in the box of nodes around it.
@@ -94,14 +97,31 @@ struct Anchor {
     share: Vec3,
     /// How much that grows in a metre along each axis: nothing outside the hull.
     slope: Vec3,
+    /// How much the share upwards grows in a metre along, where the top of the hull slopes.
+    lean: f32,
+}
+
+/// Where a place is among evenly spaced nodes, `cells` + 1 of them: the node before it, how far on it is
+/// towards the next, and how much that grows in a metre, nothing outside.
+fn between(place: f32, from: f32, to: f32, cells: usize) -> (usize, f32, f32) {
+    let per_metre = cells as f32 / (to - from);
+    let along = (place - from) * per_metre;
+    let inside = along.clamp(0.0, cells as f32);
+    let node = (inside as usize).min(cells - 1);
+    let grows = if inside == along { per_metre } else { 0.0 };
+    (node, inside - node as f32, grows)
 }
 
 impl Grid {
     /// That of a vehicle, if its bodywork can be dented.
     pub fn of(vehicle: &VehicleConfig) -> Option<Self> {
-        vehicle.shell().map(|shell| Self {
-            nodes: shell.nodes,
+        let nodes = vehicle.shell()?.nodes;
+        let rows = vehicle.shell_rows()?;
+        let row = |k: usize| rows.get(k).map_or([0.0; 2], |row| row.map(|v| v as f32));
+        Some(Self {
+            nodes,
             half: Vec3::from_array(vehicle.half_extents().map(|v| v as f32)),
+            rows: std::array::from_fn(row),
         })
     }
 
@@ -110,31 +130,39 @@ impl Grid {
         (across * self.nodes[1] + up) * self.nodes[2] + along
     }
 
-    /// Where a point of the hull is. One outside goes with the nearest point of the hull box.
+    /// Where a point of the hull is. One outside goes with the nearest point of the hull.
     fn anchor(&self, point: Vec3) -> Anchor {
-        let mut node = [0; 3];
-        let mut share = Vec3::ZERO;
-        let mut slope = Vec3::ZERO;
-        for axis in 0..3 {
-            let last = self.nodes[axis] - 1;
-            let per_metre = last as f32 / (2.0 * self.half[axis]);
-            let along = (point[axis] + self.half[axis]) * per_metre;
-            let inside = along.clamp(0.0, last as f32);
-            node[axis] = (inside as usize).min(last - 1);
-            share[axis] = inside - node[axis] as f32;
-            slope[axis] = if inside == along { per_metre } else { 0.0 };
-        }
+        let [across, up, along] = self.nodes.map(|nodes| nodes - 1);
+        let ahead = |row: &usize| self.rows[*row][0] <= point.z;
+        let row = (1..along).take_while(ahead).last().unwrap_or(0);
+        let ([from, before], [to, after]) = (self.rows[row], self.rows[row + 1]);
+        let (_, z, per_z) = between(point.z, from, to, 1);
+        let top = before + (after - before) * z;
+
+        let (right, x, per_x) = between(point.x, -self.half.x, self.half.x, across);
+        let (above, y, per_y) = between(point.y, -self.half.y, top, up);
+        let rise = (after - before) * per_z / (top + self.half.y);
         Anchor {
-            node: self.index(node),
-            share,
-            slope,
+            node: self.index([right, above, row]),
+            share: Vec3::new(x, y, z),
+            slope: Vec3::new(per_x, per_y, per_z),
+            lean: if per_y > 0.0 {
+                -(above as f32 + y) * rise
+            } else {
+                0.0
+            },
         }
     }
 
     /// How far a point moves when the nodes have moved like that, and how it changes along x, y
     /// and z (the columns).
     fn at(&self, anchor: &Anchor, moved: &[Vec3A]) -> (Vec3A, Mat3A) {
-        let Anchor { node, share, slope } = *anchor;
+        let Anchor {
+            node,
+            share,
+            slope,
+            lean,
+        } = *anchor;
         // Between two nodes along z: the value, and how it grows.
         let row = |across: usize, up: usize| {
             let first = node + self.index([across, up, 0]);
@@ -150,7 +178,7 @@ impl Grid {
         let gradient = Mat3A::from_cols(
             (b - a) * slope.x,
             (ay + (by - ay) * share.x) * slope.y,
-            (az + (bz - az) * share.x) * slope.z,
+            (az + (bz - az) * share.x) * slope.z + (ay + (by - ay) * share.x) * lean,
         );
         (a + (b - a) * share.x, gradient)
     }
@@ -196,13 +224,26 @@ mod tests {
     const GRID: Grid = Grid {
         nodes: [3, 2, 7],
         half: Vec3::new(0.85, 0.35, 1.9),
+        rows: [
+            [-1.9, 0.14],
+            [-1.2, 0.14],
+            [-0.5, 0.14],
+            [-0.11, 0.35],
+            [0.91, 0.35],
+            [1.2, 0.14],
+            [1.9, 0.14],
+            [0.0, 0.0],
+            [0.0, 0.0],
+        ],
     };
 
     fn rest(index: usize) -> Vec3 {
         let [_, up, along] = GRID.nodes;
         let steps = [index / (up * along), index / along % up, index % along];
         let share = |axis: usize| steps[axis] as f32 / (GRID.nodes[axis] - 1) as f32;
-        (Vec3::new(share(0), share(1), share(2)) * 2.0 - 1.0) * GRID.half
+        let [along, high] = GRID.rows[steps[2]];
+        let up = share(1) * (high + GRID.half.y) - GRID.half.y;
+        Vec3::new((share(0) * 2.0 - 1.0) * GRID.half.x, up, along)
     }
 
     /// How far every node has moved.
@@ -218,7 +259,7 @@ mod tests {
     }
 
     fn part() -> Bends {
-        let turned = Transform::from_xyz(0.2, 0.05, -1.2)
+        let turned = Transform::from_xyz(0.2, -0.13, -1.0)
             .with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2));
         Bends::new(&Cuboid::new(1.0, 1.3, 0.4).into(), turned, GRID).0
     }
@@ -238,7 +279,10 @@ mod tests {
         let grid = Grid::of(&config).expect("a shell");
         assert_eq!((grid.nodes, grid.half), (GRID.nodes, GRID.half));
         for (k, node) in dents.rest.iter().enumerate() {
-            assert!(node.as_vec3().distance(rest(k)) < 1e-5, "{k}: {node}");
+            // The nodes are under the skin of the hull, by their radius at the top.
+            let off = node.as_vec3() - rest(k);
+            assert!(off.xz().length() < 0.02, "{k}: {node}");
+            assert!((-0.031..0.02).contains(&off.y), "{k}: {node}");
         }
     }
 
@@ -259,7 +303,7 @@ mod tests {
             assert!(at(rest(k)).distance(*moved) < 1e-5, "node {k}");
         }
         // Past the end of the hull, as its end.
-        let end = Vec3::new(0.0, 0.35, -1.9);
+        let end = Vec3::new(0.0, 0.14, -1.9);
         let beyond = at(end + Vec3::new(0.0, 0.1, -0.3));
         assert!(beyond.distance(at(end)) < 1e-6);
     }

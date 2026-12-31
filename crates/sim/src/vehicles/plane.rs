@@ -178,6 +178,7 @@ impl PlaneConfig {
         self.shell.map_or(Ok(()), |shell| {
             shell.check(
                 body.half_extents,
+                &body.top,
                 body.mass,
                 body.centre_of_mass,
                 Some(body.inertia),
@@ -401,6 +402,7 @@ impl PlaneConfig {
             inertia: Some(DVec3::from_array(body.inertia)),
             parts: self.parts(),
             models,
+            top: self.body.top.clone(),
             ..VehicleSpec::cuboid(DVec3::from_array(body.half_extents), body.mass)
         }
     }

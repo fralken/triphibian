@@ -4,7 +4,7 @@ use glam::{DQuat, DVec3};
 
 use crate::{
     AttachmentSpec, BoatConfig, BowConfig, BuoyancyConfig, CarConfig, ConfigError, FloatsConfig,
-    FoilSpec, HelicopterConfig, OutboardConfig, PlaneConfig, ShellConfig, SurfaceConfig,
+    FoilSpec, HelicopterConfig, OutboardConfig, Outline, PlaneConfig, ShellConfig, SurfaceConfig,
     VehicleSpec,
 };
 
@@ -127,6 +127,25 @@ impl VehicleConfig {
             Self::Boat(boat) => boat.body.half_extents,
             Self::Helicopter(helicopter) => helicopter.body.half_extents,
         }
+    }
+
+    /// How high the top of the hull is from nose to tail.
+    pub fn top(&self) -> &Outline {
+        match self {
+            Self::Car(car) => &car.body.top,
+            Self::Plane(plane) => &plane.body.top,
+            Self::Boat(boat) => &boat.body.top,
+            Self::Helicopter(helicopter) => &helicopter.body.top,
+        }
+    }
+
+    /// Where each row of nodes of the bodywork is along the hull and how high the hull is there, from nose
+    /// to tail and in metres.
+    pub fn shell_rows(&self) -> Option<Vec<[f64; 2]>> {
+        let half = DVec3::from_array(self.half_extents());
+        let rows = self.shell()?.rows(self.top()).into_iter();
+        let place = |row| [row * half.z, self.top().at(row * half.z, half)];
+        Some(rows.map(place).collect())
     }
 
     /// Whether the vehicle lives on the water: it has neither wheels nor skids.

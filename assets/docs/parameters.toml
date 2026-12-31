@@ -52,7 +52,7 @@ of = ["surfaces"]
 
 [body]
 name = "body"
-text = "The hull as a box: how heavy it is, how large, and how it goes through the air."
+text = "The hull: how heavy it is, how large, and how it goes through the air."
 
 [body.mass]
 name = "mass"
@@ -63,7 +63,12 @@ text = "Everything included. Heavier is slower to start, to stop and to turn."
 name = "half size"
 each = ["x", "y", "z"]
 unit = "m"
-text = "Half the width, height and length of the hull box, which is what hits things. What is drawn is stretched with it."
+text = "Half the width, height and length of the hull, which is what hits things. What is drawn is stretched with it."
+
+[body.top]
+name = "top"
+units = ["of half length", "of half height"]
+text = "How high the top is, seen from the side: the place, from -1 at the nose to 1 at the tail, and the height, 1 at the half height. Things rest on it. The ends stay at -1 and 1."
 
 [body.centre_of_mass]
 name = "centre of mass"

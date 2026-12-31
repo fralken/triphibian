@@ -15,7 +15,7 @@ use crate::shell::{Shell, box_inertia, core_box, core_groups};
 use crate::terrain::Terrain;
 use crate::thing::{Thing, thing_of};
 use crate::{
-    AttachmentSpec, Controls, Dents, ForceModel, GRAVITY, Ground, Impact, Obstacle, STEP,
+    AttachmentSpec, Controls, Dents, ForceModel, GRAVITY, Ground, Impact, Obstacle, Outline, STEP,
     ShellConfig, Splash, Step, Telemetry, ThingId,
 };
 
@@ -91,10 +91,12 @@ impl HullPart {
     }
 }
 
-/// Everything needed to put a vehicle in the world. The hull is a box.
+/// Everything needed to put a vehicle in the world. The hull is a box, but for its top.
 pub struct VehicleSpec {
     /// Half width, half height and half length of the hull, in metres.
     pub half_extents: DVec3,
+    /// How high its top is from nose to tail.
+    pub top: Outline,
     /// Mass in kg.
     pub mass: f64,
     /// Centre of mass relative to the centre of the hull.
@@ -127,6 +129,7 @@ impl VehicleSpec {
     pub fn cuboid(half_extents: DVec3, mass: f64) -> Self {
         Self {
             half_extents,
+            top: Outline::default(),
             mass,
             centre_of_mass: DVec3::ZERO,
             inertia: None,
@@ -141,6 +144,29 @@ impl VehicleSpec {
             shell: None,
         }
     }
+}
+
+fn block(half_extents: DVec3, position: DVec3) -> ColliderBuilder {
+    ColliderBuilder::cuboid(half_extents.x, half_extents.y, half_extents.z).translation(position)
+}
+
+/// A hull that is rigid all through: a solid under each straight piece of its outline.
+fn solids(half_extents: DVec3, top: &Outline) -> Vec<ColliderBuilder> {
+    let DVec3 { x, y: low, .. } = half_extents;
+    let points: Vec<[f64; 2]> = top.points(half_extents).collect();
+    let solid = |ends: &[[f64; 2]]| {
+        let ([from, a], [to, b]) = (ends[0], ends[1]);
+        if a == b {
+            let half = DVec3::new(x, (a + low) / 2.0, (to - from) / 2.0);
+            return block(half, DVec3::new(0.0, (a - low) / 2.0, (from + to) / 2.0));
+        }
+        let end = |[z, high]: [f64; 2]| {
+            [(-x, -low), (x, -low), (-x, high), (x, high)].map(|(x, y)| DVec3::new(x, y, z))
+        };
+        let corners = [end([from, a]), end([to, b])].concat();
+        ColliderBuilder::convex_hull(&corners).expect("a solid with eight corners")
+    };
+    points.windows(2).map(solid).collect()
 }
 
 /// Motion of a vehicle, or of a thing, at the end of the last step.
@@ -285,17 +311,17 @@ impl Simulation {
     fn insert(&mut self, spec: VehicleSpec) {
         let size = spec.half_extents;
         let inertia = spec.inertia.unwrap_or_else(|| box_inertia(size, spec.mass));
-        let (mass, solid, groups) = match &spec.shell {
+        let (mass, solids, groups) = match &spec.shell {
             None => (
                 MassProperties::new(spec.centre_of_mass, spec.mass, inertia),
-                size,
+                solids(size, &spec.top),
                 InteractionGroups::default(),
             ),
             Some(shell) => (
                 shell
-                    .core(size, spec.mass, spec.centre_of_mass, inertia)
+                    .core(size, &spec.top, spec.mass, spec.centre_of_mass, inertia)
                     .expect("the shell must leave a sound core"),
-                core_box(size),
+                vec![core_box(size, &spec.top)],
                 core_groups(),
             ),
         };
@@ -309,17 +335,20 @@ impl Simulation {
             // The terrain mesh has no thickness: fast hulls need continuous detection.
             .ccd_enabled(true);
         // The mass is all given to the body, so that its centre can be chosen.
-        let collider = ColliderBuilder::cuboid(solid.x, solid.y, solid.z)
-            .density(0.0)
-            .collision_groups(groups)
-            .friction(spec.friction);
-        let (hull, collider) = self.world.insert(body, collider);
-        self.world.bodies[hull].recompute_mass_properties_from_colliders(&self.world.colliders);
+        let hull = self.world.insert_body(body);
         let skin = Surface {
             friction: spec.friction,
             kind: SurfaceKind::Metal,
         };
-        self.surfaces.insert(collider, skin);
+        for solid in solids {
+            let collider = solid
+                .density(0.0)
+                .collision_groups(groups)
+                .friction(spec.friction);
+            let collider = self.world.insert_collider(collider, Some(hull));
+            self.surfaces.insert(collider, skin);
+        }
+        self.world.bodies[hull].recompute_mass_properties_from_colliders(&self.world.colliders);
         let mut attached = Attached::new(&spec.attachments);
         for part in &spec.parts {
             let collider = attached.add(*part, hull, groups, spec.friction, &mut self.world);
@@ -329,6 +358,7 @@ impl Simulation {
             Shell::build(
                 config,
                 size,
+                &spec.top,
                 spec.mass,
                 spec.friction,
                 hull,

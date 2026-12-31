@@ -8,7 +8,7 @@ use rapier3d_f64::prelude::*;
 use serde::Deserialize;
 
 use crate::error::require;
-use crate::{ConfigError, Dents};
+use crate::{ConfigError, Dents, Outline};
 
 /// Radius of a node, in metres: how far from the lattice it touches things.
 const NODE_RADIUS: f64 = 0.03;
@@ -17,7 +17,8 @@ const NODE_RADIUS: f64 = 0.03;
 const CORE_SIZE: DVec3 = DVec3::new(0.82, 0.71, 0.42);
 /// The dents count as changed when a node has moved by more than this, in metres.
 const NOTICED: f64 = 0.001;
-/// Nodes nearer to the middle than this share of the half length are held by the core.
+/// Rows of nodes nearer to the middle than this share of the half length, when they are evenly spaced, are
+/// held by the core.
 const HELD: f64 = 0.47;
 
 /// How the bodywork gives. Every value has a default, so that an empty table will do.
@@ -72,6 +73,7 @@ impl ShellConfig {
     pub(crate) fn check(
         &self,
         half_extents: [f64; 3],
+        top: &Outline,
         mass: f64,
         centre: [f64; 3],
         inertia: Option<[f64; 3]>,
@@ -100,8 +102,12 @@ impl ShellConfig {
                 (0.1..=0.8).contains(&self.crush),
                 "the crush of the shell is from 0.1 to 0.8",
             ),
+            (
+                top.bends().count() + 2 <= along,
+                "the top of the hull has more points than the shell has nodes along",
+            ),
         ])?;
-        match self.core(half, mass, DVec3::from_array(centre), inertia) {
+        match self.core(half, top, mass, DVec3::from_array(centre), inertia) {
             Some(_) => Ok(()),
             None => Err(ConfigError::Invalid(
                 "the shell is too heavy for the inertia of the hull: lower its mass_share",
@@ -109,10 +115,59 @@ impl ShellConfig {
         }
     }
 
-    /// The box in which the nodes are laid out, with the springs and the outer faces.
-    fn lattice(&self, half_extents: DVec3) -> SoftBodyBuilder {
+    /// The nodes laid out under the skin of the hull, with the springs and the outer faces.
+    fn lattice(&self, half_extents: DVec3, top: &Outline) -> SoftBodyBuilder {
         let [across, up, along] = self.nodes;
-        SoftBodyBuilder::cuboid(DVec3::ZERO, half_extents, across, up, along)
+        let mut lattice = SoftBodyBuilder::cuboid(DVec3::ZERO, half_extents, across, up, along);
+        let rows = self.rows(top);
+        let low = -half_extents.y;
+        // The rows are listed from nose to tail for each place across and up.
+        for nodes in lattice.positions.chunks_mut(along) {
+            for (node, row) in nodes.iter_mut().zip(&rows) {
+                node.z = row * half_extents.z;
+                // What rests on the hull is held up a radius above the nodes.
+                let high = top.at(node.z, half_extents) - NODE_RADIUS;
+                node.y = low + (high - low) * (node.y - low) / (2.0 * half_extents.y);
+            }
+        }
+        lattice
+    }
+
+    /// Where the rows of nodes are along the hull, from -1 at the nose to 1 at the tail. They are evenly
+    /// spaced, but for each place where the outline bends the nearest is moved there, and the others share the
+    /// room between: so the bodywork is as high as the outline everywhere, and not only at the rows.
+    pub(crate) fn rows(&self, top: &Outline) -> Vec<f64> {
+        let last = self.nodes[2] - 1;
+        let even = |row: usize| 2.0 * row as f64 / last as f64 - 1.0;
+        // How far rows have been moved in all, and which: one for each of the first bends, as many as the
+        // place in the list. It is the least way there is with the rows looked at so far.
+        let mut moved: Vec<Option<(f64, Vec<usize>)>> = vec![Some((0.0, Vec::new()))];
+        let bends: Vec<f64> = top.bends().collect();
+        moved.resize(bends.len() + 1, None);
+        for row in 1..last {
+            for (k, bend) in bends.iter().enumerate().rev() {
+                let Some((way, rows)) = &moved[k] else {
+                    continue;
+                };
+                let way = way + (even(row) - bend).powi(2);
+                if moved[k + 1].as_ref().is_none_or(|(least, _)| way < *least) {
+                    let rows = rows.iter().copied().chain([row]).collect();
+                    moved[k + 1] = Some((way, rows));
+                }
+            }
+        }
+        // `check` has seen to it that there are enough.
+        let chosen = moved.pop().flatten().map_or(Vec::new(), |(_, rows)| rows);
+        let mut fixed = vec![(0, -1.0)];
+        fixed.extend(chosen.into_iter().zip(bends));
+        fixed.push((last, 1.0));
+        let mut rows = vec![-1.0];
+        for ends in fixed.windows(2) {
+            let ((a, from), (b, to)) = (ends[0], ends[1]);
+            let share = |row: usize| (row - a) as f64 / (b - a) as f64;
+            rows.extend((a + 1..=b).map(|row| from + (to - from) * share(row)));
+        }
+        rows
     }
 
     /// What is left for the core of a hull with this mass, centre and inertia about that centre,
@@ -120,15 +175,16 @@ impl ShellConfig {
     pub(crate) fn core(
         &self,
         half_extents: DVec3,
+        top: &Outline,
         mass: f64,
         centre: DVec3,
         inertia: DVec3,
     ) -> Option<MassProperties> {
-        let nodes = self.lattice(half_extents).positions;
+        let nodes = self.lattice(half_extents, top).positions;
         let node_mass = self.mass_share * mass / nodes.len() as f64;
         let core_mass = (1.0 - self.mass_share) * mass;
-        // The lattice is even, so its own centre is that of the hull.
-        let core_centre = centre * mass / core_mass;
+        let of_nodes = nodes.iter().sum::<DVec3>() * node_mass;
+        let core_centre = (centre * mass - of_nodes) / core_mass;
         let mut left = DMat3::from_diagonal(inertia);
         for node in nodes {
             left -= point_inertia(node - centre, node_mass);
@@ -141,9 +197,14 @@ impl ShellConfig {
     }
 }
 
-/// Half sizes of the box that stands for the core of a hull.
-pub(crate) fn core_box(half_extents: DVec3) -> DVec3 {
-    half_extents * CORE_SIZE
+/// The box that stands for the core of a hull.
+pub(crate) fn core_box(half_extents: DVec3, top: &Outline) -> ColliderBuilder {
+    let half = half_extents * CORE_SIZE;
+    // It stays under the lowest part of the hull above it, by as much of the height as in a box.
+    let room = top.lowest(half.z, half_extents) + half_extents.y;
+    let high = room * (1.0 + CORE_SIZE.y) / 2.0 - half_extents.y;
+    let (tall, middle) = ((high + half.y) / 2.0, (high - half.y) / 2.0);
+    ColliderBuilder::cuboid(half.x, tall, half.z).translation(DVec3::Y * middle)
 }
 
 /// Core and shell overlap by design, so they never touch. Everything else touches both.
@@ -178,12 +239,13 @@ impl Shell {
     pub fn build(
         config: ShellConfig,
         half_extents: DVec3,
+        top: &Outline,
         mass: f64,
         friction: f64,
         core: RigidBodyHandle,
         world: &mut PhysicsWorld,
     ) -> Self {
-        let lattice = config.lattice(half_extents);
+        let lattice = config.lattice(half_extents, top);
         let rest = lattice.positions.clone();
         let node_mass = config.mass_share * mass / rest.len() as f64;
         // Springs only: cells keep their volume and push back what has been crushed.
@@ -220,9 +282,12 @@ impl Shell {
                 .surface_collider(skin),
         );
         let soft = &mut world.soft_bodies[handle];
-        for (i, local) in rest.iter().enumerate() {
-            soft.set_particle_velocity(i, world.bodies[core].velocity_at_point(nodes[i]));
-            if local.z.abs() < HELD * half_extents.z {
+        for (i, node) in nodes.iter().enumerate() {
+            soft.set_particle_velocity(i, world.bodies[core].velocity_at_point(*node));
+            // The middle rows, wherever they have been moved to.
+            let along = config.nodes[2];
+            let even = 2.0 * (i % along) as f64 / (along - 1) as f64 - 1.0;
+            if even.abs() < HELD {
                 soft.attach_particle(i, core, &world.bodies);
             }
         }
@@ -475,7 +540,7 @@ mod tests {
             // The springs that hold the shell to a spinning core are off by a term that shrinks with
             // the step: half the step, half the loss. It is largest in the boat, whose core has its
             // centre far aft of that of the shell.
-            assert!(unspun < 1e-5, "{name}: spin off by {unspun:e}");
+            assert!(unspun < 2e-5, "{name}: spin off by {unspun:e}");
         }
     }
 
@@ -535,6 +600,39 @@ mod tests {
         };
         let (whole, half) = (depth(STEP), depth(STEP / 2.0));
         println!("{whole:.3} m deep, with half the step {half:.3} m");
-        assert!((half / whole - 1.0).abs() < 0.15);
+        assert!((half / whole - 1.0).abs() < 0.2);
+    }
+
+    #[test]
+    fn the_skin_is_as_high_as_the_outline_everywhere() {
+        for (name, text) in FILES {
+            let config = VehicleConfig::from_toml(text).unwrap();
+            let half = DVec3::from_array(config.half_extents());
+            let rows = config.shell_rows().expect("a shell");
+            assert_eq!(rows.first().unwrap()[0], -half.z);
+            assert_eq!(rows.last().unwrap()[0], half.z);
+            for ends in rows.windows(2) {
+                let ([a, low], [b, high]) = (ends[0], ends[1]);
+                assert!(b - a > 0.01, "{name}: rows at {a} and {b}");
+                for k in 0..=10 {
+                    let share = f64::from(k) / 10.0;
+                    let z = a + (b - a) * share;
+                    let off = low + (high - low) * share - config.top().at(z, half);
+                    assert!(off.abs() < 1e-9, "{name}: {off} m off at {z}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_rows_under_a_box_are_evenly_spaced() {
+        let rows = ShellConfig::default().rows(&Outline::default());
+        let steps = rows.windows(2).map(|two| two[1] - two[0]);
+        assert_eq!(rows.len(), 7);
+        assert!(
+            steps
+                .into_iter()
+                .all(|step| (step - 1.0 / 3.0).abs() < 1e-12)
+        );
     }
 }

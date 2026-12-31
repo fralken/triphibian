@@ -189,3 +189,26 @@ fn the_attachments_are_those_that_the_vehicle_has() {
     let what = refused(&with_table("car", "wheels = 0.0"));
     assert!(what.contains("positive strength"), "{what}");
 }
+
+#[test]
+fn an_outline_goes_from_nose_to_tail() {
+    for wrong in [
+        "[]",
+        "[[-1.0, 1.0]]",
+        "[[-0.9, 1.0], [1.0, 1.0]]",
+        "[[-1.0, 1.0], [0.9, 1.0]]",
+        "[[-1.0, 1.0], [0.5, 1.0], [0.5, 0.4], [1.0, 1.0]]",
+        "[[-1.0, 1.0], [nan, 1.0], [1.0, 1.0]]",
+        "[[-1.0, 1.0], [1.0, -1.0]]",
+        "[[-1.0, 1.0], [1.0, inf]]",
+    ] {
+        for vehicle in ["car", "plane", "boat", "helicopter"] {
+            let what = refused(&with(vehicle, "top", wrong));
+            assert!(what.contains("top"), "{wrong}: {what}");
+        }
+    }
+    // More bends than rows of nodes to put there.
+    let bends = "[[-1.0, 1.0], [-0.5, 0.9], [0.0, 1.0], [0.2, 0.9], [0.5, 1.0], [1.0, 0.9]]";
+    let text = with("car", "top", bends);
+    assert!(refused(&text.replace("[3, 2, 7]", "[3, 2, 5]")).contains("nodes along"));
+}

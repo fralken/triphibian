@@ -65,7 +65,13 @@ impl BoatConfig {
             ),
         ])?;
         self.shell.map_or(Ok(()), |shell| {
-            shell.check(body.half_extents, body.mass, body.centre_of_mass, None)
+            shell.check(
+                body.half_extents,
+                &body.top,
+                body.mass,
+                body.centre_of_mass,
+                None,
+            )
         })
     }
 
@@ -122,6 +128,7 @@ impl BoatConfig {
             position: water + rotation * DVec3::Y * self.ride_height(),
             rotation,
             models,
+            top: self.body.top.clone(),
             ..VehicleSpec::cuboid(half, body.mass)
         }
     }

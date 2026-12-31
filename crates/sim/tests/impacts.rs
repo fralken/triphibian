@@ -51,7 +51,8 @@ fn a_car_on_its_roof_pushes_with_its_weight() {
     let mass = VehicleConfig::from_toml(CAR).unwrap().mass();
     for shell in [false, true] {
         let (mut sim, id) = road(shell, 1.3, PI, 0.0);
-        run(&mut sim, 4.0);
+        // It rocks on the roof of the cabin for some seconds.
+        run(&mut sim, 8.0);
         sim.take_impacts(id);
         run(&mut sim, 1.0);
         let impacts = sim.take_impacts(id);

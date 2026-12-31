@@ -6,6 +6,9 @@
 mass = 700.0
 # Fuselage only; the surfaces below add their own shape for collisions.
 half_extents = [0.42, 0.5, 2.1]
+# How high the top is, from the nose at -1 to the tail at 1, as a share of the half height:
+# nose, canopy, back.
+top = [[-1.0, 0.8], [-0.7, 0.92], [0.08, 0.92], [0.24, 1.4], [0.52, 1.4], [1.0, 0.96]]
 centre_of_mass = [0.0, 0.0, 0.0]
 # Pitch, yaw, roll.
 inertia = [950.0, 1300.0, 550.0]

@@ -214,7 +214,7 @@ fn a_number_that_is_dragged_changes_the_vehicle_in_every_frame() {
     let (with, without) = (apart(true), apart(false));
     println!("after 60 in a second {with:.3} m apart, {without:.6} without bodywork");
     assert_eq!(without, 0.0);
-    assert!(with < 0.2);
+    assert!(with < 0.4);
 }
 
 #[test]

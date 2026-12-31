@@ -440,6 +440,70 @@ mod tests {
         }
     }
 
+    /// What lies on a vehicle rests on the outline of its hull: it must be neither above what is drawn nor
+    /// inside it.
+    #[test]
+    fn the_top_of_the_hull_is_as_high_as_what_is_drawn() {
+        let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets");
+        let names = crate::files::library::vehicles(&assets);
+        assert!(names.len() >= 12);
+        for name in names {
+            let read = |end: &str| {
+                std::fs::read_to_string(assets.join(format!("vehicles/{name}.{end}"))).unwrap()
+            };
+            let vehicle = VehicleConfig::from_toml(&read("toml")).expect("a sound file");
+            let look = VehicleLook::from_toml(&read("look.toml"), &vehicle).expect("a sound look");
+            let half = plan(&vehicle).half;
+            let triangles: Vec<Vec3> = look
+                .parts
+                .iter()
+                .filter(|part| part.mount == Mount::Hull)
+                .flat_map(|part| pieces(part, look.scale, plan(&vehicle)))
+                .flat_map(|(mesh, placed)| {
+                    let (corners, _) = shape::cut(&mesh, f32::INFINITY);
+                    corners.into_iter().map(move |c| placed.transform_point(c))
+                })
+                .collect();
+            // Things lie on the rim of an open deck, and the mast of a rotor is thin.
+            let to_look_at = |share: f32| match name.as_str() {
+                "boat" => share < 0.42,
+                "trawler" => (-0.38..0.08).contains(&share),
+                "helicopter" | "seacopter" => share.abs() > 0.3,
+                _ => true,
+            };
+            for step in -19..=17 {
+                let share = step as f32 / 20.0;
+                if !to_look_at(share) {
+                    continue;
+                }
+                // Not where two triangles meet.
+                let place = Vec2::new(0.013, share * half.z + 0.0017);
+                let drawn = triangles
+                    .as_chunks::<3>()
+                    .0
+                    .iter()
+                    .filter_map(|corners| height_over(place, *corners))
+                    .fold(f32::MIN, f32::max);
+                let half = triphibian_sim::DVec3::from_array(vehicle.half_extents());
+                let top = vehicle.top().at(f64::from(place.y), half) as f32;
+                assert!(
+                    (top - drawn).abs() < 0.1,
+                    "{name} at {share}: {top} over {drawn}"
+                );
+            }
+        }
+    }
+
+    /// Height of a triangle at a place seen from above, given as x and z.
+    fn height_over(place: Vec2, [a, b, c]: [Vec3; 3]) -> Option<f32> {
+        let (u, v) = ((b - a).xz(), (c - a).xz());
+        let across = u.perp_dot(v);
+        let to = place - a.xz();
+        let (s, t) = (to.perp_dot(v) / across, u.perp_dot(to) / across);
+        (across != 0.0 && s >= 0.0 && t >= 0.0 && s + t <= 1.0)
+            .then_some(a.y + s * (b.y - a.y) + t * (c.y - a.y))
+    }
+
     #[test]
     fn the_glass_of_a_cabin_reaches_from_the_body_to_the_roof() {
         for vehicle in [car(), boat().1] {

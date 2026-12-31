@@ -5,6 +5,9 @@
 mass = 1100.0
 # The cabin only; boom, tail, skids and rotor below add their own shapes for collisions.
 half_extents = [0.75, 0.75, 1.6]
+# How high the top is, from the nose at -1 to the tail at 1, as a share of the half height:
+# nose, canopy, back.
+top = [[-1.0, -0.4], [-0.75, 0.43], [-0.41, 0.89], [-0.12, 1.0], [0.5, 1.0], [1.0, 0.64]]
 centre_of_mass = [0.0, -0.1, 0.0]
 # Pitch, yaw, roll.
 inertia = [2600.0, 2400.0, 800.0]

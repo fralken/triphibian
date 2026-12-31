@@ -45,7 +45,7 @@ pub use telemetry::{
 pub use thing::ThingId;
 pub use vehicles::{
     AttachmentsConfig, BoatConfig, BodyConfig, BoomConfig, CarConfig, FloatsConfig,
-    HelicopterConfig, HullShape, PlaneBodyConfig, PlaneConfig, SkidsConfig, TravelConfig,
+    HelicopterConfig, HullShape, Outline, PlaneBodyConfig, PlaneConfig, SkidsConfig, TravelConfig,
     VehicleConfig,
 };
 
