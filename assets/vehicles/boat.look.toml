@@ -165,6 +165,14 @@ mount = "engine"
 size = [0.12, 0.12, 0.3]
 at = [0.0, -0.65, 0.15]
 
+# The tip of the leg, below the gear case: the boat stands on it when it is ashore.
+[[parts]]
+shape = "box"
+paint = "dark"
+mount = "engine"
+size = [0.03, 0.14, 0.18]
+at = [0.0, -0.77, 0.09]
+
 # Four arms.
 [[parts]]
 shape = "box"

@@ -120,14 +120,15 @@ impl ShellConfig {
         let [across, up, along] = self.nodes;
         let mut lattice = SoftBodyBuilder::cuboid(DVec3::ZERO, half_extents, across, up, along);
         let rows = self.rows(top);
-        let low = -half_extents.y;
+        let bottom = -half_extents.y;
         // The rows are listed from nose to tail for each place across and up.
         for nodes in lattice.positions.chunks_mut(along) {
             for (node, row) in nodes.iter_mut().zip(&rows) {
                 node.z = row * half_extents.z;
-                // What rests on the hull is held up a radius above the nodes.
+                // They touch things a radius further out: what rests on the hull, and what it rests on.
                 let high = top.at(node.z, half_extents) - NODE_RADIUS;
-                node.y = low + (high - low) * (node.y - low) / (2.0 * half_extents.y);
+                let low = bottom + NODE_RADIUS;
+                node.y = low + (high - low) * (node.y - bottom) / (2.0 * half_extents.y);
             }
         }
         lattice

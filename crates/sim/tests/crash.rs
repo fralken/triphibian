@@ -10,6 +10,7 @@ use triphibian_sim::{
 const CAR: &str = include_str!("../../../assets/vehicles/car.toml");
 const PLANE: &str = include_str!("../../../assets/vehicles/plane.toml");
 const BOAT: &str = include_str!("../../../assets/vehicles/boat.toml");
+const TRAWLER: &str = include_str!("../../../assets/vehicles/trawler.toml");
 
 const ASPHALT: Surface = Surface {
     friction: 0.9,
@@ -273,6 +274,34 @@ impl Environment for Beach {
         match self.water_level(point.x, point.z, time) {
             Some(level) if point.y < level => Fluid::water(DVec3::ZERO),
             _ => Fluid::STILL_AIR,
+        }
+    }
+}
+
+/// What is drawn of a boat ashore must be seen to touch the sand.
+#[test]
+fn a_boat_ashore_lies_on_what_is_drawn() {
+    // The trawler lies on its bottom, the motorboat on its bow and the tip of its engine's leg.
+    let tip = DVec3::new(0.0, -0.84, 2.5);
+    for (text, stern) in [(BOAT, Some(tip)), (TRAWLER, None)] {
+        let config = VehicleConfig::from_toml(text).expect("a sound file");
+        let half = DVec3::from_array(config.half_extents());
+        let mut sim = Simulation::new(Beach);
+        let id = sim.spawn(VehicleSpec {
+            velocity: DVec3::NEG_Z * 12.0,
+            ..config.damageable(DVec3::NEG_Z * 10.0, DQuat::IDENTITY)
+        });
+        for _ in 0..(10.0 / STEP) as usize {
+            sim.step();
+        }
+        let state = sim.state(id);
+        let bow = DVec3::new(0.0, -half.y, -half.z);
+        let stern = stern.unwrap_or(DVec3::new(0.0, -half.y, half.z));
+        for point in [bow, stern] {
+            let place = state.position + state.rotation * point;
+            let gap = place.y - Beach.height(place.x, place.z);
+            println!("{point} is {:.1} cm over the sand", gap * 100.0);
+            assert!((-0.03..0.01).contains(&gap), "{point}: {gap} m");
         }
     }
 }

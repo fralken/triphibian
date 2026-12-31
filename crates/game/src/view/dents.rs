@@ -279,10 +279,10 @@ mod tests {
         let grid = Grid::of(&config).expect("a shell");
         assert_eq!((grid.nodes, grid.half), (GRID.nodes, GRID.half));
         for (k, node) in dents.rest.iter().enumerate() {
-            // The nodes are under the skin of the hull, by their radius at the top.
+            // The nodes are inside the skin of the hull, by their radius at the top and the bottom.
             let off = node.as_vec3() - rest(k);
             assert!(off.xz().length() < 0.02, "{k}: {node}");
-            assert!((-0.031..0.02).contains(&off.y), "{k}: {node}");
+            assert!(off.y.abs() < 0.031, "{k}: {node}");
         }
     }
 
