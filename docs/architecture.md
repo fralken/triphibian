@@ -47,6 +47,7 @@ flowchart TB
 sim/src/
   simulation, body, ground, terrain    the loop, and what force models see of the world
   shell, attachment                    bodywork that dents, parts that bend
+  obstacle, thing                      what stands in the world, and what of it moves
   impact, telemetry                    what a step reports
   controls, error
   forces/      tyre, wheel, drivetrain, running_gear, gear, foil, propeller, jet, outboard, floating, drag, air_brake,
@@ -80,7 +81,7 @@ sequenceDiagram
     participant R as Rapier
 
     S->>E: height() near each vehicle
-    S->>R: terrain colliders that are missing
+    S->>R: terrain colliders that are missing, near vehicles and under things
     loop each force model of each vehicle
         S->>M: apply(Step)
         M->>E: fluid(), water_level()
@@ -354,7 +355,7 @@ loaded around every vehicle, not around the camera. Physics always uses the fine
 is drawn.
 
 Several world styles share one interface: generated worlds without edges (`EndlessWorld`) and flat
-courses with obstacles (`FlatWorld`). A `WorldFile` says which of the two a file describes.
+courses with obstacles, fixed or [not](physics.md#things-that-move) (`FlatWorld`). A `WorldFile` says which of the two a file describes.
 
 ## Descriptions
 

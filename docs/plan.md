@@ -48,7 +48,7 @@ modules and data; it does not change the force models that exist.**
 | M11 | User interface | done | [interface.md](interface.md) |
 | M14 | Parts that hit and bend | done | [bodywork.md](bodywork.md#parts-that-bend) |
 | M12 | Editor of vehicles and worlds | done | [editor.md](editor.md) |
-| M13 | Objects that move | in progress | [below](#m13-objects-that-move) |
+| M13 | Objects that move | done | [physics.md](physics.md#things-that-move) |
 | M9 | More extensions | not planned yet | [below](#m9-extensions-to-choose-from) |
 
 M6 was put off until after M8: water needed only the three interfaces, and the reference results of M7 are
@@ -89,40 +89,8 @@ vehicle can hit them. The numbers were kept.
   plane by itself; the same path to the bit as long as nothing is hit; the sound of what bends.
 - **M12.** A second program that changes the text of the files and keeps their comments; a map of a generated world, a course moved with the mouse, a vehicle
   whose every piece leads to its numbers; new vehicles of other sizes, with limits found by driving some 2000 of them.
-
-## M13. Objects that move
-
-**Aim.** Crates, barrels, cones and balls in flat worlds that are pushed, knocked over, roll and fall. An obstacle **that has a mass
-moves**; without one it is fixed, as before. A trial in a copy of the project gave the numbers below.
-
-**Decisions**
-
-| Topic | Decision | Why |
-|---|---|---|
-| Format | `mass` in `[[obstacles]]`, 0 by default: fixed. New kinds `cylinder`, `cone` and `ball`, fixed or not. A ramp cannot have a mass | one list, one way to place, colour and make rows |
-| Limits | a mass from 0.1 to 50 000 kg and lengths up to 20 m for what moves; at most 200 that move | a step with 200 takes 0.05 ms at rest and 0.4 ms with all awake; with 800 in motion it took over 3 ms |
-| Materials | wood and rubber, for obstacles only: neither sparks nor dust | a rubber cone does not throw sparks |
-| Ground | each thing, asleep or not, keeps the ground under it. Away from vehicles, level ground is made of larger triangles | ground that comes back under a thing wakes it: a car coming near woke a whole wall. Large triangles take a small part of the time |
-| Wheels | the rays of a wheel do not see a thing lighter than a tenth of the hull; its disc pushes it aside | a wheel standing on a ball of 1 kg shot it off at 280 m/s |
-| Parts that bend | what a wing or a wheel hits is as hard to push as its mass says | or a cone would bend a wing as a wall does |
-| Standing | cylinders and cones have a hidden square foot | round on round does not stand: a tower of barrels fell by itself |
-| Rolling | a resistance of 5% of the weight | nothing else stops a ball |
-| `R` | makes all things anew where they were; `T` does not | moved back by hand they keep something of their old contacts, and piles then fell by themselves |
-
-**Not included:** generated worlds and floating (tried: things float well, but a crate in a landscape without edges is seldom met,
-and serves no plane); things that break or dent, or are tied together; the sound of things that hit each other.
-
-**Steps.** `scripts/check.sh` passes at the end of each, and no reference result of the lab of a vehicle changes.
-
-1. **The file** (done): the keys, their limits and explanations, the materials.
-2. **The simulation** (done): obstacles of every shape, fixed or not, with tests and a budget. The simulation no longer asks
-   Rapier for contacts between steps, only shows rays where things are: outside a step the engine loses track of bodies that
-   come and go. Two reference results changed for it, of boxes that slide, by 2 mm in 4 s.
-3. **The game** (done): drawing, `R`, sparks and sounds, a world `yard` full of them. Wood and rubber
-   knock instead of grinding, and wheels leave no mark on what can move away.
-4. **The editor** (done): buttons for a barrel, a cone and a ball; round things drawn round; what moves
-   told apart by a light edge, and its mass beside its name under the mouse.
-5. **Documents**, with decision 0023.
+- **M13.** Crates, barrels, cones and balls in flat worlds, from one more number in the file; piles that stand until they are hit, and again after `R`; a yard full of
+  them. A misuse of Rapier found by its debug assertions and removed. Generated worlds and floating were tried and left out.
 
 ## M9. Extensions to choose from
 

@@ -11,7 +11,7 @@ A `Simulation` owns an `Environment` and any number of vehicles. Each `step` adv
 A vehicle is a box-shaped hull (a Rapier rigid body) plus a list of `ForceModel`s. If it is asked for, a
 shell that can be dented goes around the hull, and wheels, wings and tail hang on attachments that can bend ([bodywork.md](bodywork.md)). In one step:
 
-1. terrain chunks are loaded around the vehicles;
+1. terrain chunks are loaded around the vehicles, and under what else can move;
 2. every hull takes a snapshot of its motion;
 3. every force model reads the snapshot and adds its forces;
 4. the sums are handed to Rapier, which moves the bodies and resolves contacts;
@@ -25,22 +25,43 @@ A force model reaches the world only through what it is given each step:
 | Interface | Answers |
 |---|---|
 | `Body` | where a mount is and how it moves; push it |
-| `Ground` | what is solid along a ray: terrain, obstacles, other vehicles |
+| `Ground` | what is solid along a ray: terrain, obstacles fixed or not, other vehicles |
 | `Environment` | height, surface, water, wind |
 
-A force taken from another vehicle, such as a wheel standing on it, is given back with
+A force taken from another vehicle, or from a thing that moves, such as that of a wheel standing on it, is given back with
 `Step::push_back`.
 
 ### Terrain
 
 Chunks are triangle meshes of 32 m with a point every metre, created within 24 m of a vehicle and
-dropped beyond 40 m. Hull contacts use one friction value per chunk; ray queries report the
+dropped beyond 40 m, unless something stands on them. Hull contacts use one friction value per chunk; ray queries report the
 surface at the exact point. There is no terrain away from vehicles, so rays find nothing there.
 
 ### Ramps
 
 Build them with `Obstacle::ramp`, which carries the slab below the ground. A slab whose edge is
 flush with the ground [can stop a fast vehicle dead](rapier-spike.md#pitfalls-found).
+
+### Things that move
+
+An obstacle that is added with a mass, by `Simulation::add_thing`, is a body of Rapier like any other: it is pushed, falls, rolls, comes to
+rest and then sleeps until something touches it. `Simulation::furnish` adds all that the file of a flat world lists, and
+`restore_things` puts it back. Four things had to be added (`obstacle.rs`, `thing.rs`):
+
+| What | Why |
+|---|---|
+| the ground under a thing is kept, asleep or not | ground that comes back under it would wake it |
+| cylinders and cones have a hidden square foot, 4 mm longer than the round part | round ends that stand on each other tremble, and the pile falls |
+| what rolls is slowed as if by 5% of its weight | nothing else stops a ball on level ground |
+| a wheel does not stand on what is lighter than a tenth of the hull | the spring of the wheel would shoot it off |
+
+What a car at 15 m/s loses to one that stands in its way (`crates/sim/tests/things.rs`):
+
+| Mass of the thing | 3 kg | 20 kg | 60 kg | 180 kg | 600 kg |
+|---|---|---|---|---|---|
+| The car is slower by | 0.1 m/s | 0.3 m/s | 1.0 m/s | 2.1 m/s | 6.2 m/s |
+
+Those of 600 kg also bend a wheel by 40°. Why it is done this way is in [decision 0023](decisions/0023-a-mass-makes-an-obstacle-move.md).
 
 ## A physics engine in small: `miniphysics`
 

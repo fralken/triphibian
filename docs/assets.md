@@ -292,7 +292,7 @@ The colours of the sky are the same in every world.
 ### Flat worlds
 
 A flat world is level ground, dry, with patches of other surfaces and solid things on it.
-[proving.toml](../assets/worlds/proving.toml) uses every key.
+[proving.toml](../assets/worlds/proving.toml) shows the keys, and [yard.toml](../assets/worlds/yard.toml) things that move.
 
 | Key | Meaning |
 |---|---|
@@ -301,15 +301,36 @@ A flat world is level ground, dry, with patches of other surfaces and solid thin
 | `[start]` | `x`, `z` and `heading`, that of the compass: 0 is north, towards `-z`, and 90 east, towards `x` |
 | `[[patches]]` | `surface`, `x = [from, to]`, `z = [from, to]`; the first that holds a point wins |
 | `[friction]` | as in a generated world |
-| `[[obstacles]]` | `name`, `kind`, `at` (the middle of the base, or of the foot of a ramp), `surface`; optional `heading`, `friction`, and `count` with `step` for a row |
+| `[[obstacles]]` | `name`, `kind`, `at` (the middle of the base, or of the foot of a ramp), `surface`; optional `mass`, `heading`, `friction`, and `count` with `step` for a row |
 
 | `kind` of obstacle | Keys |
 |---|---|
 | `box` | `size` |
 | `ramp` | `length` along the slope, `width`, `angle`; it rises towards its `heading`: 0 is north |
+| `cylinder`, `cone` | `radius` and `height`; they stand upright |
+| `ball` | `radius` |
 
 Patches lie within 255 m of the middle along `x`, and from -335 to 175 along `z`, the part of the ground
-that is drawn in detail. Obstacles do not move, whatever hits them.
+that is drawn in detail.
+
+**An obstacle with a `mass` moves** when it is hit; without one, or with 0, it is fixed. A mass is from 0.1 to 50 000 kg, what moves is at most
+20 m long, and at most 200 of a world move, all rows together. A ramp is always fixed. `surface` may also be `metal`, `wood` or `rubber`.
+
+- To put one on another, give `at` the height of the one below as its second number.
+- A pile stands if each thing has its middle well over what is below. In a wall of bricks end every other row with half a brick.
+
+```toml
+[[obstacles]]          # four empty barrels side by side
+name = "barrel"
+kind = "cylinder"
+radius = 0.29
+height = 0.88
+mass = 20.0
+at = [-0.95, 0.0, -75.0]
+surface = "metal"
+count = 4
+step = [0.62, 0.0, 0.0]
+```
 
 ### Example: a jump
 

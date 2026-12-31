@@ -78,8 +78,8 @@ only once it is changed. Where there is a default, the explanation below the fie
 - **Generated world.** A map worked out on other threads in three passes, 128, 384 and 896 points wide: something to see in 0.3 s, all of
   it in 3 to 5 s. The old picture stays where it belongs until then.
 - **Flat world.** Drawn from above with plain shapes, so that it follows each movement of the mouse. Things move by 0.5 m and turn by 15
-  degrees. The mouse says where a box or a ramp is and how it is turned; its sizes are in the fields, as only two of the three
-  would be seen from above. Patches are flat, and can be stretched by their edges.
+  degrees. What moves when it is hit has a light edge and its mass beside its name; what is small is drawn larger, in its own shape. The mouse
+  says where an obstacle is and how it is turned; its sizes are in the fields, as only two of the three would be seen from above. Patches are flat, and can be stretched by their edges.
 - **Vehicle.** A [session](interface.md#sessions) of the game that nobody plays, on the proving ground, or at sea if the vehicle lives on the water. While a number is
   dragged the vehicle takes it without a new start, as with the panel; it is put down again when the mouse lets go.
 

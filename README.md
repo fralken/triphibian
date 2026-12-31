@@ -13,6 +13,7 @@ Vehicles and worlds are text files: [make your own](docs/assets.md) without buil
 A motorboat can be taken out on a sea with waves, a seaplane takes off from it and an amphibious car drives into it
 and out again; any car, plane or helicopter that reaches the water floats.
 What hits a wall is dented, and wheels, wings and tail bend; it stays so until it goes back to the start, and drives accordingly.
+In the `yard` there are cones, barrels, crates and balls to knock about; going back to the start puts them in place again.
 Skid marks, smoke, dust, sparks, wing-tip trails, mist over the wing, wake, spray and sound follow
 from the physics.
 Suspension, tyres, drivetrain, wings and terrain are our own: [how the car works](docs/car.md),
@@ -24,7 +25,7 @@ Vehicle, world and conditions are chosen in a menu, and every number of a vehicl
 
 Vehicles and worlds are text files, and an [editor](#the-editor) makes and changes them.
 
-What was planned at the start is done. What could come next, such as objects that move, is in the [work plan](docs/plan.md).
+What was planned at the start is done. What could come next, such as a course on the water for the boat, is in the [work plan](docs/plan.md).
 
 ## Running
 
@@ -103,6 +104,7 @@ cargo run --release -p triphibian-game -- --vehicle amphibian --at 1262,2718,185
 cargo run --release -p triphibian-game -- --vehicle helicopter --world alps               # to land where nothing else can
 cargo run --release -p triphibian-game -- --vehicle offroader --world alps --at 300,-2000,31   # up a slope of snow
 cargo run --release -p triphibian-game -- --world slalom --arrows                         # poles, with forces
+cargo run --release -p triphibian-game -- --world yard --vehicle van                      # through a wall of crates
 cargo run --release -p triphibian-game -- --vehicle my/truck.toml --at 5000,-2000,270     # your own, elsewhere
 cargo run --release -p triphibian-game -- --demo --screenshot car.png --after 4           # a picture
 ```
@@ -149,7 +151,7 @@ as saved, and an arrow puts them back; point at a name to read what it is, and i
 
 - A generated world is a map: drag it, turn the wheel to come closer, click to choose a place to try it from.
 - In a flat world a click chooses an obstacle, a patch of ground or the start. A drag moves it by half metres, with `Shift` it turns by 15 degrees; a patch is
-  moved, or stretched by its edges, once it is chosen. New boxes, ramps and patches appear in the middle of the picture; `Delete` removes what is chosen.
+  moved, or stretched by its edges, once it is chosen. New boxes, ramps, barrels, cones, balls and patches appear in the middle of the picture; what has a mass moves when it is hit; `Delete` removes what is chosen.
 - A vehicle stands on the proving ground, or lies on the sea if it needs water. It follows its fields while they are dragged. Drag to look round it, click
   anything on it to find its numbers, `C` puts the view back. Parts, paints, axles and wings can be copied and removed; *Add from another* gives it what other vehicles of its
   kind have, such as floats.

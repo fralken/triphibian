@@ -86,6 +86,15 @@ body around it, and the two then jerk by 20 to 30 g. The parts refuse the second
 
 **One more collider can move the last digits.** Even without mass it may change how the centre of mass of a body is rounded: 1e-9 m after 10 s.
 
+**Contacts must not be looked for between two steps.** `detect_collisions` outside a step does not tell the engine of bodies that are new, and does not
+untie those that are gone: it loses track of which bodies touch. Only its debug assertions say so. To show rays where something is now, `broad_phase.set_aabb` is enough.
+
+**A body that was moved by hand remembers.** Piles put back in place, at rest, fell by themselves one time in six. Made anew they stand.
+
+**Round does not stand on round.** A tower of cylinders falls by itself. With a square foot inside each, a pyramid of ten stands.
+
+**Ground that comes back wakes what lies on it.** So it is not taken away.
+
 **A solid wheel catches on the seams** between two terrain meshes, so wheels do not collide with the group of the terrain.
 
 ## Cost

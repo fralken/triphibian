@@ -121,10 +121,11 @@ F_stop >  F_max    the part turns about the attachment until it is out of the wa
 `v` is how fast the part closes on what it hits, `w` how much the hull gives there for each newton second, `arm` the distance of the push from
 the attachment. While the part yields the force on the vehicle is nearly constant: that is why the plane is not stopped dead. The same
 blow bends a wing less at the tip, where the push has a longer arm and is weaker: at 15 m/s 24° in the middle and 13° at the tip.
+What can move is easier to push, by its mass: a cone bends no wheel, a crate of 600 kg does.
 Why it is done this way is in [decision 0021](decisions/0021-parts-that-yield-at-their-attachment.md).
 
 **Wheels** are carried over the ground by their springs, and do not collide with it. Of other things they hit only those that reach the
-hub: a kerb of 25 cm is climbed as before. A bent wheel stands on the ground by its lowest point.
+hub, or that are too [light to stand on](physics.md#things-that-move): a kerb of 25 cm is climbed as before. A bent wheel stands on the ground by its lowest point.
 
 **The strengths** are in the `[attachments]` table of the [vehicle file](assets.md#the-physics), in N m, and in the parameters panel as "strength of
 the parts":
@@ -181,9 +182,10 @@ is one entry, parts that yield included. Wheels on the ground are not in it.
 | Effect | Driven by |
 |---|---|
 | sparks | metal sliding faster than 3 m/s on asphalt, rock or metal; more with the load and the speed |
-| dust, coloured by the ground | the same on anything else, and for the boat, whose hull is not of metal |
+| dust, coloured by the ground | the same on anything else, and for the boat, whose hull is not of metal; nothing from wood and rubber |
 | crunch | the strongest push, from 4 to 40 times the weight of the vehicle; or the work that bends a part, each second and for each newton of weight, from 2 to 60 m/s |
-| scrape, or stones on loose ground | load and speed of the slide |
+| knock | the strongest push of something of wood or rubber, from 0.4 to 8 times the weight of the vehicle |
+| scrape, or stones on loose ground | load and speed of the slide; nothing on wood and rubber |
 
 A head-on crash is heard more than seen: the hull hardly slides along the wall, so sparks are few. They come
 from slides on the roof and glancing blows.

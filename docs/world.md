@@ -64,6 +64,8 @@ Decided by place, height and steepness, in this order:
 | gravel | scattered patches | 0.65 |
 | grass | everywhere else | 0.7 |
 
+Obstacles of flat worlds can also be of metal (0.8), wood (0.5) and rubber (0.8).
+
 ## Airstrips
 
 A runway is level, paved, 600 m long and 30 m wide, and points in one of eight directions. The
@@ -99,7 +101,8 @@ on what is seen.
 
 ### Colliders
 
-Chunks within 24 m of a vehicle are loaded and dropped beyond 40 m. They never depend on the
+Chunks within 24 m of a vehicle are loaded and dropped beyond 40 m, but for those under [things that move](physics.md#things-that-move): away from
+vehicles these are made of larger triangles if they are level. They never depend on the
 camera or on how the ground is drawn. A chunk that lies more than 50 m below every vehicle is not built until one
 comes down: its height is taken at nine points, and the 50 m leave time to build it under a dive at 250 m/s.
 

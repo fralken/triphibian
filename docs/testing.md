@@ -64,6 +64,7 @@ complaint, `endless` must list every key at its default, and random worlds
 within the limits must have no walls and a dry, level start. For each kind of file a list of mistakes is
 tried, and the message must name the key. Tests also drive the van and the off-roader, fly the biplane and
 take the trawler out in big waves, fly the seaplane, the jet and the helicopter on floats, swim with the amphibious car, and drive the slalom both weaving and straight on.
+The yard must stand for as long as nobody touches it, be knocked over, and stand again after `R`.
 How a new vehicle or world looks and drives is judged by hand.
 
 ## Reference results
