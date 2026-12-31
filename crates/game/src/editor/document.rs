@@ -110,6 +110,52 @@ impl Document {
         }
     }
 
+    /// Puts a value into a list that is written as one, not at its beginning, laid out like those beside it.
+    pub fn insert(&mut self, path: &[Step], at: usize, value: &toml::Value) {
+        let list = find(self.0.as_item_mut(), path).and_then(Item::as_array_mut);
+        let Some(list) = list.filter(|list| (1..=list.len()).contains(&at)) else {
+            return;
+        };
+        let above = |at: usize| list.get(at).map(|value| prefix(value.decor()));
+        let like = above(at).or_else(|| above(at - 1)).unwrap_or_default();
+        let mut new = plain(value);
+        match like.rfind('\n') {
+            None => new.decor_mut().set_prefix(" "),
+            // On a line of its own. The comment on the line before stays there.
+            Some(line) => {
+                let next = above(at).unwrap_or_else(|| trailing(list));
+                let (comment, rest) = cut(&next);
+                new.decor_mut()
+                    .set_prefix(format!("{comment}{}", &like[line..]));
+                match list.get_mut(at) {
+                    Some(next) => next.decor_mut().set_prefix(rest),
+                    None => list.set_trailing(rest),
+                }
+            }
+        }
+        list.insert_formatted(at, new);
+    }
+
+    /// Takes a value out of such a list, with the comments on it.
+    pub fn pull(&mut self, path: &[Step], at: usize) {
+        let list = find(self.0.as_item_mut(), path).and_then(Item::as_array_mut);
+        let Some(list) = list.filter(|list| at < list.len()) else {
+            return;
+        };
+        let gone = prefix(list.remove(at).decor());
+        // What stands before its line is about the one before it.
+        let (comment, _) = cut(&gone);
+        if let Some(next) = list.get_mut(at) {
+            let above = prefix(next.decor());
+            next.decor_mut()
+                .set_prefix(format!("{comment}{}", cut(&above).1));
+        } else {
+            let above = trailing(list);
+            let comment = if comment.contains('#') { comment } else { "" };
+            list.set_trailing(format!("{comment}{}", cut(&above).1));
+        }
+    }
+
     /// Copies a table, or a list of them, out of another file, with what is said of it, after all the others
     /// that are in the same place.
     pub fn graft(&mut self, path: &[&str], other: &Self) {
@@ -212,6 +258,16 @@ impl Document {
 fn prefix(decor: &Decor) -> String {
     let text = decor.prefix().and_then(RawString::as_str);
     text.unwrap_or_default().to_owned()
+}
+
+/// What stands after the last value of a list.
+fn trailing(list: &Array) -> String {
+    list.trailing().as_str().unwrap_or_default().to_owned()
+}
+
+/// What stands before a value of a list: what is on the line of the one before it, and the rest.
+fn cut(above: &str) -> (&str, &str) {
+    above.split_at(above.find('\n').unwrap_or(above.len()))
 }
 
 /// What stands above something: what belongs to the place, and what belongs to the thing.
@@ -643,5 +699,64 @@ mod tests {
             document.text(),
             "mass = 1\n\n# The paints.\n\n# Blue.\n[paints.blue]\na = 2\n"
         );
+    }
+
+    #[test]
+    fn a_list_grows_and_shrinks_as_it_is_laid_out() {
+        let point = |n: f64| toml::Value::from(vec![n, n]);
+        let points = path("roads.0.points");
+        let head = "[[roads]]\npoints = ";
+        let read = |list: &str| Document::new(&format!("{head}{list}\n")).unwrap();
+        let several =
+            "[\n    [1.0, 1.0], # one\n    # Two.\n    [2.0, 2.0],\n    [3.0, 3.0], # three\n]";
+        for (list, at, longer) in [
+            (
+                "[[1.0, 1.0], [2.0, 2.0]]",
+                1,
+                "[[1.0, 1.0], [9.0, 9.0], [2.0, 2.0]]",
+            ),
+            (
+                "[[1.0, 1.0], [2.0, 2.0]]",
+                2,
+                "[[1.0, 1.0], [2.0, 2.0], [9.0, 9.0]]",
+            ),
+            (
+                several,
+                1,
+                "[\n    [1.0, 1.0], # one\n    [9.0, 9.0],\n    # Two.\n    [2.0, 2.0],\n    [3.0, 3.0], # three\n]",
+            ),
+            (
+                several,
+                3,
+                "[\n    [1.0, 1.0], # one\n    # Two.\n    [2.0, 2.0],\n    [3.0, 3.0], # three\n    [9.0, 9.0],\n]",
+            ),
+        ] {
+            let mut file = read(list);
+            file.insert(&points, at, &point(9.0));
+            assert_eq!(file.text(), format!("{head}{longer}\n"));
+            file.pull(&points, at);
+            assert_eq!(file.text(), format!("{head}{list}\n"));
+        }
+        // The comments on one that goes go with it, and the others stay.
+        for (at, left) in [
+            (
+                0,
+                "[\n    # Two.\n    [2.0, 2.0],\n    [3.0, 3.0], # three\n]",
+            ),
+            (1, "[\n    [1.0, 1.0], # one\n    [3.0, 3.0], # three\n]"),
+            (
+                2,
+                "[\n    [1.0, 1.0], # one\n    # Two.\n    [2.0, 2.0],\n]",
+            ),
+        ] {
+            let mut file = read(several);
+            file.pull(&points, at);
+            assert_eq!(file.text(), format!("{head}{left}\n"));
+        }
+        let mut file = read(several);
+        file.insert(&points, 7, &point(9.0));
+        file.pull(&points, 7);
+        file.pull(&path("roads.4.points"), 0);
+        assert_eq!(file.text(), format!("{head}{several}\n"));
     }
 }

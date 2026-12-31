@@ -244,6 +244,14 @@ impl Road {
         Ok(road)
     }
 
+    /// Where the straight after each point begins and ends, in the order of the points.
+    pub fn straights(&self) -> impl Iterator<Item = [DVec2; 2]> + '_ {
+        self.pieces.iter().filter_map(|piece| match *piece {
+            Piece::Straight { from, way, length } => Some([from, from + way * length]),
+            Piece::Bend { .. } => None,
+        })
+    }
+
     /// Half its width, in metres.
     pub fn half_width(&self) -> f64 {
         self.half

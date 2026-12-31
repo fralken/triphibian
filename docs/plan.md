@@ -117,7 +117,7 @@ vehicle can hit them. The numbers were kept.
 
 1. **Physics** (done), with tests: a simulated driver goes round without leaving the asphalt.
 2. **Game** (done): the ribbon, and a world `circuit`.
-3. **Editor**: roads whose points are moved with the mouse, a button for a new one, bends that are added and removed.
+3. **Editor** (done): roads whose points are moved with the mouse, a button for a new one, bends that are added and removed.
 4. **Documents**, with decision 0026.
 
 ## M9. Extensions to choose from

@@ -10,7 +10,7 @@ use bevy_egui::{EguiContexts, egui};
 use triphibian_sim::{PATCHED, WorldFile};
 
 use super::PLAY;
-use super::course::{Change, Course, Thing};
+use super::course::{Change, Course, Thing, another};
 use super::desk::{Blank, Desk, Made, Side};
 use super::map::Map;
 use super::pair::{Kind, Refusal};
@@ -794,24 +794,43 @@ fn tools(ui: &mut egui::Ui, bench: &mut Bench) {
         {
             bench.copy();
         }
+        let point = matches!(chosen, Some(Thing::Bend(..)));
         if ui
-            .add_enabled(list.is_some(), egui::Button::new("Remove"))
+            .add_enabled(list.is_some() || point, egui::Button::new("Remove"))
             .clicked()
         {
             bench.remove();
         }
+        if let Some(Thing::Road(road)) = chosen.map(Thing::whole) {
+            let point = match chosen {
+                Some(Thing::Bend(_, at)) => Some(at),
+                _ => None,
+            };
+            let button = ui.add_enabled(point.is_some(), egui::Button::new("Add a bend"));
+            let button = button
+                .on_hover_text("Adds a point after the chosen one. Drag it to bend the road.")
+                .on_disabled_hover_text("Click one of the points of the road first.");
+            if let Some(at) = point.filter(|_| button.clicked()) {
+                bench.add_bend(road, at);
+            }
+        }
         // Of two that overlap the first in the file is seen.
-        if let Some(Thing::Patch(at)) = chosen {
-            let last = bench.desk.count(Side::Physics, "patches");
+        if let Some(thing @ (Thing::Patch(at) | Thing::Road(at))) = chosen
+            && let Some((list, _)) = thing.place()
+        {
+            let last = bench.desk.count(Side::Physics, list);
             let last = last.saturating_sub(1);
             for (word, may, to) in [
                 ("To the top", at > 0, 0),
                 ("To the bottom", at < last, last),
             ] {
                 if ui.add_enabled(may, egui::Button::new(word)).clicked() {
-                    let done = bench.desk.shift(Side::Physics, "patches", at, to);
+                    let done = bench.desk.shift(Side::Physics, list, at, to);
                     if bench.told(done).is_some() {
-                        bench.choose(Thing::Patch(to));
+                        bench.choose(match thing {
+                            Thing::Road(_) => Thing::Road(to),
+                            _ => Thing::Patch(to),
+                        });
                     }
                 }
             }
@@ -828,17 +847,19 @@ enum New {
     Cone,
     Ball,
     Buoy,
+    Road,
     Patch,
 }
 
 impl New {
-    const ALL: [Self; 7] = [
+    const ALL: [Self; 8] = [
         Self::Box,
         Self::Ramp,
         Self::Barrel,
         Self::Cone,
         Self::Ball,
         Self::Buoy,
+        Self::Road,
         Self::Patch,
     ];
 
@@ -850,13 +871,18 @@ impl New {
             Self::Cone => "Cone",
             Self::Ball => "Ball",
             Self::Buoy => "Buoy",
+            Self::Road => "Road",
             Self::Patch => "Patch",
         }
     }
 
     /// Whether it can be added to a world, `dry` if there is no water in it.
     fn suits(self, dry: bool) -> bool {
-        !(dry && matches!(self, Self::Buoy))
+        match self {
+            Self::Buoy => !dry,
+            Self::Road => dry,
+            _ => true,
+        }
     }
 
     fn about(self) -> &'static str {
@@ -867,6 +893,7 @@ impl New {
             Self::Cone => "It moves when it is hit. With a mass of 0 it is fixed.",
             Self::Ball => "It rolls when it is hit. With a mass of 0 it is fixed.",
             Self::Buoy => "It floats on a chain to the bed, and comes back when it is hit.",
+            Self::Road => "Straights and bends. Drag its points, and add others.",
             Self::Patch => "Ground of another material.",
         }
     }
@@ -916,6 +943,18 @@ impl New {
                 let shape = "radius = 0.5\nheight = 1.4\nmass = 80.0\nmoored = 0.4";
                 obstacle("buoy", "cone", "rubber", shape)
             }
+            (Self::Road, _) => {
+                // Two bends, wherever there can be points.
+                let [x, z] = [x, z].map(|at| at.clamp(-2400.0, 2400.0));
+                let points = [(-60.0, 30.0), (0.0, 30.0), (0.0, -30.0), (60.0, -30.0)];
+                let points = points.map(|(east, south)| {
+                    let radius = if east == 0.0 { 25.0 } else { 0.0 };
+                    format!("    [{:?}, {:?}, {radius:?}],\n", x + east, z + south)
+                });
+                let points = points.concat();
+                let text = format!("surface = \"asphalt\"\nwidth = 8.0\npoints = [\n{points}]\n");
+                ("roads", text)
+            }
             (Self::Patch, _) => {
                 // Twenty metres wide, where there can be patches.
                 let edges = |at: f64, range: &std::ops::RangeInclusive<f64>| {
@@ -939,19 +978,34 @@ impl Bench {
 
     fn show_fields(&mut self, thing: Thing) {
         self.side = Side::Physics;
-        self.desk.fields(Side::Physics).reveal = Some(thing.path());
+        self.desk.fields(Side::Physics).reveal = Some(thing.whole().path());
+    }
+
+    /// Adds a point to a road after one of its points.
+    fn add_bend(&mut self, road: usize, at: usize) {
+        let Made::Flat(flat) = self.desk.made() else {
+            return;
+        };
+        let Some((point, changes)) = another(flat.world.config(), road, at) else {
+            return;
+        };
+        let done = self.desk.add_point([road, at + 1], &point, &changes);
+        if self.told(done).is_some() {
+            self.choose(Thing::Bend(road, at + 1));
+        }
     }
 
     fn add(&mut self, new: New) {
         let at = self.course.middle();
         let (list, text) = new.text(at.x, at.y, self.desk.made().depth());
-        // A new patch lies over the others.
-        let first = matches!(new, New::Patch);
+        // A new road or patch lies over the others.
+        let first = matches!(new, New::Road | New::Patch);
         let done = self.desk.add(Side::Physics, list, &text, first);
         let Some(at) = self.told(done) else {
             return;
         };
         self.choose(match new {
+            New::Road => Thing::Road(at),
             New::Patch => Thing::Patch(at),
             New::Box | New::Ramp | New::Barrel | New::Cone | New::Buoy | New::Ball => {
                 Thing::Obstacle(at)
@@ -1073,6 +1127,13 @@ impl Bench {
     fn remove(&mut self) {
         if self.desk.pair.kind == Kind::Vehicle {
             return self.remove_picked();
+        }
+        if let Some(Thing::Bend(road, at)) = self.course.chosen {
+            let done = self.desk.remove_point([road, at]);
+            if self.told(done).is_some() {
+                self.choose(Thing::Road(road));
+            }
+            return;
         }
         if let Some((list, at)) = self.course.chosen.take().and_then(Thing::place) {
             let done = self.desk.remove(Side::Physics, list, at);
@@ -1673,6 +1734,91 @@ mod tests {
             let new = all.iter().skip(all.len() - 4 * (moving + 2));
             let moves: Vec<bool> = new.map(|o| o.mass > 0.0).collect();
             assert_eq!(moves, [vec![false; 8], vec![true; 4 * moving]].concat());
+        }
+    }
+
+    #[test]
+    fn a_road_is_added_bent_and_shortened() {
+        let folder = Folder::new("roads");
+        let mut bench = bench(&folder);
+        bench.put(Desk::new("mine", Blank::Flat, 42, &folder.0).unwrap());
+        let ctx = egui::Context::default();
+        let points = |bench: &Bench| match bench.desk.made() {
+            Made::Flat(flat) => flat.world.config().roads[0].points.clone(),
+            _ => panic!("it is flat"),
+        };
+        frame(&ctx, &mut bench, Vec::new());
+        bench.add(New::Road);
+        frame(&ctx, &mut bench, Vec::new());
+        let new = bench.desk.pair.files();
+        assert_eq!(bench.course.chosen, Some(Thing::Road(0)));
+        assert_eq!(points(&bench).len(), 4);
+
+        // Its fields: a line for each point.
+        let shown = bench.desk.fields(Side::Physics);
+        let group = shown.groups.iter().find(|g| g.name == "roads 1").unwrap();
+        let rows: Vec<_> = group.rows.iter().map(|row| row.name.as_str()).collect();
+        assert_eq!(rows[..3], ["surface", "width", "closed"]);
+        assert_eq!(rows.len(), 7);
+
+        // Between two bends, and beyond the end.
+        for (after, count) in [(1, 5), (4, 6)] {
+            let was = points(&bench);
+            bench.course.chosen = Some(Thing::Bend(0, after));
+            bench.add_bend(0, after);
+            frame(&ctx, &mut bench, Vec::new());
+            assert_eq!(bench.refused, None);
+            assert_eq!(bench.course.chosen, Some(Thing::Bend(0, after + 1)));
+            let now = points(&bench);
+            assert_eq!(now.len(), count);
+            assert_eq!(now[..after], was[..after]);
+        }
+        // In the file each has a line of its own.
+        let text = bench.desk.pair.files().text().to_owned();
+        assert_eq!(
+            text.lines().filter(|l| l.starts_with("    [")).count(),
+            6,
+            "{text}"
+        );
+        // What was the end can bend now.
+        let bend = [Step::Key("roads".into()), Step::At(0)];
+        let bend = [
+            &bend[..],
+            &[Step::Key("points".into()), Step::At(5), Step::At(1)],
+        ]
+        .concat();
+        let end = points(&bench)[5];
+        bench.desk.put(&[(bend, (end[1] + 30.0).into())], false);
+        assert_eq!(bench.desk.wrong, None);
+        bench.desk.undo();
+
+        for left in [5, 4] {
+            bench.course.chosen = Some(Thing::Bend(0, if left == 5 { 5 } else { 2 }));
+            bench.remove();
+            assert_eq!((points(&bench).len(), &bench.refused), (left, &None));
+            assert_eq!(bench.course.chosen, Some(Thing::Road(0)));
+        }
+        // A road has two ends.
+        bench.remove_all_but_two();
+        assert!(bench.refused.as_ref().unwrap().contains("points"));
+        assert_eq!(points(&bench).len(), 2);
+        while bench.desk.pair.files() != new {
+            bench.desk.undo();
+        }
+        bench.course.chosen = Some(Thing::Road(0));
+        bench.copy();
+        assert_eq!(bench.course.chosen, Some(Thing::Road(1)));
+        assert_eq!(bench.desk.count(Side::Physics, "roads"), 2);
+        bench.remove();
+        assert_eq!(bench.desk.pair.files(), new);
+    }
+
+    impl Bench {
+        fn remove_all_but_two(&mut self) {
+            while self.refused.is_none() {
+                self.course.chosen = Some(Thing::Bend(0, 1));
+                self.remove();
+            }
         }
     }
 

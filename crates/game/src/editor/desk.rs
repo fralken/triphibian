@@ -55,6 +55,8 @@ x = 0.0
 z = 0.0
 heading = 0.0
 ";
+/// The same for a road.
+const USUAL_ROAD: &str = "closed = false";
 /// The same for an obstacle.
 const USUAL_OBSTACLE: &str = "\
 heading = 0.0
@@ -68,7 +70,16 @@ waves = 0.3
 from = 300.0
 ";
 /// The order in which the keys of flat worlds are shown.
-const ORDER: [&str; 6] = ["base", "start", "water", "patches", "obstacles", "friction"];
+const ORDER: [&str; 7] = [
+    "base",
+    "start",
+    "water",
+    "roads",
+    "patches",
+    "obstacles",
+    "friction",
+];
+const ORDER_ROAD: [&str; 4] = ["surface", "width", "closed", "points"];
 const ORDER_OBSTACLE: [&str; 16] = [
     "name", "kind", "at", "size", "radius", "height", "length", "width", "angle", "mass", "moored",
     "heading", "surface", "friction", "count", "step",
@@ -305,6 +316,25 @@ impl Desk {
         })
     }
 
+    /// Puts a point into a road of the world, and writes `changes`.
+    pub fn add_point(
+        &mut self,
+        [road, at]: [usize; 2],
+        point: &Value,
+        changes: &[(Vec<Step>, Value)],
+    ) -> Result<(), String> {
+        self.attempt(Side::Physics, |world, _| {
+            for (path, value) in changes {
+                world.set(path, value);
+            }
+            world.insert(&points(road), at, point);
+        })
+    }
+
+    pub fn remove_point(&mut self, [road, at]: [usize; 2]) -> Result<(), String> {
+        self.attempt(Side::Physics, |world, _| world.pull(&points(road), at))
+    }
+
     /// Gives one of a list another place in it.
     pub fn shift(&mut self, side: Side, list: &str, from: usize, to: usize) -> Result<(), String> {
         self.attempt(side, |file, _| file.shift(list, from, to))
@@ -463,6 +493,15 @@ impl Made {
     }
 }
 
+/// Where the file has the points of a road.
+pub fn points(road: usize) -> Vec<Step> {
+    vec![
+        Step::Key("roads".into()),
+        Step::At(road),
+        Step::Key("points".into()),
+    ]
+}
+
 /// The world has been changed: colours of obstacles that there are no longer go away, as the game would
 /// refuse them. Those of the last one of a name go to its `new` name.
 fn follow(world: &Document, look: &mut Document, new: Option<&str>) {
@@ -535,10 +574,21 @@ fn tables(pair: &Pair, flat: bool) -> [Shown; 2] {
     [shown(world, was), shown(look, look_was)]
 }
 
-/// `was` without the lists that are not as long as they are `now`: which one is which is not known.
+/// `was` without the lists that are not as long as they are `now`, such as the points of a road: which one
+/// is which is not known.
 pub fn comparable(mut was: Table, now: &Table) -> Table {
     let long = |value: Option<&Value>| value.and_then(Value::as_array).map(Vec::len);
     was.retain(|key, value| !value.is_array() || long(Some(value)) == long(now.get(key)));
+    for (key, value) in &mut was {
+        let (Value::Array(was), Some(Value::Array(now))) = (value, now.get(key)) else {
+            continue;
+        };
+        for (was, now) in was.iter_mut().zip(now) {
+            if let (Value::Table(was), Value::Table(now)) = (was, now) {
+                *was = comparable(std::mem::take(was), now);
+            }
+        }
+    }
     was
 }
 
@@ -557,15 +607,18 @@ fn world_tables(files: &Files, flat: bool) -> [[Table; 2]; 2] {
     let [mut now, now_look] = [laid(world.clone(), &now[0]), laid(look.clone(), &now[1])];
     if flat {
         now = ordered(now, &ORDER);
-        for one in obstacles(&mut now) {
-            *one = ordered(std::mem::take(one), &ORDER_OBSTACLE);
+        for (list, order) in [("roads", &ORDER_ROAD[..]), ("obstacles", &ORDER_OBSTACLE)] {
+            for one in each(&mut now, list) {
+                *one = ordered(std::mem::take(one), order);
+            }
         }
     }
     [[world, now], [look, now_look]]
 }
 
-fn obstacles(world: &mut Table) -> impl Iterator<Item = &mut Table> {
-    let all = world.get_mut("obstacles").and_then(Value::as_array_mut);
+/// The tables of a list.
+fn each<'a>(world: &'a mut Table, list: &str) -> impl Iterator<Item = &'a mut Table> {
+    let all = world.get_mut(list).and_then(Value::as_array_mut);
     all.into_iter().flatten().filter_map(Value::as_table_mut)
 }
 
@@ -588,8 +641,13 @@ fn usual_flat(now: &mut [Table; 2], [land, mut look]: [Table; 2]) -> [Table; 2] 
     if wet {
         world.insert("water".into(), Value::Table(parse(Some(USUAL_WATER))));
     }
-    let mut each = Vec::new();
-    for one in obstacles(&mut now[0]) {
+    let roads = each(&mut now[0], "roads").map(|_| Value::Table(parse(Some(USUAL_ROAD))));
+    let roads: Vec<_> = roads.collect();
+    if !roads.is_empty() {
+        world.insert("roads".into(), Value::Array(roads));
+    }
+    let mut obstacles = Vec::new();
+    for one in each(&mut now[0], "obstacles") {
         let ramp = one
             .get("kind")
             .is_some_and(|kind| kind.as_str() == Some("ramp"));
@@ -608,10 +666,10 @@ fn usual_flat(now: &mut [Table; 2], [land, mut look]: [Table; 2]) -> [Table; 2] 
         }
         let grip = word("surface").and_then(|surface| grips.get(surface));
         usual.extend(grip.map(|grip| ("friction".to_owned(), grip.clone())));
-        each.push(Value::Table(usual));
+        obstacles.push(Value::Table(usual));
     }
-    if !each.is_empty() {
-        world.insert("obstacles".into(), Value::Array(each));
+    if !obstacles.is_empty() {
+        world.insert("obstacles".into(), Value::Array(obstacles));
     }
 
     if !wet {
