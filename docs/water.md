@@ -146,6 +146,6 @@ it does not change the motion.
 
 - No suction, no added mass, no current.
 - Vehicles do not disturb the water: the wake and the foam are pictures.
-- Only the hull box floats and meets the water through faces: wheels and tail displace nothing and
+- Only the hull box floats and meets the water through faces, as high all along whatever its [outline](bodywork.md#the-outline-of-the-top): wheels and tail displace nothing and
   meet no drag there. Lifting strips do work in water (the leg and skeg of the boat, and a wing that
   dips in).

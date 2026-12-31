@@ -124,7 +124,7 @@ difference under about a third is noise on this machine.
 |---|---|---|---|
 | One physics step, car, terrain colliders included | 45 µs | 1 ms | `a_car_step_is_cheap` fails above the budget |
 | One physics step, car with bodywork that dents and parts that bend | 0.21 ms | 0.4 ms | by hand |
-| The same car lying on its roof, some 500 contacts | 1.24 ms | 2 ms, a known exception | by hand |
+| The same car lying on its roof | 0.5 ms | 1 ms | by hand |
 | One physics step, plane, the same | 63 µs | 1 ms | `a_plane_step_is_cheap` |
 | One physics step, helicopter, rigid | 10 to 20 µs, 0.19 ms with bodywork | 0.1 ms, 0.4 ms with bodywork | `a_step_is_cheap` for the rigid one; the other by hand |
 | One physics step, car afloat on waves | 114 µs | 1 ms | by hand |

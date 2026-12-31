@@ -52,6 +52,11 @@ copy** of the shipped file closest to what you want: [car.toml](../assets/vehicl
 [helicopter.md](helicopter.md), [boat.md](boat.md) and, for
 `[buoyancy]`, [water.md](water.md).
 
+**The top of the hull.** `top` in `[body]`, for every kind, is the outline of the hull seen from the side, on which things rest: 2 to 8 points
+`[place, height]` from nose to tail, joined by straight lines. The place goes from -1 at the nose to 1 at the tail, where the first and the last point must be. The
+height is 0 in the middle of the hull and 1 at the top of its box. Without it the hull is a box. As both are shares of `half_extents`, another size needs no
+other outline, but **a cabin that is drawn elsewhere or higher does**. [bodywork.md](bodywork.md#the-outline-of-the-top) goes through that of the car.
+
 **Parts of another kind.** Two tables turn a vehicle into one that is also something else:
 
 | Table | In | What it does |
@@ -209,7 +214,7 @@ Every part has a `shape`, a `paint` and, if needed:
 | `slab` | `from`, `to` (along z), `low`, `high`, `across`: `"whole"`, `"sides"` or `"inside"`, and the thickness of the `wall` | a piece as wide as the hull is there: sides, deck, floor. For boats, and cars with an `[outboard]` |
 | `keel` | `floor`, `rise` | the V bottom, for the same |
 
-Keep the parts inside the hull box, and the roof at its top: the box is what collides
+Keep the parts inside the hull box, and draw them as high as `top` says: that is what collides
 ([why](car.md#how-it-is-drawn)).
 
 ## Worlds

@@ -49,7 +49,7 @@ modules and data; it does not change the force models that exist.**
 | M14 | Parts that hit and bend | done | [bodywork.md](bodywork.md#parts-that-bend) |
 | M12 | Editor of vehicles and worlds | done | [editor.md](editor.md) |
 | M13 | Objects that move | done | [physics.md](physics.md#things-that-move) |
-| M16 | Hulls as high as they are drawn | in progress | [below](#m16-hulls-as-high-as-they-are-drawn) |
+| M16 | Hulls as high as they are drawn | done | [bodywork.md](bodywork.md#the-outline-of-the-top) |
 | M9 | More extensions | not planned yet | [below](#m9-extensions-to-choose-from) |
 
 M6 was put off until after M8: water needed only the three interfaces, and the reference results of M7 are
@@ -92,26 +92,8 @@ vehicle can hit them. The numbers were kept.
   whose every piece leads to its numbers; new vehicles of other sizes, with limits found by driving some 2000 of them.
 - **M13.** Crates, barrels, cones and balls in flat worlds, from one more number in the file; piles that stand until they are hit, and again after `R`; a yard full of
   them. A misuse of Rapier found by its debug assertions and removed. Generated worlds and floating were tried and left out.
-
-## M16. Hulls as high as they are drawn
-
-**Aim.** What lies on a vehicle rests on what is drawn. The hull that collides was a box as high as the roof over its whole
-length: a crate on the bonnet of the car floated 24 cm above it, 90 cm on the van.
-
-| Topic | Decision | Why |
-|---|---|---|
-| Format | `top` in `[body]`: 2 to 8 points from nose to tail, each with its place and its height as shares of the half length and the half height. Left out, the hull is a box | what is drawn is stretched with the hull, so its outline must be too; it holds for a hull that does not dent as well |
-| Bodywork | as many nodes as before, 3 cm under the skin, but the rows are moved to where the outline bends | with evenly spaced rows the skin was 9 cm under the roof at the back edge of the car: a crate sank into the rear window |
-| Core | the box in the middle stays under the lowest part above it | it would stick out of the bonnet |
-| Rigid hull | one solid under each straight piece of the outline | 5 µs a step more for the car |
-| The rest | mass, inertia, water and air as before | handling stays the same until something is hit |
-
-**Not included:** sides that lean in, open cockpits (things lie at the height of the rim), a top that follows by itself when parts of the look are changed.
-
-1. **Physics** (done): with a test that the skin is as high as the outline everywhere. Three reference results changed: the two crashes and the car that slides on its roof.
-2. **Files, dents and editor** (done): the outline of all vehicles, with a test that it is within 10 cm of what is drawn; the drawn dents; the explanation in the
-   parameters panel and the editor.
-3. **Documents**, with decision 0024.
+- **M16.** Hulls as high as they are drawn, from one line in the file: a crate on the bonnet rests on it. The rows of the bodywork stand where the outline
+  bends; the same handling, softer noses.
 
 ## M9. Extensions to choose from
 

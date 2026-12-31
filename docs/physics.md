@@ -8,7 +8,7 @@ our own small one.
 A `Simulation` owns an `Environment` and any number of vehicles. Each `step` advances exactly
 1/240 s, whatever the frame rate, so on one machine the same controls always give the same trajectory.
 
-A vehicle is a box-shaped hull (a Rapier rigid body) plus a list of `ForceModel`s. If it is asked for, a
+A vehicle is a hull (a Rapier rigid body: a box, or lower where its [outline](bodywork.md#the-outline-of-the-top) says) plus a list of `ForceModel`s. If it is asked for, a
 shell that can be dented goes around the hull, and wheels, wings and tail hang on attachments that can bend ([bodywork.md](bodywork.md)). In one step:
 
 1. terrain chunks are loaded around the vehicles, and under what else can move;
@@ -59,7 +59,7 @@ What a car at 15 m/s loses to one that stands in its way (`crates/sim/tests/thin
 
 | Mass of the thing | 3 kg | 20 kg | 60 kg | 180 kg | 600 kg |
 |---|---|---|---|---|---|
-| The car is slower by | 0.1 m/s | 0.3 m/s | 1.0 m/s | 2.1 m/s | 6.2 m/s |
+| The car is slower by | 0.1 m/s | 0.3 m/s | 1.0 m/s | 1.8 m/s | 6.2 m/s |
 
 Those of 600 kg also bend a wheel by 40°. Why it is done this way is in [decision 0023](decisions/0023-a-mass-makes-an-obstacle-move.md).
 

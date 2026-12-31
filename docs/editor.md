@@ -100,6 +100,7 @@ asks for the sizes of the hull and the mass, and works out the rest (`proportion
 | area of wings and rotors | the mass, so that the speeds of flight stay the same |
 | volume of the floats | the mass |
 | places on the hull | its sizes; wheels, skids and floats keep their distance from its underside |
+| outline of the top | its sizes, by itself, as it is written in shares |
 
 The limits come from some 2000 vehicles of random sizes, made from the twelve shipped ones and driven, flown and sailed in the simulator:
 
@@ -131,6 +132,8 @@ brake, an outboard engine. The sizes are those of the other vehicle, and may hav
 ## What is not there
 
 - Parts of a vehicle are moved with their numbers, not with the mouse. A section of a body is added in the file.
+- The [outline](bodywork.md#the-outline-of-the-top) that things rest on does not follow the parts that are drawn: who raises a cabin raises `top` too. Its points are changed here, and added or
+  taken away in the file.
 - The ground of a generated world is seen in three dimensions only in the game.
 - One vehicle or world is open at a time.
 - The seed is not part of the file of a world: here it is only looked at, and in the game it is chosen in the menu.

@@ -240,9 +240,9 @@ telemetry.
 Nothing of the cabin is drawn above the hull box the physics collides with: the top of the roof is
 the top of that box, and the glass fills the space between the body and the roof. So a car on its
 roof rests on what is drawn as its roof, and, when the car floats, the water line will agree with
-the windows. The price is a low cabin, about 0.17 m of glass and a 0.05 m roof over the body, and
-the box is still 0.21 m taller than the body over the bonnet and the boot, where nothing is drawn.
-A test keeps the roof at the top of the box.
+the windows. The price is a low cabin, about 0.17 m of glass and a 0.05 m roof over the body. Over the bonnet and
+the boot the hull is lower than the box, by its [outline](bodywork.md#the-outline-of-the-top), so what lies there rests on
+what is drawn. Tests keep the roof at the top of the box and the outline at the height of the parts.
 
 What is drawn on the hull is [dented](bodywork.md) with it. A wheel that meets a post or a wall is solid, and a hard blow
 [bends its strut](bodywork.md#parts-that-bend): it is drawn where it then stands, and the car pulls aside.

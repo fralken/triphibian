@@ -64,6 +64,8 @@ must be buried below the ground (use `Obstacle::ramp`).
 - `VehicleSpec::attachments` is the same: `VehicleConfig::damageable` gives both, `vehicle` neither. Parts that bend have no body of
   their own, and a vehicle that touches nothing must move to the bit as a rigid one (`docs/decisions/0021-parts-that-yield-at-their-attachment.md`).
 - What is drawn must be where the physics has it: no part bends or moves in the drawing alone.
+- Things rest on `top` in `[body]`, the outline of the hull. When parts on the hull are drawn higher, lower or elsewhere, change it too
+  (`docs/decisions/0024-a-hull-as-high-as-it-is-drawn.md`).
 
 ## Tyre and effect pitfalls
 - Wheel speed must be integrated implicitly together with the tyre, or it oscillates (`docs/car.md`).
