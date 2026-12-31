@@ -11,7 +11,7 @@ use triphibian_sim::{PATCHED, WorldFile};
 
 use super::PLAY;
 use super::course::{Change, Course, Thing};
-use super::desk::{Desk, Made, Side};
+use super::desk::{Blank, Desk, Made, Side};
 use super::map::Map;
 use super::pair::{Kind, Refusal};
 use super::proportions;
@@ -64,8 +64,7 @@ enum Question {
 /// What can be made anew.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum What {
-    Land,
-    Flat,
+    World(Blank),
     Vehicle,
 }
 
@@ -179,6 +178,10 @@ impl Bench {
         if self.desk.made().is_dry() && self.vehicles.iter().any(floats) {
             self.vehicle = "car".into();
         }
+        // A car only drifts there.
+        if self.desk.made().depth().is_some() && self.vehicle == "car" {
+            self.vehicle = "boat".into();
+        }
         if self.afloat() && self.dry.contains(&self.world) {
             self.world = "endless".into();
         }
@@ -285,8 +288,9 @@ impl Bench {
             }
             Wish::New => {
                 let what = match self.desk.made() {
-                    Made::Land(_) => What::Land,
-                    Made::Flat(_) => What::Flat,
+                    Made::Land(_) => What::World(Blank::Land),
+                    made @ Made::Flat(_) if made.is_dry() => What::World(Blank::Flat),
+                    Made::Flat(_) => What::World(Blank::Water),
                     Made::Vehicle(_) => What::Vehicle,
                 };
                 let open = (what == What::Vehicle).then_some(self.desk.name.as_str());
@@ -867,36 +871,52 @@ impl New {
         }
     }
 
-    /// The list it goes in, and what the file says of it.
-    fn text(self, x: f64, z: f64) -> (&'static str, String) {
+    /// The list it goes in, and what the file says of it: `depth` metres over the ground if there is water.
+    fn text(self, x: f64, z: f64, depth: Option<f64>) -> (&'static str, String) {
+        // Its foot, over the level of the water if there is any.
+        let foot = match (self, depth) {
+            (Self::Box, Some(depth)) => -depth,
+            (Self::Ramp, Some(_)) => -0.6,
+            _ => 0.0,
+        };
         let obstacle = |name: &str, kind: &str, surface: &str, shape: &str| {
-            let at = format!("[{x:?}, 0.0, {z:?}]");
+            let at = format!("[{x:?}, {foot:?}, {z:?}]");
             let text = format!(
                 "name = \"{name}\"\nkind = \"{kind}\"\n{shape}\nat = {at}\nsurface = \"{surface}\"\n"
             );
             ("obstacles", text)
         };
-        match self {
-            Self::Box => obstacle("box", "box", "metal", "size = [1.0, 1.0, 1.0]"),
-            Self::Ramp => {
+        match (self, depth) {
+            // It stands on the bed, and is a metre high over the water.
+            (Self::Box, Some(depth)) => {
+                let shape = format!("size = [2.0, {:?}, 2.0]", depth + 1.0);
+                obstacle("box", "box", "wood", &shape)
+            }
+            // The one that boats jump from: gentle, and slippery as they have no wheels.
+            (Self::Ramp, Some(_)) => {
+                let shape = "length = 12.0\nwidth = 7.0\nangle = 10.0\nfriction = 0.05";
+                obstacle("ramp", "ramp", "wood", shape)
+            }
+            (Self::Box, None) => obstacle("box", "box", "metal", "size = [1.0, 1.0, 1.0]"),
+            (Self::Ramp, None) => {
                 let shape = "length = 10.0\nwidth = 5.0\nangle = 12.0";
                 obstacle("ramp", "ramp", "metal", shape)
             }
             // The size of an oil drum, empty.
-            Self::Barrel => {
+            (Self::Barrel, _) => {
                 let shape = "radius = 0.29\nheight = 0.88\nmass = 20.0";
                 obstacle("barrel", "cylinder", "metal", shape)
             }
-            Self::Cone => {
+            (Self::Cone, _) => {
                 let shape = "radius = 0.2\nheight = 0.7\nmass = 3.0";
                 obstacle("cone", "cone", "rubber", shape)
             }
-            Self::Ball => obstacle("ball", "ball", "rubber", "radius = 0.5\nmass = 3.0"),
-            Self::Buoy => {
+            (Self::Ball, _) => obstacle("ball", "ball", "rubber", "radius = 0.5\nmass = 3.0"),
+            (Self::Buoy, _) => {
                 let shape = "radius = 0.5\nheight = 1.4\nmass = 80.0\nmoored = 0.4";
                 obstacle("buoy", "cone", "rubber", shape)
             }
-            Self::Patch => {
+            (Self::Patch, _) => {
                 // Twenty metres wide, where there can be patches.
                 let edges = |at: f64, range: &std::ops::RangeInclusive<f64>| {
                     let at = at.clamp(range.start() + 10.0, range.end() - 10.0);
@@ -924,7 +944,7 @@ impl Bench {
 
     fn add(&mut self, new: New) {
         let at = self.course.middle();
-        let (list, text) = new.text(at.x, at.y);
+        let (list, text) = new.text(at.x, at.y, self.desk.made().depth());
         // A new patch lies over the others.
         let first = matches!(new, New::Patch);
         let done = self.desk.add(Side::Physics, list, &text, first);
@@ -1149,12 +1169,16 @@ fn answers(ui: &mut egui::Ui, bench: &Bench, question: &mut Question) -> Option<
     };
     if let Question::New { what, like, .. } = question {
         ui.add_space(6.0);
-        ui.radio_value(
-            what,
-            What::Land,
-            "a generated world: land and sea without end",
-        );
-        ui.radio_value(what, What::Flat, "a flat world: a meadow to put things on");
+        for (blank, text) in [
+            (Blank::Land, "a generated world: land and sea without end"),
+            (Blank::Flat, "a flat world: a meadow to put things on"),
+            (
+                Blank::Water,
+                "a flat world of water, for buoys and what floats",
+            ),
+        ] {
+            ui.radio_value(what, What::World(blank), text);
+        }
         ui.radio_value(what, What::Vehicle, "a vehicle, made from one there is");
         if *what == What::Vehicle {
             measures(ui, bench, like);
@@ -1293,7 +1317,7 @@ impl Bench {
             ) => {
                 let (seed, assets) = (self.desk.seed(), &self.assets);
                 let new = match what {
-                    What::Land | What::Flat => Desk::new(&name, what == What::Flat, seed, assets),
+                    What::World(blank) => Desk::new(&name, blank, seed, assets),
                     What::Vehicle => {
                         let measures = (like.half, like.mass);
                         Desk::resized(&name, &like.from, measures, seed, assets)
@@ -1335,6 +1359,7 @@ mod tests {
     use super::*;
     use crate::editor::pair::tests::Folder;
     use bevy::tasks::{AsyncComputeTaskPool, TaskPool};
+    use std::path::Path;
 
     fn bench(folder: &Folder) -> Bench {
         Bench::new(Kind::World, "alps", 42, folder.0.clone()).unwrap()
@@ -1546,7 +1571,7 @@ mod tests {
     fn a_box_is_added_dragged_put_back_and_removed() {
         let folder = Folder::new("course");
         let mut bench = bench(&folder);
-        bench.put(Desk::new("mine", true, 42, &folder.0).unwrap());
+        bench.put(Desk::new("mine", Blank::Flat, 42, &folder.0).unwrap());
         let ctx = egui::Context::default();
         let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 720.0));
         let frame = |bench: &mut Bench, events: Vec<egui::Event>| {
@@ -1618,24 +1643,37 @@ mod tests {
 
     #[test]
     fn everything_new_is_accepted_wherever_the_picture_is() {
-        let folder = Folder::new("pieces");
-        let mut bench = Bench::new(Kind::World, "proving", 42, folder.0.clone()).unwrap();
-        for new in New::ALL.into_iter().filter(|new| new.suits(true)) {
-            for (x, z) in [(0.0, 0.0), (900.0, -900.0)] {
-                let (list, text) = new.text(x, z);
-                bench.desk.add(Side::Physics, list, &text, false).unwrap();
+        for (world, moving) in [("proving", 3), ("regatta", 4)] {
+            let folder = Folder::new(&format!("pieces-{world}"));
+            let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets");
+            for end in ["toml", "look.toml"] {
+                let file = format!("worlds/{world}.{end}");
+                std::fs::copy(shipped.join(&file), folder.0.join(&file)).unwrap();
             }
-            bench.add(new);
-            bench.copy();
-            assert_eq!(bench.desk.wrong, None, "{new:?}");
+            let mut bench = Bench::new(Kind::World, world, 42, folder.0.clone()).unwrap();
+            let depth = bench.desk.made().depth();
+            assert_eq!(bench.vehicle, if depth.is_some() { "boat" } else { "car" });
+            for new in New::ALL
+                .into_iter()
+                .filter(|new| new.suits(depth.is_none()))
+            {
+                for (x, z) in [(0.0, 0.0), (900.0, -900.0)] {
+                    let (list, text) = new.text(x, z, depth);
+                    bench.desk.add(Side::Physics, list, &text, false).unwrap();
+                }
+                bench.add(new);
+                bench.copy();
+                assert_eq!(bench.desk.wrong, None, "{new:?}");
+            }
+            let Made::Flat(flat) = bench.desk.made() else {
+                panic!("it is flat");
+            };
+            // Four of each, after those that there were.
+            let all = &flat.world.config().obstacles;
+            let new = all.iter().skip(all.len() - 4 * (moving + 2));
+            let moves: Vec<bool> = new.map(|o| o.mass > 0.0).collect();
+            assert_eq!(moves, [vec![false; 8], vec![true; 4 * moving]].concat());
         }
-        let Made::Flat(flat) = bench.desk.made() else {
-            panic!("it is flat");
-        };
-        // Four of each, after those that there were.
-        let all = &flat.world.config().obstacles;
-        let moves: Vec<bool> = all.iter().rev().take(20).map(|o| o.mass > 0.0).collect();
-        assert_eq!(moves, [[true; 12].as_slice(), &[false; 8]].concat());
     }
 
     /// Draws the window once.

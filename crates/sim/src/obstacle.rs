@@ -93,6 +93,14 @@ const RAMP_THICKNESS: f64 = 0.4;
 /// Depth below the ground of the lower end of a ramp.
 const RAMP_FOOT_DEPTH: f64 = 0.25;
 
+/// A ramp whose foot is higher than this over the ground stands on posts, in metres.
+const HIGH: f64 = 1.0;
+/// Side of a post, and how far it stands inside the edges of the ramp.
+const POST: f64 = 0.4;
+const INSIDE: f64 = 0.1;
+/// The posts along a ramp are at most this far apart.
+const SPAN: f64 = 6.0;
+
 impl Obstacle {
     /// A ramp rising towards +x from `foot`, the middle of its lower edge, at ground level.
     /// `angle` is in radians, `length` is measured along the slope and `width` along z.
@@ -150,6 +158,50 @@ impl Obstacle {
                     .turned(at, FRAC_PI_2 + yaw),
             }
         })
+    }
+
+    /// What holds up the ramps of an entry that start high over the ground, which is at this height: posts in
+    /// pairs, up into the ramp. A ramp in deep water would hang in it otherwise.
+    pub fn posts(
+        described: &ObstacleConfig,
+        surface: Surface,
+        ground: f64,
+    ) -> impl Iterator<Item = Self> {
+        let ramp = matches!(described.shape, ObstacleShape::Ramp { .. });
+        let high = move |ramp: &Self| ramp.lowest() - ground > HIGH - RAMP_FOOT_DEPTH;
+        let ramps = Self::row(described, surface).filter(move |one| ramp && high(one));
+        ramps.flat_map(move |ramp| {
+            let half = ramp.shape.half_extents();
+            let ends = (half.x - POST).max(0.0);
+            let side = (half.z - POST / 2.0 - INSIDE).max(0.0);
+            let spans = (2.0 * ends / SPAN).ceil().max(1.0);
+            let along = ramp.rotation * DVec3::X;
+            let yaw = DQuat::from_rotation_y((-along.z).atan2(along.x));
+            (0..=spans as u32).flat_map(move |k| {
+                let x = ends * (2.0 * f64::from(k) / spans - 1.0);
+                [-side, side].map(|z| {
+                    // They end in the middle of the planks.
+                    let top = ramp.position + ramp.rotation * DVec3::new(x, 0.0, z);
+                    let height = top.y - ground;
+                    Self {
+                        shape: Solid::Box(DVec3::new(POST, height, POST) / 2.0),
+                        position: top - DVec3::Y * (height / 2.0),
+                        rotation: yaw,
+                        surface,
+                    }
+                })
+            })
+        })
+    }
+
+    /// Height of its lowest corner, if it is a box.
+    fn lowest(&self) -> f64 {
+        let half = self.shape.half_extents();
+        let reach = |axis: DVec3, half: f64| (self.rotation * axis).y.abs() * half;
+        self.position.y
+            - reach(DVec3::X, half.x)
+            - reach(DVec3::Y, half.y)
+            - reach(DVec3::Z, half.z)
     }
 
     /// The same obstacle turned by `yaw` radians about the vertical through `pivot`.

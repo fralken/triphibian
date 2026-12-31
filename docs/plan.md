@@ -109,7 +109,7 @@ A buoy that is hit gives way and comes back.
 | Buoys | anything with `moored`: a chain that much longer than the water is deep, which pulls towards an anchor on the bed, as hard as the thing floats | one that pulled only sideways left buoys stuck on the bow, and they were pushed along for tens of metres |
 | Balance | what is moored is heavier at the bottom | buoys stand upright |
 | Bow | the hull that collides narrows towards the bow, as the one that floats and the one that is drawn | a bow as wide as the hull pushes everything ahead of it |
-| Fixed things | they stand on the bed, on posts if need be: plain boxes in the file | a ramp that hangs in the water looks wrong |
+| Fixed things | boxes are written down to the bed; a ramp whose foot is high over the ground gets posts by itself | a ramp that hangs in the water looks wrong, and posts of their own would stay behind when it is moved |
 | Cars and planes on wheels | they float there as they do on the sea | the amphibious car is at home, and nothing has to be refused |
 | Generated worlds | nothing floats in them but vehicles | no use for it that is worth the effort |
 
@@ -117,7 +117,7 @@ A buoy that is hit gives way and comes back.
 
 1. **Physics** (done), with tests: things float as deep as their mass, buoys stand up and come back, nothing is dragged along, the ramp can be jumped.
 2. **Game** (done): the sea, the bed and the start; a world `regatta`; drawn dents that follow the narrow bow.
-3. **Editor**: a world of water in its colours, a button for buoys, things that stand on the bed.
+3. **Editor** (done): a new world of water, in its colours, a button for buoys, boxes and ramps that stand on the bed.
 4. **Documents**, with decision 0025.
 
 ## M9. Extensions to choose from

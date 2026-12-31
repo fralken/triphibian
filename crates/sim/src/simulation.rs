@@ -476,8 +476,13 @@ impl Simulation {
 
     /// Adds all that stands in a flat world: what has a mass as a thing that moves, the rest fixed.
     pub fn furnish(&mut self, world: &FlatWorld) {
+        let ground = world.height(0.0, 0.0);
         for described in &world.config().obstacles {
-            for obstacle in Obstacle::row(described, world.surface_of(described)) {
+            let surface = world.surface_of(described);
+            for post in Obstacle::posts(described, surface, ground) {
+                self.add_obstacle(post);
+            }
+            for obstacle in Obstacle::row(described, surface) {
                 if described.mass > 0.0 {
                     self.add_moored(obstacle, described.mass, described.moored);
                 } else {

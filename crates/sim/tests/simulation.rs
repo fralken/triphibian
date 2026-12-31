@@ -655,6 +655,45 @@ fn described(shape: ObstacleShape, heading: f64) -> ObstacleConfig {
 }
 
 #[test]
+fn a_ramp_high_over_the_ground_stands_on_posts() {
+    let surface = Surface {
+        friction: 0.05,
+        kind: SurfaceKind::Wood,
+    };
+    let shape = ObstacleShape::Ramp {
+        length: 12.0,
+        width: 7.0,
+        angle: 10.0,
+    };
+    let mut ramp = described(shape, 30.0);
+    ramp.at.y = -0.6;
+    let count = |ramp: &ObstacleConfig, ground| Obstacle::posts(ramp, surface, ground).count();
+    // Four pairs under each of the three ramps of the row; none where they lie on the ground.
+    assert_eq!(count(&ramp, -8.0), 24);
+    assert_eq!(count(&ramp, -0.6), 0);
+    assert_eq!(
+        count(&described(ObstacleShape::Box { size: [1.0; 3] }, 0.0), -8.0),
+        0
+    );
+
+    let planks = Obstacle::row(&ramp, surface).next().unwrap();
+    for post in Obstacle::posts(&ramp, surface, -8.0).take(8) {
+        let half = post.shape.half_extents();
+        assert!(
+            (post.position.y - half.y + 8.0).abs() < 1e-9,
+            "on the ground"
+        );
+        // Its top is inside the planks, all of it.
+        for (x, z) in [(-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)] {
+            let corner = post.rotation * (half * DVec3::new(x, 1.0, z)) + post.position;
+            let inside = planks.rotation.inverse() * (corner - planks.position);
+            let room = planks.shape.half_extents() - inside.abs();
+            assert!(room.min_element() > 0.0, "{inside}");
+        }
+    }
+}
+
+#[test]
 fn a_row_stands_on_its_base_and_turns_to_its_heading() {
     let surface = Surface {
         friction: 0.8,

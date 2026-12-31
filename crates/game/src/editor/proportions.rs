@@ -79,7 +79,7 @@ fn tidy(value: f64) -> f64 {
     (value * by).round() / by
 }
 
-fn number(value: &Value) -> Option<f64> {
+pub(super) fn number(value: &Value) -> Option<f64> {
     match value {
         Value::Integer(whole) => Some(*whole as f64),
         Value::Float(number) => Some(*number),

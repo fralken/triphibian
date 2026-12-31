@@ -8,6 +8,7 @@ use triphibian_sim::{EndlessWorld, FlatWorld, WorldFile};
 
 use super::document::Document;
 use super::pair::{Kind, Pair, Refusal};
+use super::proportions::number;
 use super::vehicle::{self, Built, Offer};
 use crate::fields::table::{self, PAINTS, Step};
 use crate::fields::{Fields, Place, meaning};
@@ -27,6 +28,25 @@ const NEW_FLAT: &str = "\
 kind = \"flat\"
 ";
 
+const NEW_WATER: &str = "\
+# A flat world covered with water. See regatta.toml for what can be in it.
+
+kind = \"flat\"
+base = \"sand\"
+
+[water]
+depth = 8.0
+waves = 0.3
+";
+
+/// What a new world can begin as.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Blank {
+    Land,
+    Flat,
+    Water,
+}
+
 /// What holds in a flat world for the keys that it leaves out, but for the friction.
 const USUAL_FLAT: &str = "\
 base = \"grass\"
@@ -41,10 +61,16 @@ heading = 0.0
 count = 1
 step = [0.0, 0.0, 0.0]
 ";
+/// The same for the water, if there is any.
+const USUAL_WATER: &str = "\
+depth = 8.0
+waves = 0.3
+from = 300.0
+";
 /// The order in which the keys of flat worlds are shown.
-const ORDER: [&str; 5] = ["base", "start", "patches", "obstacles", "friction"];
-const ORDER_OBSTACLE: [&str; 15] = [
-    "name", "kind", "at", "size", "radius", "height", "length", "width", "angle", "mass",
+const ORDER: [&str; 6] = ["base", "start", "water", "patches", "obstacles", "friction"];
+const ORDER_OBSTACLE: [&str; 16] = [
+    "name", "kind", "at", "size", "radius", "height", "length", "width", "angle", "mass", "moored",
     "heading", "surface", "friction", "count", "step",
 ];
 
@@ -111,8 +137,12 @@ impl Desk {
     }
 
     /// Begins a world with this name.
-    pub fn new(name: &str, flat: bool, seed: u64, assets: &Path) -> Result<Self, Refusal> {
-        let text = if flat { NEW_FLAT } else { NEW_LAND };
+    pub fn new(name: &str, blank: Blank, seed: u64, assets: &Path) -> Result<Self, Refusal> {
+        let text = match blank {
+            Blank::Land => NEW_LAND,
+            Blank::Flat => NEW_FLAT,
+            Blank::Water => NEW_WATER,
+        };
         let pair = Pair::new(Kind::World, name, text, None, assets)?;
         Self::with(name, pair, seed, assets).map_err(Refusal::Wrong)
     }
@@ -415,9 +445,17 @@ impl Desk {
 }
 
 impl Made {
-    /// Whether nothing floats in it.
+    /// Whether it is a flat world without water, in which nothing floats.
     pub fn is_dry(&self) -> bool {
-        matches!(self, Self::Flat(flat) if flat.world.config().water.is_none())
+        self.is_flat() && self.depth().is_none()
+    }
+
+    /// How deep the water of a flat world is, if it has any, in metres.
+    pub fn depth(&self) -> Option<f64> {
+        match self {
+            Self::Flat(flat) => flat.world.config().water.map(|water| water.depth),
+            _ => None,
+        }
     }
 
     pub fn is_flat(&self) -> bool {
@@ -546,6 +584,10 @@ fn usual_flat(now: &mut [Table; 2], [land, mut look]: [Table; 2]) -> [Table; 2] 
 
     let mut colours = Table::new();
     let grey = Value::Array(CONCRETE.map(|part| Value::Float(short(part))).to_vec());
+    let wet = now[0].contains_key("water");
+    if wet {
+        world.insert("water".into(), Value::Table(parse(Some(USUAL_WATER))));
+    }
     let mut each = Vec::new();
     for one in obstacles(&mut now[0]) {
         let ramp = one
@@ -560,6 +602,10 @@ fn usual_flat(now: &mut [Table; 2], [land, mut look]: [Table; 2]) -> [Table; 2] 
         if !ramp {
             usual.insert("mass".to_owned(), Value::Float(0.0));
         }
+        let mass = one.get("mass").and_then(number);
+        if wet && mass.is_some_and(|mass| mass > 0.0) {
+            usual.insert("moored".to_owned(), Value::Float(0.0));
+        }
         let grip = word("surface").and_then(|surface| grips.get(surface));
         usual.extend(grip.map(|grip| ("friction".to_owned(), grip.clone())));
         each.push(Value::Table(usual));
@@ -568,10 +614,11 @@ fn usual_flat(now: &mut [Table; 2], [land, mut look]: [Table; 2]) -> [Table; 2] 
         world.insert("obstacles".into(), Value::Array(each));
     }
 
-    // It has no water.
-    look.remove("sea");
-    if let Some(Value::Table(ground)) = look.get_mut("ground") {
-        ground.remove("sea_bed");
+    if !wet {
+        look.remove("sea");
+        if let Some(Value::Table(ground)) = look.get_mut("ground") {
+            ground.remove("sea_bed");
+        }
     }
     if !colours.is_empty() {
         look.insert("obstacles".into(), Value::Table(colours));
@@ -710,7 +757,7 @@ mod tests {
         );
 
         // One colour of two, in a look that has neither.
-        let mut desk = Desk::new("new", false, 42, &assets()).unwrap();
+        let mut desk = Desk::new("new", Blank::Land, 42, &assets()).unwrap();
         let blue = Value::Array([0.1, 0.2, 0.9].map(Value::Float).to_vec());
         give(
             &mut desk,
@@ -901,8 +948,34 @@ mod tests {
     }
 
     #[test]
+    fn a_world_of_water_shows_what_belongs_to_water() {
+        let shown = |desk: &mut Desk, side, path: &[Step]| {
+            table::value(&desk.fields(side).now, path).cloned()
+        };
+        let mut desk = Desk::new("new", Blank::Water, 42, &assets()).unwrap();
+        assert_eq!(desk.made().depth(), Some(8.0));
+        // Left out of the file.
+        let from = shown(&mut desk, Side::Physics, &[key("water"), key("from")]);
+        assert_eq!(from, Some(300.0.into()));
+        assert!(shown(&mut desk, Side::Look, &[key("sea")]).is_some());
+        for (mass, chain) in [("", None), ("mass = 9.0\n", Some(Value::Float(0.0)))] {
+            let one = format!(
+                "name = \"ball\"\nkind = \"ball\"\nradius = 0.5\nat = [0.0, 0.0, 0.0]\nsurface = \"rubber\"\n{mass}"
+            );
+            let at = desk.add(Side::Physics, "obstacles", &one, false).unwrap();
+            let moored = [key("obstacles"), Step::At(at), key("moored")];
+            assert_eq!(shown(&mut desk, Side::Physics, &moored), chain);
+        }
+
+        let mut dry = Desk::new("new", Blank::Flat, 42, &assets()).unwrap();
+        assert!(dry.made().is_dry());
+        assert!(shown(&mut dry, Side::Physics, &[key("water")]).is_none());
+        assert!(shown(&mut dry, Side::Look, &[key("sea")]).is_none());
+    }
+
+    #[test]
     fn a_new_flat_world_is_filled_piece_by_piece() {
-        let mut desk = Desk::new("new", true, 42, &assets()).unwrap();
+        let mut desk = Desk::new("new", Blank::Flat, 42, &assets()).unwrap();
         let bare = texts(&desk).0;
         let one = "name = \"box\"\nkind = \"box\"\nsize = [1.0, 1.0, 1.0]\nat = [0.0, 0.0, -5.0]\nsurface = \"metal\"\n";
         assert_eq!(desk.add(Side::Physics, "obstacles", one, false), Ok(0));

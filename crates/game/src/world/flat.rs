@@ -123,9 +123,18 @@ fn build(
             ObstacleShape::Ball { .. } => Color::WHITE,
             _ => colour,
         });
+        let surface = world.surface_of(described);
+        for post in Obstacle::posts(described, surface, world.height(0.0, 0.0)) {
+            commands.spawn((
+                Mesh3d(meshes.add(mesh_of(post.shape, colour))),
+                MeshMaterial3d(material.clone()),
+                Transform::from_translation(post.position.as_vec3())
+                    .with_rotation(post.rotation.as_quat()),
+            ));
+        }
         // All of a row are alike.
         let mut mesh = None;
-        for obstacle in Obstacle::row(described, world.surface_of(described)) {
+        for obstacle in Obstacle::row(described, surface) {
             let mesh = mesh.get_or_insert_with(|| meshes.add(mesh_of(obstacle.shape, colour)));
             let mut solid = commands.spawn((
                 Mesh3d(mesh.clone()),

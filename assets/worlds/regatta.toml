@@ -179,7 +179,8 @@ surface = "metal"
 size = [2.4, 2.6, 6.0]
 mass = 6000.0
 
-# A jetty that stands on the bed, and a ramp to jump from, wet and slippery: at full speed from the south.
+# A jetty that stands on the bed, and a ramp to jump from, wet and slippery: at full
+# speed from the south. As its foot is high over the bed it stands on posts.
 
 [[obstacles]]
 name = "jetty"
@@ -197,32 +198,3 @@ length = 12.0
 width = 7.0
 angle = 10.0
 friction = 0.05
-
-# The posts of the ramp, from the bed up into its planks.
-
-[[obstacles]]
-name = "post"
-kind = "box"
-at = [72.0, -8.0, -41.5]
-surface = "wood"
-size = [0.4, 7.53, 0.4]
-count = 2
-step = [6.0, 0.0, 0.0]
-
-[[obstacles]]
-name = "post"
-kind = "box"
-at = [72.0, -8.0, -46.0]
-surface = "wood"
-size = [0.4, 8.32, 0.4]
-count = 2
-step = [6.0, 0.0, 0.0]
-
-[[obstacles]]
-name = "post"
-kind = "box"
-at = [72.0, -8.0, -50.5]
-surface = "wood"
-size = [0.4, 9.12, 0.4]
-count = 2
-step = [6.0, 0.0, 0.0]
