@@ -53,6 +53,7 @@ modules and data; it does not change the force models that exist.**
 | M16 | Hulls as high as they are drawn | done | [bodywork.md](bodywork.md#the-outline-of-the-top) |
 | M17 | Flat worlds of water | done | [water.md](water.md#flat-worlds-of-water) |
 | M18 | Roads in flat worlds | done | [world.md](world.md#roads-in-flat-worlds) |
+| M19 | The simulator in small | in progress | [below](#m19-the-simulator-in-small) |
 | M9 | More extensions | not planned yet | [below](#m9-extensions-to-choose-from) |
 
 M6 was put off until after M8: water needed only the three interfaces, and the reference results of M7 are
@@ -104,6 +105,27 @@ vehicle can hit them. The numbers were kept.
   from; bows that push aside what they meet; worlds of water in the editor.
 - **M18.** Roads with bends in flat worlds, from points and radii in the file, with lines and kerbs; a paved circuit that a simulated driver laps; roads drawn with the
   mouse in the editor.
+
+## M19. The simulator in small
+
+**Aim.** `miniphysics` explains how a simulator like ours works, in code short enough to read at one sitting. It knew only rigid boxes and
+contacts, which is what Rapier does for us; it gets one small model for each main idea of `crates/sim`. The game never uses it.
+
+| Topic | Decision | Why |
+|---|---|---|
+| Models | wheel, wing, floating box, body that dents: a file each, about 100 lines at most | one idea at a time |
+| Interface | a model looks at the body and answers with pushes (`point`, `force`), without traits | the idea of `ForceModel`, in less code |
+| Turning | implicit midpoint in place of a Newton step on the gyroscopic term | shorter, and the energy stays |
+| Comparison | with theory, Rapier, and the simulator of the game with the same vehicle files | the same numbers, so a difference is one of the models |
+| Dents | compared with theory only | points and springs are not the solver of Rapier: depths would not match, and should not |
+
+**Not included:** collisions between bodies, which are the work of Rapier; engine and gears, driver aids, propeller, jet, rotor, waves, terrain and parts
+that bend, which are much code for few new ideas.
+
+1. **Turning body** (done), with pushes.
+2. **Wheel, wing, floating box** (done), with the comparisons.
+3. **Dents** (done).
+4. **Lab and documents**: the scenario `float-calm` with `--engine mini`, a guide in `physics.md`, decision 0027.
 
 ## M9. Extensions to choose from
 
