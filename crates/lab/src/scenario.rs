@@ -6,7 +6,7 @@ use crate::boating;
 use crate::driving::{self, CarSample};
 use crate::flying::{self, PlaneSample};
 use crate::hovering;
-use triphibian_miniphysics::{Plane, RigidBody, World};
+use triphibian_miniphysics::{Float, Plane, RigidBody, World};
 use triphibian_sim::{
     BoatConfig, BuoyancyConfig, CarConfig, DQuat, DVec3, Floating, ForceModel, GRAVITY,
     HelicopterConfig, Obstacle, PlaneConfig, PlaneWorld, STEP, SeaWorld, Simulation, Surface,
@@ -265,12 +265,13 @@ pub fn run(
         || scenario.is_car()
         || scenario.is_plane()
         || scenario.is_helicopter()
-        || scenario.is_water()
+        || scenario == Scenario::FloatWaves
         || scenario.is_boat();
     match engine {
-        Engine::Mini if simulator_only => {
-            Err("our core only knows boxes on planes: run this with --engine rapier".into())
-        }
+        Engine::Mini if simulator_only => Err(
+            "our core only knows boxes on planes and in calm water: run this with --engine rapier"
+                .into(),
+        ),
         Engine::Rapier if scenario.is_car() => {
             let car = match vehicle {
                 Some(VehicleConfig::Car(car)) => car.clone(),
@@ -373,13 +374,24 @@ fn run_mini(scenario: Scenario, steps: usize) -> Vec<Sample> {
     body.orientation = setup.rotation;
     body.velocity = setup.velocity;
     body.angular_velocity = setup.angular_velocity;
+    let ground = Plane {
+        normal: DVec3::new(-setup.gradient, 1.0, 0.0).normalize(),
+        offset: 0.0,
+        friction: FRICTION,
+    };
+    // In the water scenarios there is no ground, but the surface of the sea at the same height.
+    let water = scenario.is_water().then(|| Float {
+        half: scenario.half_extents(),
+        cells: FLOATING.cells,
+        damping: FLOATING.damping,
+    });
     let mut world = World {
         gravity: setup.gravity,
-        planes: vec![Plane {
-            normal: DVec3::new(-setup.gradient, 1.0, 0.0).normalize(),
-            offset: 0.0,
-            friction: FRICTION,
-        }],
+        planes: if water.is_some() {
+            vec![]
+        } else {
+            vec![ground]
+        },
         bodies: vec![body],
         ..World::default()
     };
@@ -397,6 +409,10 @@ fn run_mini(scenario: Scenario, steps: usize) -> Vec<Sample> {
     };
     let mut samples = vec![sample(&world, 0)];
     for step in 1..=steps {
+        if let Some(water) = &water {
+            let body = &mut world.bodies[0];
+            body.push(&water.pushes(body), STEP);
+        }
         world.step(STEP);
         samples.push(sample(&world, step));
     }
@@ -425,7 +441,7 @@ mod tests {
                                 || scenario.is_car()
                                 || scenario.is_plane()
                                 || scenario.is_helicopter()
-                                || scenario.is_water()
+                                || scenario == Scenario::FloatWaves
                                 || scenario.is_boat()
                         );
                     }
@@ -439,6 +455,13 @@ mod tests {
         let end = |engine| run(Scenario::Slope, engine, 2.0, None).unwrap()[480].position;
         let (rapier, mini) = (end(Engine::Rapier), end(Engine::Mini));
         assert!(rapier.distance(mini) < 0.3, "{rapier} {mini}");
+    }
+
+    #[test]
+    fn both_engines_agree_on_how_deep_a_box_floats() {
+        let end = |engine| run(Scenario::FloatCalm, engine, 15.0, None).unwrap()[3600].position;
+        let (rapier, mini) = (end(Engine::Rapier), end(Engine::Mini));
+        assert!((rapier.y - mini.y).abs() < 0.01, "{rapier} {mini}");
     }
 
     #[test]

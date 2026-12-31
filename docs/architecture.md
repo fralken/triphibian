@@ -24,7 +24,7 @@ flowchart TB
     lab["<b>lab</b><br/>scenarios without graphics, to CSV"]
     map["<b>map</b><br/>example: a world from above"]
     sim["<b>sim</b><br/>vehicles, forces, the step"]
-    mini["<b>miniphysics</b><br/>a small physics core, for learning"]
+    mini["<b>miniphysics</b><br/>the simulator in small, for learning"]
     environment["<b>environment</b><br/>terrain, sea, wind"]
     bevy(["Bevy"])
     egui(["egui"])
@@ -39,6 +39,7 @@ flowchart TB
     sim --> environment
     sim --> rapier
     mini -. "only its tests, to compare" .-> rapier
+    mini -. "only its tests, to compare" .-> sim
 ```
 
 ### Inside the simulator
@@ -225,7 +226,7 @@ flowchart LR
     run --> boating["boating"]
     run --> hovering["hovering"]
     run --> boxes["run_rapier<br/>boxes: fall, slope, float"]
-    run -- "--engine mini" --> small["run_mini<br/>boxes: fall, slope, tumble"]
+    run -- "--engine mini" --> small["run_mini<br/>boxes: fall, slope, tumble, calm water"]
     driving --> sim(["sim: Simulation"])
     flying --> sim
     boating --> sim

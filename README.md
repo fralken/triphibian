@@ -178,7 +178,7 @@ as saved, and an arrow puts them back; point at a name to read what it is, and i
 | `--seconds <seconds>` | 4 | simulated time, up to 3600 |
 | `--out <file>` | the terminal | where to write the CSV: one row for each step of 1/240 s |
 | `--vehicle <path>` | the shipped one | vehicle file for the scenarios of a car, a plane, a helicopter or a boat. A path, not a name, and of the same kind |
-| `--engine <rapier or mini>` | `rapier` | `rapier` is the physics of the game, `mini` our [own small core](docs/physics.md#a-physics-engine-in-small-miniphysics), for the first three scenarios only |
+| `--engine <rapier or mini>` | `rapier` | `rapier` is the physics of the game, `mini` our [own small core](docs/physics.md#the-simulator-in-small-miniphysics), for `free-fall`, `slope`, `tumble` and `float-calm` only |
 
 | Scenario | What happens |
 |---|---|
@@ -363,7 +363,7 @@ the desktop cannot be asked, the game says so in the log and goes on.
 |---|---|
 | `crates/sim` | vehicle physics, built on Rapier |
 | `crates/environment` | world generation |
-| `crates/miniphysics` | a small physics core of our own, as a learning exercise |
+| `crates/miniphysics` | the simulator in small, for learning: a rigid body, a wheel, a wing, a floating box, a body that dents |
 | `crates/lab` | headless scenarios |
 | `crates/game` | the game, built on Bevy |
 | `assets/vehicles` | vehicles: physics and look |
