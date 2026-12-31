@@ -80,7 +80,6 @@ few g. The tests in `crates/sim/tests/boat.rs` hold these limits: 14 to 19 m/s, 
 
 ## Limits
 
-- What collides is as wide at the bow as in the middle, so the bow touches the shore a little before it is seen to.
 - Things in the open cockpit lie at the height of its rim.
 - The engine does not tilt up. Ashore the motorboat stands on its bow and on the tip of the leg, with the stern some 40 cm over the sand; the trawler, whose propeller
   is no lower than its bottom, lies flat.

@@ -64,7 +64,8 @@ complaint, `endless` must list every key at its default, and random worlds
 within the limits must have no walls and a dry, level start. For each kind of file a list of mistakes is
 tried, and the message must name the key. Tests also drive the van and the off-roader, fly the biplane and
 take the trawler out in big waves, fly the seaplane, the jet and the helicopter on floats, swim with the amphibious car, and drive the slalom both weaving and straight on.
-The yard must stand for as long as nobody touches it, be knocked over, and stand again after `R`.
+The yard must stand for as long as nobody touches it, be knocked over, and stand again after `R`. On the water, things must lie as deep as their mass says,
+buoys come back after each hull that can hit them, and the boat and the amphibious car get off the ramp upright.
 How a new vehicle or world looks and drives is judged by hand.
 
 ## Reference results
@@ -131,6 +132,7 @@ difference under about a third is noise on this machine.
 | One physics step, boat at full throttle on waves | 145 µs | 1 ms | by hand |
 | One physics step, seaplane, floats and fuselage in the water | 56 µs, 0.25 ms with bodywork | 0.2 ms, 0.5 ms with bodywork | by hand, not in `cargo bench` |
 | One physics step, car standing among 200 things that can move | 46 µs at rest, 0.44 ms if all are kept awake | 1 ms | by hand |
+| One physics step, boat among 200 things afloat | 0.65 to 0.95 ms | 1 ms | by hand |
 | Slowest step while crossing new ground (10 km at 200 km/h) | 5 to 6 ms on a quiet machine | 25 ms | `ten_kilometres_of_terrain_load_without_stutters` |
 | Height of the world at one point | 1.9 µs | 4 µs | by hand |
 | One finest tile (129 by 129 points: heights, normals, materials) | 34 ms | 70 ms | by hand |

@@ -23,7 +23,7 @@ const DRY_MARGIN: f64 = 5.0;
 const DRY_SLOPE: f64 = 0.176;
 
 /// Open water is this deep, in metres.
-const OPEN_DEPTH: f64 = 4.0;
+pub(crate) const OPEN_DEPTH: f64 = 4.0;
 /// Open water is also that deep this far around, in metres.
 const OPEN_MARGIN: f64 = 15.0;
 

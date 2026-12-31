@@ -6,6 +6,7 @@ use glam::DVec3;
 use serde::Deserialize;
 
 use crate::config::{FrictionConfig, Kind, WorldError};
+use crate::shore::OPEN_DEPTH;
 use crate::{Environment, Fluid, SEA_LEVEL, Start, Surface, SurfaceKind, Waves};
 
 /// Patches lie within these, along x and along z, in metres. It is the part of the ground that is
@@ -60,8 +61,9 @@ impl WaterConfig {
     }
 
     fn check(&self) -> Result<(), &'static str> {
-        if !(2.0..=100.0).contains(&self.depth) {
-            return Err("the water must be from 2 to 100 m deep");
+        // Boats are put down only where there is as much under them.
+        if !(OPEN_DEPTH..=100.0).contains(&self.depth) {
+            return Err("the water must be from 4 to 100 m deep");
         }
         if !(0.0..=self.highest_waves()).contains(&self.waves) {
             return Err("the waves must be from 0 to 2 m, and at most a quarter of the depth");
@@ -586,7 +588,7 @@ mod tests {
 
         let buoy = "\n[[obstacles]]\nname = \"buoy\"\nkind = \"ball\"\nradius = 0.5\nat = [0.0, 0.0, 0.0]\nsurface = \"rubber\"\n";
         for (water, named) in [
-            ("depth = 1.0".to_owned(), "2 to 100 m deep"),
+            ("depth = 3.9".to_owned(), "4 to 100 m deep"),
             ("waves = 2.5".into(), "a quarter of the depth"),
             ("depth = 4.0\nwaves = 1.5".into(), "a quarter of the depth"),
             ("waves = nan".into(), "a quarter of the depth"),

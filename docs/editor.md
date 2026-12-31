@@ -80,6 +80,8 @@ only once it is changed. Where there is a default, the explanation below the fie
 - **Flat world.** Drawn from above with plain shapes, so that it follows each movement of the mouse. Things move by 0.5 m and turn by 15
   degrees. What moves when it is hit has a light edge and its mass beside its name; what is small is drawn larger, in its own shape. The mouse
   says where an obstacle is and how it is turned; its sizes are in the fields, as only two of the three would be seen from above. Patches are flat, and can be stretched by their edges.
+  In a [world of water](water.md#flat-worlds-of-water) the ground has the colour of the sea and there is a button for buoys. A new box reaches down to the bed and a new ramp is one that boats can jump from; its posts are seen only in the game.
+  Water cannot be added to a flat world that is there, or taken from it: that is done in the file. When the depth is changed, ramps follow and boxes do not.
 - **Vehicle.** A [session](interface.md#sessions) of the game that nobody plays, on the proving ground, or at sea if the vehicle lives on the water. While a number is
   dragged the vehicle takes it without a new start, as with the panel; it is put down again when the mouse lets go.
 

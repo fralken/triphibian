@@ -296,8 +296,8 @@ The colours of the sky are the same in every world.
 
 ### Flat worlds
 
-A flat world is level ground, dry, with patches of other surfaces and solid things on it.
-[proving.toml](../assets/worlds/proving.toml) shows the keys, and [yard.toml](../assets/worlds/yard.toml) things that move.
+A flat world is level ground, dry or under water, with patches of other surfaces and solid things on it.
+[proving.toml](../assets/worlds/proving.toml) shows the keys, [yard.toml](../assets/worlds/yard.toml) things that move, and [regatta.toml](../assets/worlds/regatta.toml) water.
 
 | Key | Meaning |
 |---|---|
@@ -306,7 +306,8 @@ A flat world is level ground, dry, with patches of other surfaces and solid thin
 | `[start]` | `x`, `z` and `heading`, that of the compass: 0 is north, towards `-z`, and 90 east, towards `x` |
 | `[[patches]]` | `surface`, `x = [from, to]`, `z = [from, to]`; the first that holds a point wins |
 | `[friction]` | as in a generated world |
-| `[[obstacles]]` | `name`, `kind`, `at` (the middle of the base, or of the foot of a ramp), `surface`; optional `mass`, `heading`, `friction`, and `count` with `step` for a row |
+| `[water]` | covers all of it: `depth` (8 if left out, 4 to 100 m), `waves` (0.3, up to 2 m and a quarter of the depth), `from`, the heading they come from (300) |
+| `[[obstacles]]` | `name`, `kind`, `at` (the middle of the base, or of the foot of a ramp), `surface`; optional `mass`, `moored`, `heading`, `friction`, and `count` with `step` for a row |
 
 | `kind` of obstacle | Keys |
 |---|---|
@@ -335,6 +336,29 @@ at = [-0.95, 0.0, -75.0]
 surface = "metal"
 count = 4
 step = [0.62, 0.0, 0.0]
+```
+
+**With `[water]`** heights are measured from its calm surface, and the ground is at `-depth`. What has a mass [floats or sinks](water.md#flat-worlds-of-water) by its weight and
+its size. `moored` ties what floats to the bed, with a chain that many metres longer than the depth, from 0 (it drifts) to 20.
+
+- What is fixed has to reach the bed: a box of `size = [2.0, 9.0, 2.0]` at a height of -8 stands on it and shows one metre.
+- A ramp gets its posts by itself. Put its foot some 0.6 m under the surface, and give it a `friction` of 0.05: a hull has no wheels to climb it.
+- The colours of the water are `sea` and `sea_bed` in the look, as for a generated world.
+
+```toml
+[water]
+depth = 8.0
+waves = 0.3
+
+[[obstacles]]          # a buoy
+name = "buoy"
+kind = "cone"
+radius = 0.5
+height = 1.4
+mass = 80.0
+moored = 0.4
+at = [5.0, 0.0, -20.0]
+surface = "rubber"
 ```
 
 ### Example: a jump

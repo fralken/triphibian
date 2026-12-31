@@ -47,7 +47,7 @@ flowchart TB
 sim/src/
   simulation, body, ground, terrain    the loop, and what force models see of the world
   shell, attachment                    bodywork that dents, parts that bend
-  obstacle, thing                      what stands in the world, and what of it moves
+  obstacle, thing, afloat              what stands in the world, what of it moves, and what floats
   impact, telemetry                    what a step reports
   controls, error
   forces/      tyre, wheel, drivetrain, running_gear, gear, foil, propeller, jet, outboard, floating, drag, air_brake,
@@ -355,7 +355,7 @@ loaded around every vehicle, not around the camera. Physics always uses the fine
 is drawn.
 
 Several world styles share one interface: generated worlds without edges (`EndlessWorld`) and flat
-courses with obstacles, fixed or [not](physics.md#things-that-move) (`FlatWorld`). A `WorldFile` says which of the two a file describes.
+courses with obstacles, fixed or [not](physics.md#things-that-move), dry or [under water](water.md#flat-worlds-of-water) (`FlatWorld`). A `WorldFile` says which of the two a file describes.
 
 ## Descriptions
 

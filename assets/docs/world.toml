@@ -389,12 +389,12 @@ text = "Covers the whole of a flat world."
 [water.depth]
 name = "depth"
 unit = "m"
-text = "From the calm surface to the bed, which is what the ground is then."
+text = "From the calm surface to the bed, which is what the ground is then: from 4 to 100, as boats need 4."
 
 [water.waves]
 name = "waves"
 unit = "m"
-text = "Height of the higher waves, from 0 (calm) to 2. The option --waves wins over it."
+text = "Height of the higher waves, from 0 (calm) to 2, and at most a quarter of the depth. The option --waves wins over it."
 
 [water.from]
 name = "waves from"

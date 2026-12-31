@@ -64,7 +64,7 @@ Decided by place, height and steepness, in this order:
 | gravel | scattered patches | 0.65 |
 | grass | everywhere else | 0.7 |
 
-Obstacles of flat worlds can also be of metal (0.8), wood (0.5) and rubber (0.8).
+Flat worlds can be [covered with water](water.md#flat-worlds-of-water). Their obstacles can also be of metal (0.8), wood (0.5) and rubber (0.8).
 
 ## Airstrips
 
@@ -80,7 +80,7 @@ ground within 120 m is shaped to meet it.
 
 The sea is at height 0 everywhere, and coasts and seabed are part of the world from the start, so that the same seed gave the same world before there were boats and after. `water_level` is the level over a place where the
 ground is below it, and `fluid` is water at a point under that level over such a place and air
-anywhere else (see [architecture.md](architecture.md#the-three-interfaces)). The world can carry
+anywhere else (see [architecture.md](architecture.md#the-three-interfaces)). The generated world can carry
 waves, off by default in the library and 0.3 m in the game, and hulls float (see
 [water.md](water.md)). A vehicle that goes into the water stays there; `T` takes a car, a plane or a helicopter to the nearest dry
 land, and a boat that is not in open water to the nearest. A car put back on its wheels (or, should it ever happen, one that has fallen through the ground) is tilted to

@@ -63,6 +63,8 @@ What a car at 15 m/s loses to one that stands in its way (`crates/sim/tests/thin
 
 Those of 600 kg also bend a wheel by 40°. Why it is done this way is in [decision 0023](decisions/0023-a-mass-makes-an-obstacle-move.md).
 
+In a flat world [covered with water](water.md#flat-worlds-of-water) things float, sink or hang on a chain, as buoys do. Ramps high over the ground stand on posts (`Obstacle::posts`).
+
 ## A physics engine in small: `miniphysics`
 
 About 300 lines that move boxes and keep them out of planes. The game does not use them.

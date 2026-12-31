@@ -13,7 +13,7 @@ Vehicles and worlds are text files: [make your own](docs/assets.md) without buil
 A motorboat can be taken out on a sea with waves, a seaplane takes off from it and an amphibious car drives into it
 and out again; any car, plane or helicopter that reaches the water floats.
 What hits a wall is dented, and wheels, wings and tail bend; it stays so until it goes back to the start, and drives accordingly.
-In the `yard` there are cones, barrels, crates and balls to knock about; going back to the start puts them in place again.
+In the `yard` there are cones, barrels, crates and balls to knock about, and the `regatta` is a course of buoys on the water, with a ramp; going back to the start puts all in place again.
 Skid marks, smoke, dust, sparks, wing-tip trails, mist over the wing, wake, spray and sound follow
 from the physics.
 Suspension, tyres, drivetrain, wings and terrain are our own: [how the car works](docs/car.md),
@@ -25,7 +25,7 @@ Vehicle, world and conditions are chosen in a menu, and every number of a vehicl
 
 Vehicles and worlds are text files, and an [editor](#the-editor) makes and changes them.
 
-What was planned at the start is done. What could come next, such as a course on the water for the boat, is in the [work plan](docs/plan.md).
+What was planned at the start is done. What could come next is in the [work plan](docs/plan.md).
 
 ## Running
 
@@ -55,7 +55,7 @@ any option the game starts at once, and the menu is a key away: the options are 
 | Option | Default | Meaning |
 |---|---|---|
 | `--vehicle <name or path>` | `car` | `car`, `van`, `offroader`, `amphibian`, `plane`, `biplane`, `jet`, `seaplane`, `helicopter`, `seacopter`, `boat`, `trawler`, or a [file of your own](docs/assets.md#vehicles) |
-| `--world <name or path>` | `endless` | generated: `endless`, `archipelago`, `desert`, `alps`; flat, with obstacles: `proving`, `slalom`, and `yard`, full of things to knock over; or a [file of your own](docs/assets.md#worlds) |
+| `--world <name or path>` | `endless` | generated: `endless`, `archipelago`, `desert`, `alps`; flat, with obstacles: `proving`, `slalom`, `yard`, full of things to knock over, and `regatta`, on the water; or a [file of your own](docs/assets.md#worlds) |
 | `--seed <number>` | 42 | which generated world: the same number always gives the same one |
 | `--assets <folder>` | `assets` | where the names of vehicles and worlds are looked up |
 | `--rigid` | off | a vehicle that [neither dents nor bends](docs/bodywork.md) |
@@ -98,6 +98,7 @@ Some to try:
 ```sh
 cargo run --release -p triphibian-game -- --vehicle plane --altitude 300 --wind 8         # flying in the wind
 cargo run --release -p triphibian-game -- --vehicle boat --world archipelago --waves 1    # rough sea among islands
+cargo run --release -p triphibian-game -- --vehicle boat --world regatta                  # between buoys, and off a ramp
 cargo run --release -p triphibian-game -- --world alps --seed 7 --time 18                 # mountains at sunset
 cargo run --release -p triphibian-game -- --vehicle seaplane --world archipelago           # off the water, among islands
 cargo run --release -p triphibian-game -- --vehicle amphibian --at 1262,2718,185          # on a beach, facing the sea
@@ -151,12 +152,12 @@ as saved, and an arrow puts them back; point at a name to read what it is, and i
 
 - A generated world is a map: drag it, turn the wheel to come closer, click to choose a place to try it from.
 - In a flat world a click chooses an obstacle, a patch of ground or the start. A drag moves it by half metres, with `Shift` it turns by 15 degrees; a patch is
-  moved, or stretched by its edges, once it is chosen. New boxes, ramps, barrels, cones, balls and patches appear in the middle of the picture; what has a mass moves when it is hit; `Delete` removes what is chosen.
+  moved, or stretched by its edges, once it is chosen. New boxes, ramps, barrels, cones, balls, patches and, on the water, buoys appear in the middle of the picture; what has a mass moves when it is hit; `Delete` removes what is chosen.
 - A vehicle stands on the proving ground, or lies on the sea if it needs water. It follows its fields while they are dragged. Drag to look round it, click
   anything on it to find its numbers, `C` puts the view back. Parts, paints, axles and wings can be copied and removed; *Add from another* gives it what other vehicles of its
   kind have, such as floats.
 
-*New* makes a world, or a vehicle from one there is: choose its sizes and its mass, and springs, engine, brakes and wings follow. How it all works is in [the editor](docs/editor.md).
+*New* makes a world, generated, flat or of water, or a vehicle from one there is: choose its sizes and its mass, and springs, engine, brakes and wings follow. How it all works is in [the editor](docs/editor.md).
 
 | Option | Default | Meaning |
 |---|---|---|

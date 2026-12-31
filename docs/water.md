@@ -19,7 +19,7 @@ One number sets the sea, the significant wave height `Hs`, about the height of t
 | amplitudes | in proportion to the lengths, so all waves are equally steep; the surface has a standard deviation of `Hs / 4` |
 | direction | that of the wind of the seed, each wave turned by up to 35 degrees |
 
-`EndlessWorld::with_waves(Hs)` puts them on the generated world, off by default, and leaves the land
+A flat world can be [covered with water](#flat-worlds-of-water), with waves of its own. `EndlessWorld::with_waves(Hs)` puts them on the generated world, off by default, and leaves the land
 as it is. The game asks for 0.3 m; `--waves` takes from 0 (calm) to 2, and hulls are tested up to 1. `SeaWorld` is open sea with a flat bed, for tests and the `lab`.
 
 There is water over (x, z) exactly where the ground is below the surface at that moment, so the edge
@@ -81,7 +81,7 @@ bow = { length = 2.0, width = 0.1 }  # the front 2 m narrow to 0.1 of the width 
 - **Bow.** The cells themselves narrow towards the front, so the sides of the bow face partly ahead
   and part the water, and the bow displaces less. Its bottom stays level on purpose: faces at the bow
   that look down, as those of a raked stem do, threw the boat off every wave at more than 20 g, and
-  it rolled over in turns. The shape used for collisions is still the box.
+  it rolled over in turns. The hull that collides narrows in the same way, so that it pushes a buoy aside and not along.
 - A vehicle without the table sinks.
 
 On a calm sea the car floats about 0.52 m deep out of 0.70 m, and the fuselage of the plane about
@@ -121,6 +121,43 @@ therefore feels no push, at any speed.
 | rudders in the water 0.2 m lower | never leaves a calm sea: they stay wet and hold it back |
 | no rudders in the water | turns with a radius of 600 m instead of 17 |
 
+## Flat worlds of water
+
+A flat world whose file has a [`[water]` table](assets.md#flat-worlds) is covered with water, and its ground becomes the bed. `regatta` is one: gates of buoys, barrels
+and crates that drift, a jetty and a ramp. There is no land in it, so `T` puts a car upright where it is.
+
+**What floats** is decided by mass and volume, as for hulls: what is lighter than the water it pushes aside. A crate of 1500 kg in a cubic metre goes to the bed.
+Each thing (`crates/sim/src/afloat.rs`) is a small hull of 2 × 2 × 2 cells of the kind above. The water is looked at once for each, as a sloping plane, which
+takes a seventh of the time. On waves a thing never sleeps, or it would stay in the air when the water sinks.
+
+**Buoys** have `moored`: a chain that much longer than the water is deep.
+
+```text
+   ~~~~~~( )~~~~~~~~~~~~     slack: the buoy drifts a little
+          |  '-.
+          |     '-.          taut: it is pulled back, and down
+          |        '-.
+   =======#=================  anchor, on the bed under its place
+```
+
+- The chain pulls towards the anchor, not sideways. A hull can so pass over a buoy instead of pushing it along.
+- It pulls in proportion to the water the thing can push aside, so it holds a ball and a drum alike.
+- What is moored has its centre of mass a quarter of its height lower, and stands upright.
+
+Three kinds of buoy were run into on calm water at full speed, up to 0.4 m off the middle of the bow. All came back, upright (`crates/sim/tests/afloat.rs`):
+
+| Hull | Its speed | The buoy goes at most | Back within 3 m, from 25 m before it |
+|---|---|---|---|
+| motorboat | 17 m/s | 7.2 m | 4 s |
+| trawler | 4.8 m/s | 7.4 m | 8 s |
+| amphibious car | 8.2 m/s | 6.3 m | 7 s |
+
+In waves of 1 m a slim buoy, 0.7 m wide and 1.6 m high, leans by up to 60 degrees; a cone and a ball stay within 12.
+
+**What is fixed** stands on the bed: a box is written as high as it has to be, and a ramp whose foot is more than about a metre over the ground gets posts by itself
+(`Obstacle::posts`). The ramp of `regatta` is slippery, with a friction of 0.05, and rises by 10 degrees: at full speed the motorboat and the amphibious car fly off it for half a second and land upright. The
+trawler is too slow for it.
+
 ## What the game draws and plays
 
 None of this acts on the physics. How the sea is drawn and what it costs is in
@@ -146,6 +183,8 @@ it does not change the motion.
 
 - No suction, no added mass, no current.
 - Vehicles do not disturb the water: the wake and the foam are pictures.
+- Things that float make no wake, spray or sound, and the chain of a buoy is not drawn.
+- Flat worlds have one depth everywhere: no shallows, no islands.
 - Only the hull box floats and meets the water through faces, as high all along whatever its [outline](bodywork.md#the-outline-of-the-top): wheels and tail displace nothing and
   meet no drag there. Lifting strips do work in water (the leg and skeg of the boat, and a wing that
   dips in).
