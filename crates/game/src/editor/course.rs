@@ -496,6 +496,22 @@ fn draw(painter: &egui::Painter, on: egui::Rect, view: &View, flat: &Flat, chose
     for patch in world.patches.iter().rev() {
         painter.rect_filled(rect([patch.x, patch.z]), 0.0, ground(patch.surface));
     }
+    for road in flat.world.roads().iter().rev() {
+        let line = road.line(10.0);
+        let fill = ground(road.kind());
+        for pair in line.windows(2) {
+            let side = |k: usize, to: f64| {
+                let place = pair[k];
+                view.shown(on, place.at + place.way.perp() * to * road.half_width())
+            };
+            let corners = vec![side(0, -1.0), side(0, 1.0), side(1, 1.0), side(1, -1.0)];
+            painter.add(egui::Shape::convex_polygon(
+                corners,
+                fill,
+                egui::Stroke::new(0.5, fill),
+            ));
+        }
+    }
     let faint = |strength| egui::Stroke::new(1.0, egui::Color32::from_white_alpha(strength));
     grid(painter, on, view, faint(45));
     let whole = rect(PATCHED.map(|range| [*range.start(), *range.end()]));

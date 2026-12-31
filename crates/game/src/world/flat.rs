@@ -92,7 +92,7 @@ fn build(
         return;
     };
     let texture = images.add(ground_texture(world, &look));
-    let around = images.add(texture_around(world, &look));
+    let around = images.add(texture_around(world, world.config().base, &look));
     commands.spawn((
         Mesh3d(meshes.add(ground_mesh())),
         MeshMaterial3d(grounds.add(GroundMaterial {
@@ -280,7 +280,7 @@ fn ground_texture(world: &FlatWorld, look: &WorldLook) -> Image {
             let x = (i as f32 + 0.5) * texel - TEXTURED / 2.0;
             let z = (j as f32 + 0.5) * texel - TEXTURED / 2.0 + CENTRE_Z;
             painted(
-                world.surface(x.into(), z.into()).kind,
+                world.under_roads(x.into(), z.into()),
                 i,
                 j,
                 look,
@@ -291,9 +291,12 @@ fn ground_texture(world: &FlatWorld, look: &WorldLook) -> Image {
     mipmapped(TEXELS, level, false)
 }
 
-/// Paints the ground there is where there are no patches, with texels of the same size.
-fn texture_around(world: &FlatWorld, look: &WorldLook) -> Image {
-    let base = world.config().base;
+/// Side in metres of the ground in the texture that repeats.
+pub(super) const REPEATS: f32 = TEXTURED / 2.0;
+
+/// Paints ground of one kind, to be repeated, with texels of the same size. It is what there is where there are no
+/// patches, and what roads are made of.
+pub(super) fn texture_around(world: &FlatWorld, base: SurfaceKind, look: &WorldLook) -> Image {
     let level = (0..AROUND * AROUND)
         .map(|k| painted(base, k % AROUND, k / AROUND, look, world.height(0.0, 0.0)))
         .collect();
@@ -404,7 +407,8 @@ mod tests {
     fn the_ground_around_is_that_without_patches() {
         let world = FlatWorld::default();
         let look = WorldLook::default();
-        let around = texture_around(&world, &look).data.unwrap();
+        let around = texture_around(&world, world.config().base, &look);
+        let around = around.data.unwrap();
         let whole = ground_texture(&world, &look).data.unwrap();
         // A world without patches is the same inside and around.
         for row in 0..AROUND as usize {

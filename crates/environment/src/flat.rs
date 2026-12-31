@@ -6,6 +6,7 @@ use glam::DVec3;
 use serde::Deserialize;
 
 use crate::config::{FrictionConfig, Kind, WorldError};
+use crate::road::{Road, RoadConfig};
 use crate::shore::OPEN_DEPTH;
 use crate::{Environment, Fluid, SEA_LEVEL, Start, Surface, SurfaceKind, Waves};
 
@@ -15,6 +16,8 @@ pub const PATCHED: [RangeInclusive<f64>; 2] = [-255.0..=255.0, -335.0..=175.0];
 
 /// Obstacles and the start lie within this distance of the origin along x and z, in metres.
 const FARTHEST: f64 = 2500.0;
+/// The most roads in a world.
+const MOST_ROADS: usize = 20;
 /// The most obstacles in a world, with every one of a row counted.
 const MOST: u32 = 2000;
 /// The most of them that move. All in motion at once they take the simulation about a millisecond a
@@ -32,6 +35,8 @@ pub struct FlatConfig {
     pub base: SurfaceKind,
     /// Where it is made of something else. The first that holds a point wins.
     pub patches: Vec<Patch>,
+    /// Strips of it, over the patches. The first that holds a point wins.
+    pub roads: Vec<RoadConfig>,
     /// Where vehicles start.
     pub start: StartConfig,
     /// Grip of each material.
@@ -90,6 +95,7 @@ impl Default for FlatConfig {
         Self {
             base: SurfaceKind::Grass,
             patches: Vec::new(),
+            roads: Vec::new(),
             start: StartConfig::default(),
             friction: FrictionConfig::default(),
             water: None,
@@ -205,6 +211,8 @@ struct File {
     base: SurfaceKind,
     #[serde(default)]
     patches: Vec<Patch>,
+    #[serde(default)]
+    roads: Vec<RoadConfig>,
     #[serde(default)]
     start: StartConfig,
     #[serde(default)]
@@ -362,6 +370,7 @@ impl FlatConfig {
         let config = Self {
             base: file.base,
             patches: file.patches,
+            roads: file.roads,
             start: file.start,
             friction: file.friction,
             water: file.water,
@@ -412,6 +421,20 @@ impl FlatConfig {
                 }
             }
         }
+        if self.roads.len() > MOST_ROADS {
+            return refuse(format!("more than the {MOST_ROADS} roads there may be"));
+        }
+        for (i, road) in self.roads.iter().enumerate() {
+            let which = format!("road {}", i + 1);
+            if !ground(road.surface) {
+                return refuse(format!(
+                    "{which}: surface must be asphalt, grass, gravel, sand, rock or snow"
+                ));
+            }
+            if let Err(what) = Road::new(road) {
+                return refuse(format!("{which}: {what}"));
+            }
+        }
         let StartConfig { x, z, heading } = self.start;
         if !(x.abs() <= FARTHEST && z.abs() <= FARTHEST && heading.is_finite()) {
             return refuse("start must be within 2500 m of the origin, its heading finite".into());
@@ -450,6 +473,7 @@ impl FlatConfig {
 #[derive(Clone, Debug, Default)]
 pub struct FlatWorld {
     config: FlatConfig,
+    roads: Vec<Road>,
     waves: Option<Waves>,
 }
 
@@ -464,12 +488,29 @@ impl FlatWorld {
                 DVec3::new(-libm::sin(from), 0.0, libm::cos(from)),
             )
         });
-        Self { config, waves }
+        // Those that cannot be were refused when the file was read.
+        let roads = config.roads.iter().flat_map(Road::new).collect();
+        Self {
+            config,
+            roads,
+            waves,
+        }
     }
 
     /// The waves on its water, if it has any.
     pub fn waves(&self) -> Option<&Waves> {
         self.waves.as_ref()
+    }
+
+    /// Its roads, in the order of the file.
+    pub fn roads(&self) -> &[Road] {
+        &self.roads
+    }
+
+    /// The ground at a place without its roads.
+    pub fn under_roads(&self, x: f64, z: f64) -> SurfaceKind {
+        let patch = self.config.patches.iter().find(|p| p.holds(x, z));
+        patch.map_or(self.config.base, |p| p.surface)
     }
 
     /// What it was made from.
@@ -504,8 +545,8 @@ impl Environment for FlatWorld {
     }
 
     fn surface(&self, x: f64, z: f64) -> Surface {
-        let patch = self.config.patches.iter().find(|p| p.holds(x, z));
-        let kind = patch.map_or(self.config.base, |p| p.surface);
+        let road = self.roads.iter().find(|road| road.holds(x, z));
+        let kind = road.map_or_else(|| self.under_roads(x, z), Road::kind);
         Surface {
             friction: self.config.friction.of(kind),
             kind,
@@ -560,6 +601,43 @@ mod tests {
         assert_eq!(at(5.0, 5.0).friction, 0.4);
         assert_eq!(at(-5.0, 5.0).kind, SurfaceKind::Asphalt);
         assert_eq!(at(50.0, 5.0).kind, SurfaceKind::Snow);
+    }
+
+    #[test]
+    fn roads_lie_over_patches_and_the_first_over_the_others() {
+        let road = |surface: &str, x: f64| {
+            format!(
+                "[[roads]]\nsurface = \"{surface}\"\nwidth = 8.0\npoints = [[{x:?}, -50.0, 0.0], [{x:?}, 50.0, 0.0]]\n"
+            )
+        };
+        let text = [
+            "kind = \"flat\"\n[[patches]]\nsurface = \"snow\"\nx = [-9.0, 9.0]\nz = [-60.0, 60.0]\n",
+            &road("asphalt", 0.0),
+            &road("sand", 4.0),
+        ]
+        .concat();
+        let world = FlatWorld::new(FlatConfig::from_toml(&text).expect("valid"));
+        let at = |x, z| world.surface(x, z).kind;
+        assert_eq!(at(3.0, 0.0), SurfaceKind::Asphalt);
+        assert_eq!(at(5.0, 0.0), SurfaceKind::Sand);
+        assert_eq!(at(-5.0, 0.0), SurfaceKind::Snow);
+        assert_eq!(at(0.0, 55.0), SurfaceKind::Snow);
+        assert_eq!(at(20.0, 0.0), SurfaceKind::Grass);
+        assert_eq!(world.under_roads(3.0, 0.0), SurfaceKind::Snow);
+
+        for (text, named) in [
+            (road("metal", 0.0), "road 1: surface must be"),
+            (
+                road("sand", 0.0) + &road("sand", 2501.0),
+                "road 2: point 1 must be",
+            ),
+            (road("sand", 0.0).repeat(21), "more than the 20 roads"),
+            (road("sand", 0.0).replace("8.0", "80.0"), "road 1: width"),
+            (road("sand", 0.0) + "closed = true", "at least 3"),
+        ] {
+            let said = FlatConfig::from_toml(&format!("kind = \"flat\"\n{text}")).expect_err(named);
+            assert!(said.to_string().contains(named), "{said}");
+        }
     }
 
     #[test]

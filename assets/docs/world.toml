@@ -26,6 +26,11 @@ text = "Other ground on parts of it."
 of = ["patches"]
 
 [[sections]]
+name = "Roads"
+text = "Strips of other ground, with bends."
+of = ["roads"]
+
+[[sections]]
 name = "Obstacles"
 text = "What stands on it."
 of = ["obstacles"]
@@ -75,6 +80,33 @@ name = "heading"
 unit = "°"
 text = "Of the compass: 0 is north, 90 east."
 most = 360.0
+drag = 0.5
+
+[roads]
+name = "road"
+text = "A strip of other ground along a line of points. It lies over the patches; where two cross, the first in the file is seen."
+
+[roads.surface]
+name = "made of"
+text = "What it is made of. On asphalt there are white lines, and kerbs in the tighter bends."
+one_of = ["asphalt", "grass", "gravel", "sand", "rock", "snow"]
+
+[roads.width]
+name = "width"
+unit = "m"
+text = "From edge to edge, from 2 to 60. No bend can have a radius of less than half of it."
+least = 2
+most = 60.0
+drag = 0.1
+
+[roads.closed]
+name = "closed"
+text = "Whether the last point is joined to the first: a circuit, which needs three points."
+
+[roads.points]
+name = "point"
+unit = "m"
+text = "Metres to the east and to the south, and the radius of the bend there. A wider bend is faster, and needs more room before the next point."
 drag = 0.5
 
 [patches]

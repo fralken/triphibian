@@ -2,6 +2,7 @@
 
 mod clouds;
 mod flat;
+mod road;
 pub mod sky;
 pub mod terrain;
 mod terrain_material;
@@ -20,6 +21,7 @@ impl Plugin for WorldPlugin {
             sky::SkyPlugin,
             clouds::CloudsPlugin,
             flat::FlatPlugin,
+            road::RoadPlugin,
             terrain::TerrainPlugin,
             water::WaterPlugin,
         ));

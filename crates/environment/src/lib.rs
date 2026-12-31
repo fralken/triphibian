@@ -6,6 +6,7 @@ mod endless;
 mod flat;
 mod noise;
 mod plane;
+mod road;
 mod sea;
 mod shore;
 mod tile;
@@ -26,6 +27,7 @@ pub use flat::{
     FlatConfig, FlatWorld, ObstacleConfig, ObstacleShape, PATCHED, Patch, StartConfig, WaterConfig,
 };
 pub use plane::PlaneWorld;
+pub use road::{Along, Road, RoadConfig};
 pub use sea::SeaWorld;
 pub use shore::{dry_land, nearest, open_water};
 pub use tile::{

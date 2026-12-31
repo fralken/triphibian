@@ -1,0 +1,149 @@
+# A paved circuit in a meadow, a dirt road across it, and tyres and bales outside the bends.
+
+kind = "flat"
+base = "grass"
+
+[start]
+x = 0.0
+z = 100.0
+heading = 0.0
+
+# Each point is x, z and the radius of the bend there.
+
+[[roads]]
+surface = "asphalt"
+width = 12.0
+closed = true
+points = [
+    [0.0, 230.0, 45.0],
+    [0.0, -460.0, 60.0],
+    [190.0, -460.0, 35.0],
+    [190.0, -290.0, 30.0],
+    [340.0, -290.0, 45.0],
+    [420.0, -50.0, 28.0],
+    [150.0, -110.0, 40.0],
+    [110.0, 60.0, 60.0],
+    [260.0, 230.0, 25.0],
+]
+
+# Gravel outside the bends at the end of the fastest straights. What comes first wins, so it lies under the asphalt.
+
+[[roads]]
+surface = "gravel"
+width = 26.0
+points = [[-9.0, -330.0, 0.0], [-9.0, -469.0, 66.0], [130.0, -469.0, 0.0]]
+
+[[roads]]
+surface = "gravel"
+width = 22.0
+points = [[375.0, -210.0, 0.0], [430.0, -42.0, 36.0], [330.0, -65.0, 0.0]]
+
+# A dirt road through the infield, from one straight to another.
+
+[[roads]]
+surface = "sand"
+width = 6.0
+points = [[0.0, -200.0, 0.0], [85.0, -200.0, 45.0], [105.0, -375.0, 45.0], [190.0, -375.0, 0.0]]
+
+# Tyres and bales, which move when they are hit.
+
+[[obstacles]]
+name = "tyres"
+kind = "cylinder"
+radius = 0.33
+height = 1.0
+mass = 40.0
+surface = "rubber"
+at = [-9.33, 0.0, -457.95]
+heading = 135.0
+count = 24
+step = [0.4950, 0.0, -0.4950]
+
+[[obstacles]]
+name = "tyres"
+kind = "cylinder"
+radius = 0.33
+height = 1.0
+mass = 40.0
+surface = "rubber"
+at = [420.87, 0.0, -58.17]
+heading = 132.0
+count = 20
+step = [-0.4688, 0.0, 0.5198]
+
+[[obstacles]]
+name = "bale"
+kind = "box"
+size = [1.2, 0.8, 0.8]
+mass = 120.0
+surface = "wood"
+at = [182.44, 0.0, -462.62]
+heading = 45.0
+count = 10
+step = [1.1314, 0.0, 1.1314]
+
+[[obstacles]]
+name = "bale"
+kind = "box"
+size = [1.2, 0.8, 0.8]
+mass = 120.0
+surface = "wood"
+at = [194.97, 0.0, -287.05]
+heading = 45.0
+count = 8
+step = [-1.1314, 0.0, -1.1314]
+
+[[obstacles]]
+name = "bale"
+kind = "box"
+size = [1.2, 0.8, 0.8]
+mass = 120.0
+surface = "wood"
+at = [333.17, 0.0, -295.58]
+heading = 35.8
+count = 12
+step = [1.2980, 0.0, 0.9355]
+
+[[obstacles]]
+name = "bale"
+kind = "box"
+size = [1.2, 0.8, 0.8]
+mass = 120.0
+surface = "wood"
+at = [145.32, 0.0, -100.90]
+heading = 147.9
+count = 12
+step = [1.3552, 0.0, -0.8506]
+
+[[obstacles]]
+name = "bale"
+kind = "box"
+size = [1.2, 0.8, 0.8]
+mass = 120.0
+surface = "wood"
+at = [108.40, 0.0, 67.83]
+heading = 75.9
+count = 10
+step = [-0.3896, 0.0, -1.5519]
+
+[[obstacles]]
+name = "bale"
+kind = "box"
+size = [1.2, 0.8, 0.8]
+mass = 120.0
+surface = "wood"
+at = [241.03, 0.0, 211.79]
+heading = 114.3
+count = 12
+step = [-0.6581, 0.0, 1.4584]
+
+[[obstacles]]
+name = "bale"
+kind = "box"
+size = [1.2, 0.8, 0.8]
+mass = 120.0
+surface = "wood"
+at = [12.76, 0.0, 231.95]
+heading = 45.0
+count = 14
+step = [-1.1314, 0.0, -1.1314]
