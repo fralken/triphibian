@@ -51,7 +51,7 @@ modules and data; it does not change the force models that exist.**
 | M13 | Objects that move | done | [physics.md](physics.md#things-that-move) |
 | M16 | Hulls as high as they are drawn | done | [bodywork.md](bodywork.md#the-outline-of-the-top) |
 | M17 | Flat worlds of water | done | [water.md](water.md#flat-worlds-of-water) |
-| M18 | Roads in flat worlds | in progress | [below](#m18-roads-in-flat-worlds) |
+| M18 | Roads in flat worlds | done | [world.md](world.md#roads-in-flat-worlds) |
 | M9 | More extensions | not planned yet | [below](#m9-extensions-to-choose-from) |
 
 M6 was put off until after M8: water needed only the three interfaces, and the reference results of M7 are
@@ -98,27 +98,8 @@ vehicle can hit them. The numbers were kept.
   bends; the same handling, softer noses.
 - **M17.** Water over a flat world: things that float or sink by their mass and size, buoys on chains that come back when a boat runs into them, a ramp to jump
   from; bows that push aside what they meet; worlds of water in the editor.
-
-## M18. Roads in flat worlds
-
-**Aim.** A flat world may have roads with bends: a paved circuit with lines and kerbs, gravel outside the bends, a dirt road.
-
-| Topic | Decision | Why |
-|---|---|---|
-| Format | `[[roads]]`: `surface`, `width`, `closed`, and `points`, each with `x`, `z` and the radius of the bend there | a line for each bend, whose numbers can be seen from above |
-| Shape | straights joined by arcs of a circle | the distance is exact and cheap, and a bend can be taken at one speed |
-| What cannot be | refused with the number of the point: bends that do not fit between two points, or tighter than half the width | a road that folds over itself cannot be drawn or driven |
-| What wins | roads over patches, and the first road over the others | gravel is a wider road that comes later |
-| Drawing | a ribbon a few millimetres over the ground, with lines and kerbs worked out for each pixel | the painted ground has texels of half a metre, and ends 255 m from the middle |
-| Paint | lines on asphalt, kerbs in bends under 90 m of radius; no key for them | looks like a circuit by itself |
-| Goals | no laps and no times | a sandbox |
-
-**Not included:** raised bends, bridges, crossings with lines of their own, kerbs that shake, rows of things along a bend.
-
-1. **Physics** (done), with tests: a simulated driver goes round without leaving the asphalt.
-2. **Game** (done): the ribbon, and a world `circuit`.
-3. **Editor** (done): roads whose points are moved with the mouse, a button for a new one, bends that are added and removed.
-4. **Documents**, with decision 0026.
+- **M18.** Roads with bends in flat worlds, from points and radii in the file, with lines and kerbs; a paved circuit that a simulated driver laps; roads drawn with the
+  mouse in the editor.
 
 ## M9. Extensions to choose from
 
@@ -126,6 +107,7 @@ vehicle can hit them. The numbers were kept.
 - **Bodywork:** parts that come off, which needs meshes that can split; a cabin that dents; floats and skids that bend.
 - **World:** lakes and rivers (rivers are hard in a world without edges), gusts, earthquakes.
 - **Water in flat worlds:** shallows and islands, spray and sound of what floats, chains that are seen; an outboard that tilts up ashore.
+- **Roads in flat worlds:** raised bends, kerbs that shake, bridges, rows of tyres that follow a bend, a radius that is dragged in the editor.
 - **Roads in the generated worlds** were tried and left out: they drive well, but a road that begins and ends in a meadow looks out of
   place there.
 - **Several vehicles** at once, and several players.

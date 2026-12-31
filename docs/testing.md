@@ -9,9 +9,9 @@ the physics changes on purpose.
 | Kind | Where | What it protects |
 |---|---|---|
 | Unit tests | next to the code, in `mod tests` | one function or model at a time |
-| Scenario tests | `crates/sim/tests/` | a vehicle on a world: a car climbs a ramp, a plane stalls near the speed the formula gives, a boat does not capsize at full helm in waves, a seaplane takes off and lands among them, a jet stays within its loads at every speed and folds its wheels, a helicopter let go stays over its spot and a simulated pilot holds it there with keys, an amphibious car goes into the sea and comes back up the beach, a harder crash leaves a deeper dent, a pole bends the wing it meets and ordinary use bends nothing; a vehicle file with a wrong value is refused, in the same words for every kind |
+| Scenario tests | `crates/sim/tests/` | a vehicle on a world: a car climbs a ramp, a plane stalls near the speed the formula gives, a boat does not capsize at full helm in waves, a seaplane takes off and lands among them, a jet stays within its loads at every speed and folds its wheels, a helicopter let go stays over its spot and a simulated pilot holds it there with keys, an amphibious car goes into the sea and comes back up the beach, a car and a van go round the circuit without leaving the asphalt, a harder crash leaves a deeper dent, a pole bends the wing it meets and ordinary use bends nothing; a vehicle file with a wrong value is refused, in the same words for every kind |
 | Comparison with Rapier | `crates/miniphysics/tests/` | our small core against Rapier, on boxes |
-| Property tests | `crates/sim/src/forces/tyre.rs`, `crates/sim/tests/properties.rs`, `crates/environment/tests/properties.rs` | laws that hold for any input, tried on random ones |
+| Property tests | `crates/sim/src/forces/tyre.rs`, `crates/sim/tests/properties.rs`, `crates/environment/src/road.rs`, `crates/environment/tests/properties.rs` | laws that hold for any input, tried on random ones |
 | Reference results | `crates/lab/tests/reference.rs` | the whole behaviour of every `lab` scenario, so that nothing moves by accident |
 | Timing tests | `a_car_step_is_cheap`, `a_plane_step_is_cheap`, `ten_kilometres_of_terrain_load_without_stutters` | the budgets below that the frame depends on |
 | Benchmarks | `crates/*/benches/`, run by `cargo bench` | what the budgets are measured with |
@@ -66,6 +66,7 @@ tried, and the message must name the key. Tests also drive the van and the off-r
 take the trawler out in big waves, fly the seaplane, the jet and the helicopter on floats, swim with the amphibious car, and drive the slalom both weaving and straight on.
 The yard must stand for as long as nobody touches it, be knocked over, and stand again after `R`. On the water, things must lie as deep as their mass says,
 buoys come back after each hull that can hit them, and the boat and the amphibious car get off the ramp upright.
+The roads must be drawn where the grip changes, face up, with kerbs only in the bends.
 How a new vehicle or world looks and drives is judged by hand.
 
 ## Reference results
@@ -183,6 +184,7 @@ it shrinks it to a small one. They are for the laws a model cannot break whateve
 | Tyre (`forces/tyre.rs`) | the push along and across together never exceeds load times friction; the deflection stays within what the tyre holds; a tyre dragged sideways pushes back; a tyre that does not move does not push; the grip curve is odd, at most 1, and rises up to its peak |
 | Lifting strip (`tests/properties.rs`) | lift and drag are finite, drag is never below its base, lift stays inside the curve; a symmetric strip gives opposite lift and equal drag for opposite angles; lift rises with the angle while the flow is attached; the force grows with the density and with the square of the speed (on a hull so heavy that the limit for stiff forces does not act); in a dense fluid a strip cannot change the velocity of a light hull by more than half the speed of the flow in one step; a wind is the same as moving through still air |
 | Free box | momentum is kept to a part in a billion (it came out exact in every box tried); angular momentum and energy within 2 % |
+| Road (`environment/src/road.rs`) | on roads of random points, pieces meet without a jump in place or direction, and a place is on the road exactly when it is not farther from its middle than half the width |
 | World (`environment/tests/properties.rs`) | a seed gives the same ground every time; heights are finite and in a sane range, out to a million metres; no jumps anywhere, in particular where a coordinate changes sign; there is water exactly where the ground is below the surface, calm or with waves; a point is in water exactly when it is under the surface over such a place; a tile holds the heights the world gives, bit for bit; its normals are unit vectors pointing up; the grid a tile borrows from its parent is the parent's own |
 
 Where a bound comes from a measurement and not from the law, the test says so beside it, with what

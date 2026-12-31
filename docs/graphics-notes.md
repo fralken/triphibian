@@ -72,6 +72,15 @@ asphalt without flickering. The alpha of the texture tells the shader where ther
 The texture ends 256 m from its middle. Its edge used to be stretched to the horizon, and from a plane the grass
 was all stripes. A second texture, with the ground that has no patches, now repeats all round it.
 
+**Roads** are not on that texture: its texels are too large for their edges, and they go farther. Each is a ribbon over the ground (`road.rs`), at most 4 m from
+one pair of corners to the next, for the reason above.
+
+- **Heights.** Ribbons at one height would flicker where they cross. The first road lies 9 mm over the ground and the others lower, down to 3 mm. Each also sinks a little from its beginning
+  to its end, so one that crosses itself does not flicker either. The marks of tyres are at 12 mm, above all of them.
+- **Lines and kerbs** are worked out for each pixel by `road.wesl`, from the metres across and along the road that each corner carries. As with the lines of `flat.wesl` what counts is the
+  share of the pixel that they cover: far away red and white mix into pink instead of flickering.
+- **Kerbs** begin 8 m before a bend and end 8 m after it, on both sides.
+
 ## Clouds
 
 One flat sheet, 20 km wide, 700 m above the sea, that follows the camera while its pattern stays over

@@ -202,7 +202,7 @@ adds speed, gear, rpm, controls and, per wheel, load, slip ratio, slip angle and
 
 The game starts in the [generated world](world.md); `--world proving` gives a flat proving ground
 with a ramp, a slalom, speed bumps, a few solid blocks and patches of gravel and sand, and
-`--world slalom` a course to weave through. Keys are listed on screen. `--vehicle` takes another vehicle,
+`--world slalom` a course to weave through, and `--world circuit` a paved circuit with [bends](world.md#roads-in-flat-worlds). Keys are listed on screen. `--vehicle` takes another vehicle,
 such as `van` or `offroader`, or a [file of your own](assets.md#vehicles), `--demo` drives a short
 stunt, `F` or `--arrows` shows the forces on the wheels, with a legend: load in green, grip in red,
 or yellow when the tyre is sliding, and the velocity of the car in blue.

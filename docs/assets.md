@@ -296,14 +296,16 @@ The colours of the sky are the same in every world.
 
 ### Flat worlds
 
-A flat world is level ground, dry or under water, with patches of other surfaces and solid things on it.
-[proving.toml](../assets/worlds/proving.toml) shows the keys, [yard.toml](../assets/worlds/yard.toml) things that move, and [regatta.toml](../assets/worlds/regatta.toml) water.
+A flat world is level ground, dry or under water, with roads, patches of other surfaces and solid things on it.
+[proving.toml](../assets/worlds/proving.toml) shows the keys, [yard.toml](../assets/worlds/yard.toml) things that move, [regatta.toml](../assets/worlds/regatta.toml) water,
+and [circuit.toml](../assets/worlds/circuit.toml) roads with bends.
 
 | Key | Meaning |
 |---|---|
 | `kind = "flat"` | the only one that is needed |
 | `base` | the ground outside the patches: `asphalt`, `grass`, `gravel`, `sand`, `rock` or `snow` |
 | `[start]` | `x`, `z` and `heading`, that of the compass: 0 is north, towards `-z`, and 90 east, towards `x` |
+| `[[roads]]` | `surface`, `width`, `points = [[x, z, radius], ...]`, and `closed = true` if the last point is joined to the first; roads lie over patches |
 | `[[patches]]` | `surface`, `x = [from, to]`, `z = [from, to]`; the first that holds a point wins |
 | `[friction]` | as in a generated world |
 | `[water]` | covers all of it: `depth` (8 if left out, 4 to 100 m), `waves` (0.3, up to 2 m and a quarter of the depth), `from`, the heading they come from (300) |
@@ -318,6 +320,28 @@ A flat world is level ground, dry or under water, with patches of other surfaces
 
 Patches lie within 255 m of the middle along `x`, and from -335 to 175 along `z`, the part of the ground
 that is drawn in detail.
+
+**A road** goes straight from point to point, and at each it takes a bend of the radius that is written there, in metres along its middle.
+
+- The points are the corners that the bends cut, so the road does not pass through them. The two ends of a road that is not closed have no bend: write 0.
+- A bend needs room on the straights before and after it: as much as its radius if it turns by 90 degrees, 0.4 of it at 45, 1.7 at 120. If two bends do not fit between their points, the game says which, and how much they take.
+- No radius can be less than half the width, which is from 2 to 60 m. A road has at most 100 points, a world at most 20 roads.
+- `surface` is one of those of the ground. Asphalt gets white lines, and kerbs in bends of less than 90 m of radius.
+- Where two roads cross, the first in the file is seen. For gravel outside a bend write a wider road, after the paved one.
+- Points lie within 2500 m of the middle, farther than patches can.
+
+```toml
+[[roads]]              # a small circuit
+surface = "asphalt"
+width = 10.0
+closed = true
+points = [
+    [0.0, 100.0, 30.0],
+    [0.0, -100.0, 40.0],
+    [120.0, -100.0, 25.0],
+    [120.0, 100.0, 30.0],
+]
+```
 
 **An obstacle with a `mass` moves** when it is hit; without one, or with 0, it is fixed. A mass is from 0.1 to 50 000 kg, what moves is at most
 20 m long, and at most 200 of a world move, all rows together. A ramp is always fixed. `surface` may also be `metal`, `wood` or `rubber`.
@@ -343,6 +367,7 @@ its size. `moored` ties what floats to the bed, with a chain that many metres lo
 
 - What is fixed has to reach the bed: a box of `size = [2.0, 9.0, 2.0]` at a height of -8 stands on it and shows one metre.
 - A ramp gets its posts by itself. Put its foot some 0.6 m under the surface, and give it a `friction` of 0.05: a hull has no wheels to climb it.
+- Roads and patches lie on the bed.
 - The colours of the water are `sea` and `sea_bed` in the look, as for a generated world.
 
 ```toml

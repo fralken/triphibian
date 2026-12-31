@@ -66,6 +66,36 @@ Decided by place, height and steepness, in this order:
 
 Flat worlds can be [covered with water](water.md#flat-worlds-of-water). Their obstacles can also be of metal (0.8), wood (0.5) and rubber (0.8).
 
+## Roads in flat worlds
+
+A generated world has no roads. A [flat one](assets.md#flat-worlds) can have them, as `circuit` does: 2.2 km of asphalt with nine bends, gravel outside two of them, and
+a dirt road across. `road.rs` turns the points of the file into pieces:
+
+```text
+      point 2         Each bend is an arc of a circle that touches the straights
+      :  __________   before and after it. It leaves the first of them at
+      : /             t = radius * tan(turn / 2)
+      |/              metres before the point, and joins the other as far after it.
+      |
+      |               Between two points there must be room for the t of both.
+      |
+   point 1
+```
+
+- **What is under a wheel.** The distance from a straight or from a circle is a short formula, so nothing is searched for and the edge is exact. A road is looked at only if the
+  place is inside the rectangle round it. In `circuit` it takes from 11 ns on the first road to 63 ns inside the circuit but off it.
+- **One shape for all.** The mesh of the game and the picture of the editor are made of places along the same pieces. A test checks that the ribbon ends where the grip does.
+- **A road is grip and looks.** The ground stays level, and a kerb is paint.
+
+A simulated driver who looks some way ahead and brakes before the bends goes round without leaving the asphalt (`crates/sim/tests/circuit.rs`):
+
+| | Share of the weight as push to the side | Lap | Fastest |
+|---|---|---|---|
+| car | 0.7 | 100 s | 172 km/h |
+| van | 0.55 | 118 s | 130 km/h |
+
+Asked for 0.9, the car leaves the road, as it should with tyres that hold 1.0 at best and have to brake as well.
+
 ## Airstrips
 
 A runway is level, paved, 600 m long and 30 m wide, and points in one of eight directions. The
@@ -219,7 +249,7 @@ that spacing, and a strip of land or water narrower than it can be passed over. 
 ## Simplifications
 
 - No erosion, rivers or lakes: the land is a sum of noises.
-- No roads, vegetation or buildings.
+- No vegetation or buildings, and no roads but in flat worlds: in a generated one they were tried, and looked out of place where they ended in a meadow.
 - Under the surface the water moves only with the waves: there are no currents.
 - The wind is a breeze with gusts, off by default; it has no thermals, turbulence behind hills or
   shear.

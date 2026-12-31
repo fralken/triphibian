@@ -30,7 +30,7 @@ flowchart LR
 What follows from this:
 
 - What is seen is what will be saved, and a file changed by hand is as good as one made here.
-- Order, empty lines and comments stay, because nothing is written again but the value that changes (`toml_edit`, in `document.rs`). A comment at the end of a line keeps its column.
+- Order, empty lines and comments stay, because nothing is written again but the value that changes (`toml_edit`, in `document.rs`). A comment at the end of a line keeps its column, and a point that is added to a road gets a line of its own if the others have one.
 - **Undo** goes back to the texts before. Physics and look have one history, and a whole drag of the mouse is one step.
 
 **Comments and tables.** The comment lines that touch a table go with it when it is moved or removed, and a copy does not repeat them. What stands
@@ -80,6 +80,8 @@ only once it is changed. Where there is a default, the explanation below the fie
 - **Flat world.** Drawn from above with plain shapes, so that it follows each movement of the mouse. Things move by 0.5 m and turn by 15
   degrees. What moves when it is hit has a light edge and its mass beside its name; what is small is drawn larger, in its own shape. The mouse
   says where an obstacle is and how it is turned; its sizes are in the fields, as only two of the three would be seen from above. Patches are flat, and can be stretched by their edges.
+  A road that is chosen shows its points. They are dragged one by one, or all together by the asphalt; where bends do not fit, nothing is written and the reason is shown. *Add a bend* puts a point in the
+  middle of the straight after the chosen one, where it changes nothing until it is dragged; after the last point of a road that is not closed it makes it 50 m longer. A world with roads opens with all of them in the picture.
   In a [world of water](water.md#flat-worlds-of-water) the ground has the colour of the sea and there is a button for buoys. A new box reaches down to the bed and a new ramp is one that boats can jump from; its posts are seen only in the game.
   Water cannot be added to a flat world that is there, or taken from it: that is done in the file. When the depth is changed, ramps follow and boxes do not.
 - **Vehicle.** A [session](interface.md#sessions) of the game that nobody plays, on the proving ground, or at sea if the vehicle lives on the water. While a number is
@@ -136,6 +138,8 @@ brake, an outboard engine. The sizes are those of the other vehicle, and may hav
 - Parts of a vehicle are moved with their numbers, not with the mouse. A section of a body is added in the file.
 - The [outline](bodywork.md#the-outline-of-the-top) that things rest on does not follow the parts that are drawn: who raises a cabin raises `top` too. Its points are changed here, and added or
   taken away in the file.
+- The radius of a bend is changed in the fields. What stands outside a bend stays where it is when the bend is moved.
+- A road is closed in the fields, once its two ends have a radius: a new one has none there. In a world of water there is no button for roads, which would lie on the bed.
 - The ground of a generated world is seen in three dimensions only in the game.
 - One vehicle or world is open at a time.
 - The seed is not part of the file of a world: here it is only looked at, and in the game it is chosen in the menu.

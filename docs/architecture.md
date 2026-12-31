@@ -114,7 +114,7 @@ game/src/
   menu/, hud/, panel/, style           what is on the screen besides the world: see interface.md
   fields/                              the numbers of a file as fields, for the panel and the editor
   files/       library, vehicle_look, world_look      finding and reading the files
-  world/       terrain, water, sky, clouds, flat, and their shaders
+  world/       terrain, water, sky, clouds, flat, road, and their shaders
   view/        the vehicle as drawn
   effects/     what follows from the telemetry: marks, smoke, trails, wake, spray, sparks
 ```
@@ -355,7 +355,7 @@ loaded around every vehicle, not around the camera. Physics always uses the fine
 is drawn.
 
 Several world styles share one interface: generated worlds without edges (`EndlessWorld`) and flat
-courses with obstacles, fixed or [not](physics.md#things-that-move), dry or [under water](water.md#flat-worlds-of-water) (`FlatWorld`). A `WorldFile` says which of the two a file describes.
+courses with [roads](world.md#roads-in-flat-worlds) and obstacles, fixed or [not](physics.md#things-that-move), dry or [under water](water.md#flat-worlds-of-water) (`FlatWorld`). A `WorldFile` says which of the two a file describes.
 
 ## Descriptions
 
